@@ -14,6 +14,14 @@ pub enum CaseVerdict {
     TimedOut,
 }
 
+/// Its position in a run is its index in the exercise's published list
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct VisibleCase {
+    pub input: String,
+    pub expected: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct CaseResult {

@@ -11,7 +11,7 @@ mod run;
 mod session;
 mod submission;
 
-pub use case::{CaseResult, CaseVerdict};
+pub use case::{CaseResult, CaseVerdict, VisibleCase};
 pub use catalog::CatalogEntry;
 pub use draft::{Draft, DraftSaved, DraftWrite};
 pub use id::{Id, InvalidId};
