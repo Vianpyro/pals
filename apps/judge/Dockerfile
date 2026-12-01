@@ -4,7 +4,7 @@
 # Built and attested by .github/workflows/images.yml from the repository root.
 # Bookworm's glibc (2.36) is older than Ubuntu 26.04's, the ÉTS VMs' LTS: the binary runs there.
 # Same Rust as rust-toolchain.toml, copied below: if they differ, rustup fetches that one.
-FROM rust:1.100.0-slim-bookworm AS build
+FROM rust:1.100.1-slim-bookworm AS build
 # The dependency list goes into the binary (cargo auditable), so the scratch image below can be
 # scanned for vulnerable crates (images.yml, nightly.yml). Before COPY: rebuilt only with its version.
 RUN cargo install cargo-auditable --version 0.7.7

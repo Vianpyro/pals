@@ -9,7 +9,7 @@
     "ghcr.io/devcontainers/features/docker-in-docker:4": { "moby": false },
     "ghcr.io/devcontainers/features/github-cli:1": {},
     // Same as rust-toolchain.toml, or rustup installs a second toolchain
-    "ghcr.io/devcontainers/features/rust:1": { "version": "1.100.0" }
+    "ghcr.io/devcontainers/features/rust:1": { "version": "1.100.1" }
   },
   // Zed publishes these on every host interface (zed-industries/zed#62760)
   "forwardPorts": [80, 5173, 8001, "ldap:17170"],
