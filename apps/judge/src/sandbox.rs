@@ -297,7 +297,7 @@ mod tests {
     // Docker uses these codes for its own failures: the program may still exit with them
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
-    async fn docker_codes_from_the_program_are_its_own() {
+    async fn program_keeps_docker_exit_codes() {
         for code in [125, 126, 127] {
             let name = format!("exit-{code}");
             let exit = format!("import sys; sys.exit({code})");

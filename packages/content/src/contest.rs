@@ -280,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    fn a_student_sees_their_sitting_reordered() {
+    fn student_sees_sitting_reordered() {
         let contest = read("contest-draw-shared", VALID).unwrap();
         let group = id("01");
         let sitting = names(contest.drawn("log200-a26", &id("weekly"), Sitting::Group(&group)));
@@ -292,7 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn a_group_and_a_student_never_share_a_seed() {
+    fn sittings_never_share_a_seed() {
         let alice = id("alice");
         assert_ne!(
             Sitting::Group(&alice).seed(),

@@ -500,7 +500,7 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn only_the_judge_can_keep_a_choice_score(pool: PgPool) {
+    async fn only_the_judge_can_score(pool: PgPool) {
         let job = enqueue_final(&pool).await;
         claim_as_judge(&pool).await;
         let mut transaction = begin_as(&pool, AS_API).await;

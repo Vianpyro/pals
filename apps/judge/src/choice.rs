@@ -144,12 +144,12 @@ mod tests {
     }
 
     #[test]
-    fn single_without_a_full_choice_is_refused() {
+    fn single_without_full_is_refused() {
         assert_refused("single", "selection = \"single\"\nweights = [50, 50]");
     }
 
     #[test]
-    fn multiple_not_summing_to_full_is_refused() {
+    fn multiple_sum_not_full_is_refused() {
         assert_refused("multiple", "selection = \"multiple\"\nweights = [50, 60]");
     }
 
@@ -196,7 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn checking_every_box_does_not_score_full() {
+    fn checking_every_box_is_not_full() {
         assert_eq!(grade(&multiple(&[50, 50, -50]), &[0, 1, 2]), Ok(50));
     }
 

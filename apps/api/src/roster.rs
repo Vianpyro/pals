@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_malformed_line_and_names_it() {
+    fn refuses_and_names_bad_line() {
         let lines = [
             "etudiant1",
             "etudiant1,admin",

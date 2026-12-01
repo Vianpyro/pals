@@ -628,7 +628,7 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn an_offering_reads_its_courses_content(pool: PgPool) {
+    async fn offering_reads_its_course_content(pool: PgPool) {
         sqlx::query("INSERT INTO offerings VALUES ('log200-h27', 'log200', 'h27')")
             .execute(&pool)
             .await

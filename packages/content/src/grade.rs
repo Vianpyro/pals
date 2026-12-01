@@ -62,7 +62,7 @@ mod tests {
     }
 
     #[test]
-    fn one_failed_hidden_case_leaves_a_problem_unsolved() {
+    fn failed_hidden_case_is_unsolved() {
         let partial = Final::Judged(vec![Passed, WrongAnswer]);
         assert_eq!(contest_grade(&[passed(), partial, passed()]), Some(90));
     }
@@ -76,7 +76,7 @@ mod tests {
     }
 
     #[test]
-    fn pending_or_failed_job_blocks_the_grade() {
+    fn pending_or_failed_blocks_grade() {
         assert_eq!(contest_grade(&[passed(), Final::Pending, passed()]), None);
         assert_eq!(contest_grade(&[Final::Failed, passed(), passed()]), None);
     }

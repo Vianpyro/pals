@@ -301,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn invalid_choice_answer_is_invalid_data() {
+    fn malformed_answer_is_invalid_data() {
         let key = choice(Selection::Single, &[0, 100]);
         for source in ["x", "5", "0,1"] {
             assert_matches!(

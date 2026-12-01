@@ -96,7 +96,7 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn open_for_one_group_closed_for_another(pool: PgPool) {
+    async fn open_for_one_group_not_another(pool: PgPool) {
         groups(&pool).await;
         schedule(&pool, Some("g01"), None, true).await;
         schedule(&pool, Some("g02"), None, false).await;
@@ -145,7 +145,7 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn a_group_of_another_offering_does_not_count(pool: PgPool) {
+    async fn other_offerings_group_is_ignored(pool: PgPool) {
         groups(&pool).await;
         schedule(&pool, Some("g01"), None, true).await;
         assert!(!is_open(&pool, "dave").await);
