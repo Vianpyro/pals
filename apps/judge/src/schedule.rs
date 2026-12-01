@@ -8,27 +8,38 @@ pub async fn read_schedule(
     connection: &mut PgConnection,
     offering: &str,
     exercise: &str,
+    author: &str,
 ) -> sqlx::Result<Schedule> {
-    let offering = sqlx::query!(
+    let rows = sqlx::query!(
         r#"
-            SELECT opens_at, closes_at FROM schedules
-            WHERE offering = $1::text AND activity = $2::text
-                AND group_id IS NULL AND account IS NULL
+            SELECT
+                extension AS "extension!",
+                in_group AS "in_group!",
+                opens_at AS "opens_at!",
+                closes_at
+            FROM schedule_windows($1, $2, $3)
         "#,
         offering,
-        exercise
+        exercise,
+        author
     )
-    .fetch_optional(connection)
-    .await?
-    .map(|row| Window {
-        opens_at: row.opens_at.into(),
-        closes_at: row.closes_at.map(Into::into),
-    });
+    .fetch_all(connection)
+    .await?;
 
-    Ok(Schedule {
-        extension: offering,
-        ..Default::default()
-    })
+    let mut schedule = Schedule::default();
+    for row in rows {
+        let window = Some(Window {
+            opens_at: row.opens_at.into(),
+            closes_at: row.closes_at.map(Into::into),
+        });
+        match (row.extension, row.in_group) {
+            (true, _) => schedule.extension = window,
+            (false, true) => schedule.group = window,
+            (false, false) => schedule.offering = window,
+        }
+    }
+
+    Ok(schedule)
 }
 
 #[cfg(test)]
@@ -37,34 +48,65 @@ mod tests {
     use sqlx::PgPool;
     use std::time::SystemTime;
 
-    #[sqlx::test(
-        migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
-    )]
-    #[ignore = "needs PostgreSQL"]
-    async fn judge_reads_the_offering_window(pool: PgPool) {
-        sqlx::query(
-            "INSERT INTO schedules (offering, activity, opens_at, closes_at) VALUES ('log200', 'sum', now() - interval '1 hour', NULL)",
+    // alice is in g01, carol in g02; only g01 and erin's extension are open
+    async fn windows(pool: &PgPool) {
+        sqlx::raw_sql(
+            r#"
+                INSERT INTO groups VALUES ('log200', 'g01'), ('log200', 'g02');
+                INSERT INTO group_members VALUES ('log200', 'alice', 'g01'), ('log200', 'carol', 'g02');
+                INSERT INTO schedules (offering, activity, group_id, account, opens_at) VALUES
+                    ('log200', 'sum', NULL, NULL, now() + interval '1 hour'),
+                    ('log200', 'sum', 'g01', NULL, now() - interval '1 hour'),
+                    ('log200', 'sum', NULL, 'erin', now() - interval '1 hour');
+            "#,
         )
-        .execute(&pool)
+        .execute(pool)
         .await
         .unwrap();
+    }
 
-        // Tests connect as a superuser: read with the judge's privileges instead
+    // Tests connect as a superuser: read with the judge's privileges instead
+    async fn is_open(pool: &PgPool, exercise: &str, author: &str) -> bool {
         let mut transaction = pool.begin().await.unwrap();
         sqlx::query("SET LOCAL ROLE judge")
             .execute(&mut *transaction)
             .await
             .unwrap();
+        read_schedule(&mut transaction, "log200", exercise, author)
+            .await
+            .unwrap()
+            .is_open(SystemTime::now())
+    }
 
-        let now = SystemTime::now();
-        let sum = read_schedule(&mut transaction, "log200", "sum")
-            .await
-            .unwrap();
-        let other = read_schedule(&mut transaction, "log200", "other")
-            .await
-            .unwrap();
-        assert!(sum.is_open(now));
-        assert!(!other.is_open(now));
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn judge_reads_the_author_group_window(pool: PgPool) {
+        windows(&pool).await;
+        assert!(is_open(&pool, "sum", "alice").await);
+        assert!(!is_open(&pool, "sum", "carol").await);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn judge_reads_the_author_extension(pool: PgPool) {
+        windows(&pool).await;
+        assert!(is_open(&pool, "sum", "erin").await);
+        assert!(!is_open(&pool, "sum", "frank").await);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn exercise_without_a_row_stays_closed(pool: PgPool) {
+        windows(&pool).await;
+        assert!(!is_open(&pool, "other", "alice").await);
     }
 }

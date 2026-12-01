@@ -47,7 +47,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         };
 
         // A database error stops the judge: the job is reclaimed once its lease expires
-        let schedule = read_schedule(&mut connection, &job.offering, &job.exercise).await?;
+        let schedule =
+            read_schedule(&mut connection, &job.offering, &job.exercise, &job.author).await?;
 
         // Job cannot be judged: failed so it is never reclaimed
         let assessment = match assessment(content.as_ref(), courses.as_ref(), &job, &schedule) {
@@ -243,6 +244,7 @@ mod tests {
             course: "log200".to_string(),
             exercise: exercise.into(),
             language_pack: language_pack.into(),
+            author: "alice".to_string(),
             source: source.into(),
             enqueued_at: OffsetDateTime::UNIX_EPOCH + Duration::from_secs(30),
         }

@@ -14,20 +14,11 @@ pub(super) async fn read(
     let rows = sqlx::query!(
         r#"
             SELECT
-                account IS NOT NULL as "extension!",
-                group_id IS NOT NULL AS "group!",
-                opens_at,
+                extension AS "extension!",
+                in_group AS "in_group!",
+                opens_at AS "opens_at!",
                 closes_at
-            FROM schedules
-            WHERE offering = $1::text AND activity = $2::text
-                AND (
-                    account = $3::text
-                    OR group_id = (
-                        SELECT group_id FROM group_members
-                        WHERE offering = $1::text AND account = $3::text
-                    )
-                    OR (group_id IS NULL AND account IS NULL)
-                )
+            FROM schedule_windows($1, $2, $3)
         "#,
         offering.as_str(),
         activity.as_str(),
@@ -42,7 +33,7 @@ pub(super) async fn read(
             opens_at: row.opens_at.into(),
             closes_at: row.closes_at.map(Into::into),
         });
-        match (row.extension, row.group) {
+        match (row.extension, row.in_group) {
             (true, _) => schedule.extension = window,
             (false, true) => schedule.group = window,
             (false, false) => schedule.offering = window,

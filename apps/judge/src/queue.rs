@@ -16,6 +16,7 @@ pub struct Job {
     pub course: String,
     pub exercise: String,
     pub language_pack: String,
+    pub author: String,
     pub source: String,
     pub enqueued_at: OffsetDateTime,
 }
@@ -33,6 +34,7 @@ pub async fn claim(connection: &mut PgConnection) -> sqlx::Result<Option<Job>> {
                 course AS "course!: String",
                 exercise AS "exercise!: String",
                 language_pack AS "language_pack!: String",
+                author AS "author!",
                 source AS "source!",
                 enqueued_at AS "enqueued_at!"
             FROM claim_job()
@@ -276,6 +278,19 @@ mod tests {
     async fn missing_kind_is_a_check(pool: PgPool) {
         enqueue(&pool).await;
         assert_eq!(claimed_kind(&pool).await, JobKind::Check);
+    }
+
+    // The judge reads the schedule of the job's author (ADR-0020)
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn claimed_job_holds_its_author(pool: PgPool) {
+        enqueue(&pool).await;
+        let mut transaction = begin_as(&pool, AS_JUDGE).await;
+        let job = claim(&mut transaction).await.unwrap().unwrap();
+        assert_eq!(job.author, "etudiant1");
     }
 
     #[sqlx::test(
