@@ -29,6 +29,9 @@ const PIDS: &str = "64";
 // Drop long outputs (>16 MiB)
 pub(super) const MAX_OUTPUT: u64 = 16 * 1024 * 1024;
 
+// An expected output the sandbox cuts could never match
+const _: () = assert!(content::MAX_CASE_FILE <= MAX_OUTPUT);
+
 /// Codes `docker run` exists with when Docker fails
 const DOCKER_CODES: [i32; 3] = [125, 126, 127];
 

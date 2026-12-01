@@ -2,7 +2,8 @@
 
 use std::{fs, path::Path, time::Duration};
 
-use judge::{JobKind, Verdict, judge_cases, read_cases, read_packs};
+use content::read_cases;
+use judge::{JobKind, Verdict, judge_cases, read_packs};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 

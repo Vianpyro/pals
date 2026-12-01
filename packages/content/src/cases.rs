@@ -7,13 +7,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{
-    errors::{invalid, located},
-    sandbox::MAX_OUTPUT,
-};
+use crate::errors::{invalid, located};
 
-// An expected output beyond what the sandbox keeps could never match
-const MAX_CASE_FILE: u64 = MAX_OUTPUT;
+// The judge keeps at least this much output, so any expected output can match
+pub const MAX_CASE_FILE: u64 = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Visibility {
@@ -33,10 +30,15 @@ pub fn read_cases(assessment: &Path) -> io::Result<Vec<Case>> {
     inputs(assessment)?
         .is_empty()
         .ok_or_else(|| invalid(assessment, "case outside `visible/` and `hidden/`"))?;
-    let mut cases = read_kind(&assessment.join("visible"), Visibility::Visible)?;
+    let mut cases = visible_cases(assessment)?;
     cases.extend(read_kind(&assessment.join("hidden"), Visibility::Hidden)?);
     (!cases.is_empty()).ok_or_else(|| invalid(assessment, "no `.in` case"))?;
     Ok(cases)
+}
+
+// None if the exercise has no `visible/` directory
+pub fn visible_cases(assessment: &Path) -> io::Result<Vec<Case>> {
+    read_kind(&assessment.join("visible"), Visibility::Visible)
 }
 
 fn read_kind(dir: &Path, visibility: Visibility) -> io::Result<Vec<Case>> {
@@ -89,7 +91,7 @@ mod tests {
     use std::assert_matches;
 
     fn assessment(name: &str, files: &[(&str, &str)]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("judge-test-cases-{name}"));
+        let dir = std::env::temp_dir().join(format!("content-test-cases-{name}"));
         let _ = fs::remove_dir_all(&dir); // left by a previous run
         fs::create_dir_all(&dir).unwrap();
         for (file, contents) in files {
@@ -147,6 +149,26 @@ mod tests {
             .map(|case| case.visibility)
             .collect();
         assert_eq!(kinds, [Visible, Visible, Hidden, Hidden, Hidden]);
+    }
+
+    #[test]
+    fn visible_cases_leave_hidden_out() {
+        let dir = assessment(
+            "visible-only",
+            &[
+                ("visible/1.in", "a"),
+                ("visible/1.out", "A"),
+                ("hidden/2.in", "b"),
+                ("hidden/2.out", "B"),
+            ],
+        );
+        assert_eq!(visible_cases(&dir).unwrap(), [case(Visible, "a", "A")]);
+    }
+
+    #[test]
+    fn no_visible_folder_no_case() {
+        let dir = assessment("visible-none", &[("choice.toml", "")]);
+        assert_eq!(visible_cases(&dir).unwrap(), []);
     }
 
     #[test]

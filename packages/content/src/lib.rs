@@ -1,13 +1,16 @@
 //! Active release reader and the single opening rule.
 
+mod cases;
 mod catalog;
 mod contest;
+mod errors;
 mod exercise;
 mod gate;
 mod grade;
 mod release;
 mod schedule;
 
+pub use cases::{Case, MAX_CASE_FILE, Visibility, read_cases, visible_cases};
 pub use catalog::exercises;
 pub use contest::{Contest, Sitting, Slot, contest};
 pub use gate::{Seat, accessible_exercise, contest_exercise};

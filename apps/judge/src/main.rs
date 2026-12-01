@@ -9,12 +9,12 @@ use std::{
     time::Duration,
 };
 
-use content::{Schedule, accessible_exercise};
+use content::{Case, Schedule, accessible_exercise, read_cases};
 use contracts::Id;
 use judge::{
-    AnswerError, Case, CaseReport, ChoiceKey, Job, JobKind, Pack, Verdict, claim, enqueue_finals,
-    fail, finish, finish_choice, grade, judge_cases, read_answer, read_cases, read_choice_key,
-    read_packs, read_schedule, report_case,
+    AnswerError, CaseReport, ChoiceKey, Job, JobKind, Pack, Verdict, claim, enqueue_finals, fail,
+    finish, finish_choice, grade, judge_cases, read_answer, read_choice_key, read_packs,
+    read_schedule, report_case,
 };
 use sqlx::{Connection, PgConnection, types::Uuid};
 use tokio::time;
@@ -198,8 +198,8 @@ async fn reject(connection: &mut PgConnection, job: Uuid, error: io::Error) -> s
 #[cfg(test)]
 mod tests {
     use super::*;
-    use content::Window;
-    use judge::{Selection, Visibility};
+    use content::{Visibility, Window};
+    use judge::Selection;
     use sqlx::types::time::OffsetDateTime;
     use std::{assert_matches, fs, time::UNIX_EPOCH};
 

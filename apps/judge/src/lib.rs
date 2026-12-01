@@ -1,6 +1,5 @@
 //! Judging of a submission in a gVisor sandbox (ADR-0002, ADR-0018)
 
-mod cases;
 mod choice;
 mod errors;
 mod judging;
@@ -14,7 +13,6 @@ mod stdio;
 mod submission;
 mod verdict;
 
-pub use cases::{Case, Visibility, read_cases};
 pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_answer, read_choice_key};
 pub use judging::judge_cases;
 pub use kind::JobKind;

@@ -1,6 +1,6 @@
 //! What a job runs (ADR-0040)
 
-use crate::Visibility;
+use content::Visibility;
 
 #[derive(sqlx::Type, Debug, Clone, Copy, PartialEq, Eq)]
 #[sqlx(type_name = "job_kind", rename_all = "kebab-case")]

@@ -2,7 +2,8 @@
 
 use std::{io, time::Duration};
 
-use crate::{Case, CaseReport, JobKind, Pack, Submission, Verdict, case_verdict, run_in_sandbox};
+use crate::{CaseReport, JobKind, Pack, Submission, Verdict, case_verdict, run_in_sandbox};
+use content::Case;
 
 // One case at a time; concurrent sandboxes once V-0013 measures how many a judge holds
 pub async fn judge_cases(
@@ -40,7 +41,8 @@ pub async fn judge_cases(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{read_cases, read_packs};
+    use crate::read_packs;
+    use content::read_cases;
     use std::{env, path::Path, time::Instant};
 
     const TIMEOUT: Duration = Duration::from_mins(1);
