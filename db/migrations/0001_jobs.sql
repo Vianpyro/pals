@@ -18,7 +18,8 @@ CREATE TYPE case_verdict AS ENUM (
     'passed',
     'wrong-answer',
     'crashed',
-    'timed-out'
+    'timed-out',
+    'not-run'
 );
 
 CREATE TABLE jobs (
@@ -47,7 +48,7 @@ CREATE TABLE jobs (
 CREATE TABLE job_cases (
     job uuid NOT NULL REFERENCES jobs ON DELETE CASCADE,
     position integer NOT NULL CHECK (position >= 0),
-    verdict case_verdict NOT NULL,
+    verdict case_verdict NOT NULL CHECK (verdict <> 'not-run'),
     actual text NOT NULL CHECK (octet_length(actual) <= 64 * 1024), -- (ADR-0042)
     truncated boolean NOT NULL,
 

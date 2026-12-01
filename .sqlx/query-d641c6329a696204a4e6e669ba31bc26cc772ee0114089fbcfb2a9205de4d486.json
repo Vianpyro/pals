@@ -36,7 +36,8 @@
                 "passed",
                 "wrong-answer",
                 "crashed",
-                "timed-out"
+                "timed-out",
+                "not-run"
               ]
             }
           }

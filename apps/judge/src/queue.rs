@@ -365,6 +365,43 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
+    async fn result_keeps_cases_not_run(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let verdicts = [Verdict::WrongAnswer, Verdict::NotRun];
+        assert!(finish_as_judge(&pool, job, &verdicts).await);
+        let result = r#"{"cases": ["wrong-answer", "not-run"]}"#;
+        assert_eq!(
+            state_and_result(&pool, job).await,
+            ("done".into(), Some(result.into()))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn case_not_run_is_never_reported(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let not_run = CaseReport {
+            verdict: Verdict::NotRun,
+            ..passed_at(0)
+        };
+        let mut transaction = begin_as(&pool, AS_JUDGE).await;
+        let error = report_case(&mut transaction, job, &not_run)
+            .await
+            .unwrap_err();
+        let code = error.as_database_error().and_then(|error| error.code());
+        assert_eq!(code.as_deref(), Some("23514"), "{error}"); // SQLSTATE check_violation
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
     async fn waiting_job_cannot_be_finished(pool: PgPool) {
         let job = enqueue(&pool).await;
         assert!(!finish_as_judge(&pool, job, &[Verdict::Passed]).await);

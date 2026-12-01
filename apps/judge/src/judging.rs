@@ -16,15 +16,24 @@ pub async fn judge_cases(
 ) -> io::Result<Vec<Verdict>> {
     let submission = Submission::write(name, &pack.source, source)?;
     let mut verdicts = Vec::with_capacity(cases.len());
+    let mut failed = false;
+
     for (position, case) in (0..).zip(cases) {
+        if failed && !kind.runs_after_failure(case.visibility) {
+            verdicts.push(Verdict::NotRun);
+            continue;
+        }
         let container = format!("{name}-{position}");
         let outcome = run_in_sandbox(&container, pack, &submission, &case.input, timeout).await?;
         let verdict = case_verdict(&outcome, &case.expected);
         if kind.reports(case.visibility) {
             report(CaseReport::new(position, verdict, &outcome)).await?;
         }
+
+        failed |= verdict != Verdict::Passed;
         verdicts.push(verdict)
     }
+
     Ok(verdicts)
 }
 
@@ -55,8 +64,9 @@ mod tests {
         verdicts
     }
 
+    // A final job: every case runs, whatever fails
     async fn python_on_sum(name: &str, code: &str) -> Vec<Verdict> {
-        on_sum(name, JobKind::Check, code, async |_| Ok(())).await
+        on_sum(name, JobKind::Final, code, async |_| Ok(())).await
     }
 
     #[tokio::test]
@@ -98,6 +108,38 @@ mod tests {
         })
         .await;
         assert!(ended[1] - ended[0] >= Duration::from_secs(1));
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn check_stops_at_visible_failure() {
+        use Verdict::{NotRun, WrongAnswer};
+        let verdicts = on_sum(
+            "check-visible",
+            JobKind::Check,
+            "print(0)",
+            async |_| Ok(()),
+        )
+        .await;
+        assert_eq!(verdicts, [WrongAnswer, WrongAnswer, NotRun, NotRun, NotRun]);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn check_stops_at_hidden_failure() {
+        use Verdict::{NotRun, Passed, WrongAnswer};
+        // Wraps around like a 32-bit int: passes the visible cases, not the first hidden one
+        let int32 = "import sys\n\
+                     a, b = map(int, sys.stdin.read().split())\n\
+                     print((a + b + 2**31) % 2**32 - 2**31)";
+        let verdicts = on_sum("check-hidden", JobKind::Check, int32, async |_| Ok(())).await;
+        assert_eq!(verdicts, [Passed, Passed, WrongAnswer, NotRun, NotRun]);
+
+        let graded = python_on_sum("final-hidden", int32).await;
+        assert_eq!(
+            graded,
+            [Passed, Passed, WrongAnswer, WrongAnswer, WrongAnswer]
+        );
     }
 
     #[tokio::test]

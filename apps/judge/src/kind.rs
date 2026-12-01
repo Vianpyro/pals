@@ -18,6 +18,11 @@ impl JobKind {
         }
     }
 
+    /// Past a failure a check runs no more hidden case: the student only learns that one fails (ADR-0040)
+    pub fn runs_after_failure(self, visibility: Visibility) -> bool {
+        self != Self::Check || visibility == Visibility::Visible
+    }
+
     /// A hidden case is never reported, and nobody waits for a final job (ADR-0030)
     pub fn reports(self, visibility: Visibility) -> bool {
         self != Self::Final && visibility == Visibility::Visible
@@ -54,6 +59,20 @@ mod tests {
         for kind in [JobKind::Check, JobKind::Final] {
             assert!(kind.runs(Visible));
             assert!(kind.runs(Hidden));
+        }
+    }
+
+    #[test]
+    fn check_skips_hidden_after_failure() {
+        assert!(JobKind::Check.runs_after_failure(Visible));
+        assert!(!JobKind::Check.runs_after_failure(Hidden));
+    }
+
+    #[test]
+    fn other_kinds_run_on_after_failure() {
+        assert!(JobKind::Precheck.runs_after_failure(Visible));
+        for visibility in [Visible, Hidden] {
+            assert!(JobKind::Final.runs_after_failure(visibility));
         }
     }
 }

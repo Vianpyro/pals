@@ -7,4 +7,5 @@ pub enum Verdict {
     WrongAnswer,
     Crashed,
     TimedOut,
+    NotRun,
 }
