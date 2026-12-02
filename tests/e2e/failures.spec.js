@@ -7,8 +7,10 @@ const DRAFT = `${CATALOG}/sum/draft`;
 
 // A signed-in student with the sum exercise open, every API answer simulated
 async function openSumWithFakeApi(page) {
+    await page.route("**/api/**", (route) => route.fulfill({ status: 401 }));
     await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", open: true, opens_at: null, closes_at: null }] }));
     await page.route(`${CATALOG}/sum/statement`, (route) => route.fulfill({ body: "Lire deux entiers." }));
+    await page.route(`${CATALOG}/sum/cases`, (route) => route.fulfill({ json: [] }));
     await page.route(`${CATALOG}/sum/submissions`, (route) => route.fulfill({ json: [] }));
     await page.route(DRAFT, (route) =>
         route.fulfill({ json: route.request().method() === "GET" ? { revision: 0, source: "" } : { revision: 1 } }),
