@@ -772,7 +772,7 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn one_exercise_in_two_activities_gets_two_finals(pool: PgPool) {
+    async fn each_activity_gets_its_final(pool: PgPool) {
         schedule_sum(&pool, "-1 minute").await;
         sqlx::query("INSERT INTO schedules (offering, activity, opens_at, closes_at) VALUES ('log200', 'weekly', now() - interval '1 day', now() - interval '1 minute')")
             .execute(&pool)

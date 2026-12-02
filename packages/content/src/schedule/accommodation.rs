@@ -138,7 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn one_third_of_two_hours_is_forty_minutes() {
+    fn third_of_two_hours_is_forty_minutes() {
         let accommodation = Accommodation {
             extra_time: fraction(1, 3),
             start_shift: Duration::ZERO,

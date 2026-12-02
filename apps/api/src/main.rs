@@ -947,7 +947,7 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn submission_records_its_author_and_activity(pool: PgPool) {
+    async fn job_records_author_and_activity(pool: PgPool) {
         let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"}"#;
         let cookie = signed_in_as(&pool, "etudiant2").await;
         assert_eq!(
@@ -1815,7 +1815,7 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn a_contest_draft_is_not_the_exercise_draft(pool: PgPool) {
+    async fn contest_draft_is_not_exercise_draft(pool: PgPool) {
         let courses = open_sum(&pool, "draft-activity").await;
         let cookie = signed_in(&pool).await;
         sqlx::query(
