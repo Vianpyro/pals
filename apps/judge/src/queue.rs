@@ -1,11 +1,13 @@
 //! Jobs claimed from the PostgreSQL queue (ADR-0001)
 
+use std::time::SystemTime;
+
 use sqlx::{
     PgConnection,
     types::{Uuid, time::OffsetDateTime},
 };
 
-use crate::{CaseReport, JobKind, Verdict};
+use crate::{CaseReport, JobKind, Verdict, read_schedule};
 
 #[derive(Debug)]
 pub struct Job {
@@ -96,9 +98,37 @@ pub async fn fail(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<bool
 }
 
 pub async fn enqueue_finals(connection: &mut PgConnection) -> sqlx::Result<i32> {
-    sqlx::query_scalar!(r#"SELECT enqueue_finals() AS "queued!""#)
-        .fetch_one(connection)
-        .await
+    let candidates = sqlx::query!(
+        r#"SELECT offering AS "offering!", activity AS "activity!", author as "author!" FROM final_candidates()"#
+    )
+    .fetch_all(&mut *connection)
+    .await?;
+
+    let now = SystemTime::now();
+    let mut queued = 0;
+    // Shortcut: one schedule read per candidate on every idel poll; batch them when practice drafts grow
+    for candidate in candidates {
+        let schedule = read_schedule(
+            connection,
+            &candidate.offering,
+            &candidate.activity,
+            &candidate.author,
+        )
+        .await?;
+
+        if schedule.has_closed(now) {
+            queued += sqlx::query_scalar!(
+                r#"SELECT enqueue_final($1, $2, $3) AS "queued!""#,
+                candidate.offering,
+                candidate.activity,
+                candidate.author
+            )
+            .fetch_one(&mut *connection)
+            .await?;
+        }
+    }
+
+    Ok(queued)
 }
 
 #[cfg(test)]
@@ -792,5 +822,82 @@ mod tests {
         schedule_sum(&pool, "1 hour").await;
         save_draft(&pool, "etudiant1", "print(1)").await;
         assert_eq!(enqueue_finals_as_judge(&pool).await, 0);
+    }
+
+    async fn schedule_for(
+        pool: &PgPool,
+        group: Option<&str>,
+        account: Option<&str>,
+        closes_in: &str,
+    ) {
+        sqlx::query(
+            "INSERT INTO schedules (offering, activity, group_id, account, opens_at, closes_at) VALUES ('log200', 'sum', $1, $2, now() - interval '1 day', now() + $3::interval)",
+        )
+        .bind(group)
+        .bind(account)
+        .bind(closes_in)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    async fn join_g01(pool: &PgPool, account: &str) {
+        sqlx::query("INSERT INTO groups VALUES ('log200', 'g01') ON CONFLICT DO NOTHING")
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO group_members VALUES ('log200', $1, 'g01')")
+            .bind(account)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    async fn final_authors(pool: &PgPool) -> Vec<String> {
+        sqlx::query_scalar("SELECT author FROM jobs WHERE kind = 'final' ORDER BY author")
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn closed_group_gets_final(pool: PgPool) {
+        join_g01(&pool, "etudiant1").await;
+        schedule_for(&pool, Some("g01"), None, "-1 minute").await;
+        save_draft(&pool, "etudiant1", "print(1)").await;
+        enqueue_finals_as_judge(&pool).await;
+        assert_eq!(final_authors(&pool).await, ["etudiant1"]);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn open_extension_waits(pool: PgPool) {
+        schedule_sum(&pool, "-1 minute").await;
+        schedule_for(&pool, None, Some("etudiant1"), "1 hour").await;
+        save_draft(&pool, "etudiant1", "print(1)").await;
+        save_draft(&pool, "etudiant2", "print(2)").await;
+        enqueue_finals_as_judge(&pool).await;
+        assert_eq!(final_authors(&pool).await, ["etudiant2"]);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn closed_extension_gets_final(pool: PgPool) {
+        schedule_sum(&pool, "1 hour").await;
+        schedule_for(&pool, None, Some("etudiant1"), "-1 minute").await;
+        save_draft(&pool, "etudiant1", "print(1)").await;
+        save_draft(&pool, "etudiant2", "print(2)").await;
+        enqueue_finals_as_judge(&pool).await;
+        assert_eq!(final_authors(&pool).await, ["etudiant1"]);
     }
 }

@@ -45,6 +45,12 @@ impl Schedule {
         self.window().is_some_and(|window| window.contains(now))
     }
 
+    pub fn has_closed(&self, now: SystemTime) -> bool {
+        self.window()
+            .and_then(|window| window.closes_at)
+            .is_some_and(|closes_at| closes_at <= now)
+    }
+
     pub fn sitting<'a>(&'a self, student: &'a str) -> Option<Sitting<'a>> {
         match (&self.extension, &self.group, &self.offering) {
             (Some(_), _, _) => Some(Sitting::Student(student)),
@@ -57,7 +63,7 @@ impl Schedule {
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::{at, between};
+    use super::fixtures::{at, between, since};
     use super::*;
     use crate::fixtures::g01;
     use std::{assert_matches, num::NonZeroU32, time::Duration};
@@ -215,5 +221,35 @@ mod tests {
             ..Default::default()
         };
         assert!(!schedule.is_open(at(110)));
+    }
+
+    #[test]
+    fn closes_on_time() {
+        let schedule = Schedule {
+            offering: window(10, 20),
+            ..Default::default()
+        };
+        assert!(!schedule.has_closed(at(19)));
+        assert!(schedule.has_closed(at(20)));
+    }
+
+    #[test]
+    fn extension_delays_close() {
+        let schedule = Schedule {
+            extension: window(10, 30),
+            offering: window(10, 20),
+            ..Default::default()
+        };
+        assert!(!schedule.has_closed(at(25)));
+    }
+
+    #[test]
+    fn endless_never_closes() {
+        let schedule = Schedule {
+            offering: Some(since(10)),
+            ..Default::default()
+        };
+        assert!(!schedule.has_closed(at(u64::from(u32::MAX))));
+        assert!(!Schedule::default().has_closed(at(10)));
     }
 }
