@@ -1,6 +1,6 @@
 //! The schedule of an activity, read from PostgreSQL on every access (ADR-0020)
 
-use content::{Schedule, Window};
+use content::{GroupWindow, Schedule, Window};
 use contracts::Id;
 use sqlx::PgPool;
 
@@ -29,14 +29,19 @@ pub(super) async fn read(
 
     let mut schedule = Schedule::default();
     for row in rows {
-        let window = Some(Window {
+        let window = Window {
             opens_at: row.opens_at.into(),
             closes_at: row.closes_at.map(Into::into),
-        });
-        match (row.extension, row.in_group) {
-            (true, _) => schedule.extension = window,
-            (false, true) => schedule.group = window,
-            (false, false) => schedule.offering = window,
+        };
+        match (row.extension, row.group_id) {
+            (true, _) => schedule.extension = Some(window),
+            (false, Some(_)) => {
+                let id = id
+                    .parse()
+                    .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+                schedule.group = Some(GroupWindow { id, window })
+            }
+            (false, None) => schedule.offering = Some(window),
         }
     }
 
@@ -46,7 +51,8 @@ pub(super) async fn read(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::SystemTime;
+    use content::Sitting;
+    use std::{assert_matches, time::SystemTime};
 
     // In log200, alice and bob are in g01 and carol in g02; dave is in g01 of log121 only
     async fn groups(pool: &PgPool) {
@@ -82,13 +88,32 @@ mod tests {
         .unwrap();
     }
 
-    async fn is_open(pool: &PgPool, account: &str) -> bool {
+    async fn schedule_of(pool: &PgPool, account: &str) -> Schedule {
         let offering = "log200".parse().unwrap();
         let sum = "sum".parse().unwrap();
-        read(pool, &offering, &sum, account)
-            .await
-            .unwrap()
-            .is_open(SystemTime::now())
+        read(pool, &offering, &sum, account).await.unwrap()
+    }
+
+    async fn is_open(pool: &PgPool, account: &str) -> bool {
+        schedule_of(pool, account).await.is_open(SystemTime::now())
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn sitting_follows_the_winning_row(pool: PgPool) {
+        groups(&pool).await;
+        schedule(&pool, None, None, true).await;
+        schedule(&pool, Some("g01"), None, true).await;
+        schedule(&pool, None, Some("bob"), true).await;
+        let alice = schedule_of(&pool, "alice").await;
+        let bob = schedule_of(&pool, "bob").await;
+        let carol = schedule_of(&pool, "carol").await;
+        assert_matches!(alice.sitting("alice"), Some(Sitting::Group(id)) if id.as_str() == "g01");
+        assert_matches!(bob.sitting("bob"), Some(Sitting::Student("bob")));
+        assert_matches!(carol.sitting("carol"), Some(Sitting::Offering));
     }
 
     #[sqlx::test(

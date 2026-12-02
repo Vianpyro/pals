@@ -16,6 +16,7 @@ pub fn session_closes_at(students: &[Schedule]) -> Option<SystemTime> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::g01;
     use crate::schedule::{
         Accommodation, ExtraTime,
         fixtures::{at, between, since},
@@ -24,7 +25,7 @@ mod tests {
 
     fn group_student() -> Schedule {
         Schedule {
-            group: Some(between(100, 200)),
+            group: g01(between(100, 200)),
             ..Default::default()
         }
     }
@@ -65,7 +66,7 @@ mod tests {
     #[test]
     fn unbounded_window_keeps_it_open() {
         let practice = Schedule {
-            group: Some(since(100)),
+            group: g01(since(100)),
             ..Default::default()
         };
         assert_eq!(session_closes_at(&[group_student(), practice]), None);

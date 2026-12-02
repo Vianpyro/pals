@@ -2,6 +2,8 @@
 
 use std::{assert_matches, fs, io, path::PathBuf};
 
+use crate::{GroupWindow, Window};
+
 pub(crate) const CONTEST: &str = r#"
 minutes = 120
 [[slots]]
@@ -11,6 +13,13 @@ pool = ["c"]
 [[slots]]
 pool = ["d"]
 "#;
+
+pub(crate) fn g01(window: Window) -> Option<GroupWindow> {
+    Some(GroupWindow {
+        id: "g01".parse().unwrap(),
+        window,
+    })
+}
 
 pub(crate) fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("content-test-{name}"));

@@ -33,10 +33,10 @@ CREATE TABLE schedules (
 
 -- The rows that apply to one student: their extension, their group's row and the offering's row
 CREATE FUNCTION schedule_windows(offering text, activity text, account text)
-RETURNS TABLE (extension boolean, in_group boolean, opens_at timestamptz, closes_at timestamptz)
+RETURNS TABLE (extension boolean, group_id text, opens_at timestamptz, closes_at timestamptz)
 LANGUAGE sql STABLE
 BEGIN ATOMIC
-    SELECT s.account IS NOT NULL, s.group_id IS NOT NULL, s.opens_at, s.closes_at
+    SELECT s.account IS NOT NULL, s.group_id::text, s.opens_at, s.closes_at
     FROM public.schedules s
     WHERE s.offering = schedule_windows.offering AND s.activity = schedule_windows.activity
         AND (

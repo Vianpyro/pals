@@ -17,7 +17,8 @@ pub use gate::{Seat, accessible_exercise, contest_exercise};
 pub use grade::{Final, contest_grade};
 pub use release::{CASES, active_release, published_cases};
 pub use schedule::{
-    Accommodation, ExtraTime, InvalidAccommodation, Schedule, Window, session_closes_at,
+    Accommodation, ExtraTime, GroupWindow, InvalidAccommodation, Schedule, Window,
+    session_closes_at,
 };
 
 #[cfg(test)]

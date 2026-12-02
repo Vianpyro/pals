@@ -1,6 +1,6 @@
 //! The schedule of an exercise, reread before judging it (ARD-0005, ADR-0020)
 
-use content::{Schedule, Window};
+use content::{GroupWindow, Schedule, Window};
 use sqlx::PgConnection;
 
 // An exercise without a row gets no window: its jobs are never judged
@@ -28,14 +28,19 @@ pub async fn read_schedule(
 
     let mut schedule = Schedule::default();
     for row in rows {
-        let window = Some(Window {
+        let window = Window {
             opens_at: row.opens_at.into(),
             closes_at: row.closes_at.map(Into::into),
-        });
-        match (row.extension, row.in_group) {
-            (true, _) => schedule.extension = window,
-            (false, true) => schedule.group = window,
-            (false, false) => schedule.offering = window,
+        };
+        match (row.extension, row.group_id) {
+            (true, _) => schedule.extension = Some(window),
+            (false, Some(id)) => {
+                let id = id
+                    .parse()
+                    .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+                schedule.group = Some(GroupWindow { id, window });
+            }
+            (false, None) => schedule.offering = Some(window),
         }
     }
 

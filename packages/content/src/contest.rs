@@ -128,7 +128,7 @@ mod tests {
     use super::*;
     use crate::{
         Accommodation, ExtraTime, Schedule,
-        fixtures::{CONTEST as VALID, course_with_contest as course},
+        fixtures::{CONTEST as VALID, course_with_contest as course, g01},
     };
     use std::{assert_matches, time::UNIX_EPOCH};
 
@@ -256,7 +256,7 @@ mod tests {
     fn half_more_time_ends_an_hour_later() {
         let contest = read("contest-extra-time", VALID).unwrap();
         let schedule = Schedule {
-            group: Some(contest.window(UNIX_EPOCH)),
+            group: g01(contest.window(UNIX_EPOCH)),
             accommodation: Some(Accommodation {
                 extra_time: ExtraTime::Fraction {
                     numerator: 1,
