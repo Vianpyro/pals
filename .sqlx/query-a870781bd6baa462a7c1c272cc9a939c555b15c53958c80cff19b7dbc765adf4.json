@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                extension AS \"extension!\",\n                in_group AS \"in_group!\",\n                opens_at AS \"opens_at!\",\n                closes_at\n            FROM schedule_windows($1, $2, $3)\n        ",
+  "query": "\n            SELECT\n                extension AS \"extension!\",\n                group_id,\n                opens_at AS \"opens_at!\",\n                closes_at\n            FROM schedule_windows($1, $2, $3)\n        ",
   "describe": {
     "columns": [
       {
@@ -11,8 +11,8 @@
       },
       {
         "ordinal": 1,
-        "name": "in_group!",
-        "type_info": "Bool",
+        "name": "group_id",
+        "type_info": "Text",
         "origin": "Expression"
       },
       {
@@ -42,5 +42,5 @@
       null
     ]
   },
-  "hash": "ca0f3d71237c7f8eb35dfbab360babc804adebeb41fb07cc72637b109fff991e"
+  "hash": "a870781bd6baa462a7c1c272cc9a939c555b15c53958c80cff19b7dbc765adf4"
 }

@@ -15,7 +15,7 @@ pub(super) async fn read(
         r#"
             SELECT
                 extension AS "extension!",
-                in_group AS "in_group!",
+                group_id,
                 opens_at AS "opens_at!",
                 closes_at
             FROM schedule_windows($1, $2, $3)
@@ -35,7 +35,7 @@ pub(super) async fn read(
         };
         match (row.extension, row.group_id) {
             (true, _) => schedule.extension = Some(window),
-            (false, Some(_)) => {
+            (false, Some(id)) => {
                 let id = id
                     .parse()
                     .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;

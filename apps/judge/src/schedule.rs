@@ -14,7 +14,7 @@ pub async fn read_schedule(
         r#"
             SELECT
                 extension AS "extension!",
-                in_group AS "in_group!",
+                group_id,
                 opens_at AS "opens_at!",
                 closes_at
             FROM schedule_windows($1, $2, $3)

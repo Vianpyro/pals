@@ -22,7 +22,7 @@ pub struct GroupWindow {
     pub window: Window,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Schedule {
     pub extension: Option<Window>,
     pub group: Option<GroupWindow>,
