@@ -20,7 +20,7 @@ mod tests {
         Accommodation, ExtraTime,
         fixtures::{at, between, since},
     };
-    use std::time::Duration;
+    use std::{num::NonZeroU32, time::Duration};
 
     fn group_student() -> Schedule {
         Schedule {
@@ -33,7 +33,10 @@ mod tests {
     fn closes_at_last_window() {
         let accommodated = Schedule {
             accommodation: Some(Accommodation {
-                extra_time: ExtraTime::Percent(50),
+                extra_time: ExtraTime::Fraction {
+                    numerator: 1,
+                    denominator: NonZeroU32::new(2).unwrap(),
+                },
                 start_shift: Duration::ZERO,
             }),
             mode_applies_accommodation: true,

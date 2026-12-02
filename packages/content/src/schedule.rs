@@ -6,7 +6,7 @@ mod fixtures;
 mod session;
 mod window;
 
-pub use accommodation::{Accommodation, ExtraTime};
+pub use accommodation::{Accommodation, ExtraTime, InvalidAccommodation};
 pub use session::session_closes_at;
 pub use window::Window;
 
@@ -39,7 +39,7 @@ impl Schedule {
 mod tests {
     use super::fixtures::{at, between};
     use super::*;
-    use std::time::Duration;
+    use std::{num::NonZeroU32, time::Duration};
 
     fn window(opens: u64, closes: u64) -> Option<Window> {
         Some(between(opens, closes))
@@ -47,7 +47,10 @@ mod tests {
 
     fn half_more_time() -> Option<Accommodation> {
         Some(Accommodation {
-            extra_time: ExtraTime::Percent(50),
+            extra_time: ExtraTime::Fraction {
+                numerator: 1,
+                denominator: NonZeroU32::new(2).unwrap(),
+            },
             start_shift: Duration::ZERO,
         })
     }

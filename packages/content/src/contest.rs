@@ -258,7 +258,10 @@ mod tests {
         let schedule = Schedule {
             group: Some(contest.window(UNIX_EPOCH)),
             accommodation: Some(Accommodation {
-                extra_time: ExtraTime::Percent(50),
+                extra_time: ExtraTime::Fraction {
+                    numerator: 1,
+                    denominator: NonZeroU32::new(2).unwrap(),
+                },
                 start_shift: Duration::ZERO,
             }),
             mode_applies_accommodation: true,
