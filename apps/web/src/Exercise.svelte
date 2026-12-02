@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { Run } from "@log791/contracts/Run";
-    import { draft, history, progress, saveDraft, submit } from "@log791/ui/api";
+    import type { VisibleCase } from "@log791/contracts/VisibleCase";
+    import { draft, history, progress, saveDraft, submit, visibleCases } from "@log791/ui/api";
     import { onMount } from "svelte";
     import type { Cases } from "./lib/cases.ts";
     import { Autosave, type SaveState } from "./lib/draft.ts";
@@ -42,6 +43,8 @@
     const shown = $derived(runs.map((run) => live[run.id] ?? run));
     // The newest run's: the stream replays only the latest run of each exercise (ADR-0030)
     const results = $derived(shown.length > 0 ? (cases[shown[0].id] ?? []) : []);
+    // By position (ADR-0008); empty when they cannot be read, and each result then shows only its output
+    let visible: VisibleCase[] = $state([]);
     // The run just submitted, whose progress the status line tells
     let followed: string | null = $state(null);
     let source = $state("");
@@ -69,6 +72,12 @@
             const { failure } = outcome;
             say(failure.kind === "status" ? t("exercise.historyUnavailable", { status: failure.status }) : failureText(t, failure));
         }
+    }
+
+    async function showCases() {
+        const outcome = await visibleCases(offering, id);
+        if (!outcome.ok && isSignedOut(outcome.failure)) return onSignedOut();
+        visible = outcome.ok ? outcome.value : [];
     }
 
     function showDraftState(state: SaveState) {
@@ -142,6 +151,7 @@
 
     onMount(() => {
         void showHistory();
+        void showCases();
         void openDraft();
         return () => void saver?.close();
     });
@@ -185,15 +195,27 @@
             {#each results as result (result.position)}
                 <li>
                     {t("case.result", { number: result.position + 1, verdict: caseText(t, result.verdict) })}
-                    <!-- Text, never HTML: the program's output is the student's -->
-                    {#if result.actual === ""}
-                        <p>{t("case.noOutput")}</p>
-                    {:else}
-                        <pre>{result.actual}</pre>
-                    {/if}
-                    {#if result.truncated}
-                        <p>{t("case.truncated")}</p>
-                    {/if}
+                    <!-- Text, never HTML: the cases come from untrusted content (ADR-0023), the output is the student's -->
+                    <dl>
+                        {#if visible[result.position]}
+                            {@const { input, expected } = visible[result.position]}
+                            <dt>{t("case.input")}</dt>
+                            <dd><pre>{input}</pre></dd>
+                            <dt>{t("case.expected")}</dt>
+                            <dd><pre>{expected}</pre></dd>
+                        {/if}
+                        <dt>{t("case.actual")}</dt>
+                        <dd>
+                            {#if result.actual === ""}
+                                <p>{t("case.noOutput")}</p>
+                            {:else}
+                                <pre>{result.actual}</pre>
+                            {/if}
+                            {#if result.truncated}
+                                <p>{t("case.truncated")}</p>
+                            {/if}
+                        </dd>
+                    </dl>
                 </li>
             {/each}
         </ul>

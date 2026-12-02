@@ -60,6 +60,7 @@ test("everything but signing in asks for a session", async () => {
     const { api } = server();
     assert.deepEqual(await api.catalog(OFFERING), refused(401));
     assert.deepEqual(await api.statement(OFFERING, "sum"), refused(401));
+    assert.deepEqual(await api.visibleCases(OFFERING, "sum"), refused(401));
     assert.deepEqual(await api.history(OFFERING, "sum"), refused(401));
     assert.deepEqual(await api.draft(OFFERING, "sum"), refused(401));
     assert.deepEqual(await api.saveDraft(OFFERING, "sum", { base: 0, source: "", language_pack: "python" }), refused(401));
@@ -103,6 +104,13 @@ test("lists the offering's exercises, all open, and shows their statements", asy
     const { api } = await signedIn();
     assert.deepEqual(value(await api.catalog(OFFERING)), [{ id: "sum", open: true, opens_at: null, closes_at: null }]);
     assert.equal(value(await api.statement(OFFERING, "sum")), "# Somme");
+});
+
+test("shows an exercise's visible cases, never its hidden ones", async () => {
+    const hidden = { input: "4 4\n", expected: "8\n", visible: false };
+    const { api } = await signedIn({ exercises: [{ ...sum, cases: [...sum.cases, hidden] }] });
+    assert.deepEqual(value(await api.visibleCases(OFFERING, "sum")), [{ input: "1 2\n", expected: "3\n" }]);
+    assert.deepEqual(await api.visibleCases(OFFERING, "missing"), refused(404));
 });
 
 test("an unknown offering or exercise is not found", async () => {

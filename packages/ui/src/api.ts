@@ -12,6 +12,7 @@ import type { Run } from "@log791/contracts/Run";
 import type { RunStatus } from "@log791/contracts/RunStatus";
 import type { Submission } from "@log791/contracts/Submission";
 import type { Submitted } from "@log791/contracts/Submitted";
+import type { VisibleCase } from "@log791/contracts/VisibleCase";
 
 // Same origin as the page: nginx sends /api/ to the API, so the session cookie goes with every call
 const BASE = "/api";
@@ -61,6 +62,8 @@ export const signOut = () => call("DELETE", "/sessions", nothing);
 export const catalog = (offering: Id) =>
     call("GET", `/offerings/${encodeURIComponent(offering)}/exercises`, json<CatalogEntry[]>);
 export const statement = (offering: Id, id: Id) => call("GET", `${exercise(offering, id)}/statement`, text);
+/** In the judge's order: a case result's position is its index here. 404 for a release published before them. */
+export const visibleCases = (offering: Id, id: Id) => call("GET", `${exercise(offering, id)}/cases`, json<VisibleCase[]>);
 /** The student's own runs on an exercise, newest first */
 export const history = (offering: Id, id: Id) => call("GET", `${exercise(offering, id)}/submissions`, json<Run[]>);
 

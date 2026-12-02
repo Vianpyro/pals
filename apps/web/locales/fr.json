@@ -57,6 +57,9 @@
   "case.crashed": "erreur d'exécution",
   "case.timedOut": "temps limite dépassé",
   "case.unknown": "résultat inconnu, rechargez la page",
+  "case.input": "Entrée",
+  "case.expected": "Sortie attendue",
+  "case.actual": "Sortie de votre programme",
   "case.noOutput": "Aucune sortie.",
   "case.truncated": "Sortie tronquée : elle dépasse 64 Kio."
 }

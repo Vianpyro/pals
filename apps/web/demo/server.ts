@@ -64,6 +64,11 @@ export function createServer(
 
         statement: async (offering, id) => gate(offering, id, (_, exercise) => ok(exercise.statement)),
 
+        visibleCases: async (offering, id) =>
+            gate(offering, id, (_, exercise) =>
+                ok(exercise.cases.filter(({ visible }) => visible).map(({ input, expected }) => ({ input, expected }))),
+            ),
+
         history: async (offering, id) => gate(offering, id, (student) => ok(runs.of({ student, offering, exercise: id }))),
 
         draft: async (offering, id) => gate(offering, id, (student) => ok(readDraft(records, draftKey(student, offering, id)))),

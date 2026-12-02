@@ -59,7 +59,7 @@ test("a correct program passes in the browser, with no call to a server", async 
     await expectAccessible(page);
 });
 
-test("each visible test shows its verdict and what the program printed, and no hidden one", async ({ page }) => {
+test("each visible test shows its input, the expected output and what the program printed, and no hidden one", async ({ page }) => {
     test.slow();
     await signIn(page);
     await openSum(page);
@@ -72,7 +72,7 @@ test("each visible test shows its verdict and what the program printed, and no h
     await expect(tests).toHaveCount(2, VERDICT);
     await expect(tests.nth(0)).toContainText("Test 1 : réussi");
     await expect(tests.nth(1)).toContainText("Test 2 : mauvaise réponse");
-    await expect(tests.nth(1)).toContainText("8");
+    await expect(tests.nth(1).getByRole("definition")).toHaveText(["-3 -5", "-8", "8"]);
     await expect(page.getByRole("status")).toHaveText("Échoué : au moins un test ne passe pas.", VERDICT);
     await expect(tests).toHaveCount(2);
     await expectAccessible(page);
