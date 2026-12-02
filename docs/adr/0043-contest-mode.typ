@@ -2,7 +2,7 @@
 
 == ADR-0043 — Contest mode <adr-0043>
 
-*Status:* proposed. Refines #adr("0015"); applies #adr("0014") and #adr("0020"). \
+*Status:* superseded by #adr("0044"). Refines #adr("0015"); applies #adr("0014") and #adr("0020"). \
 *See also:* #arch("purpose-of-the-document")[architecture], section #arch("exam-mode")[Exam mode]; #adr("0005"), #adr("0012"), #adr("0021"), #adr("0040").
 
 === Context
