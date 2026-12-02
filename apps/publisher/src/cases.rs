@@ -4,8 +4,6 @@ use std::{io, path::Path};
 
 use contracts::VisibleCase;
 
-pub const CASES: &str = "cases.json";
-
 // In the judge's order, so a case's index is its position in a run
 pub fn visible_cases_json(exercise: &Path) -> io::Result<Vec<u8>> {
     let cases = content::visible_cases(&exercise.join("assessment"))?

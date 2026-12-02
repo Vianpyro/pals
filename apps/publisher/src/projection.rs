@@ -6,7 +6,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{CASES, exercises, no_import_report, statement, visible_cases_json};
+use content::CASES;
+
+use crate::{exercises, no_import_report, statement, visible_cases_json};
 
 pub type Projection = BTreeMap<PathBuf, Vec<u8>>;
 

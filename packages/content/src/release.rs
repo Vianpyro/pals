@@ -5,6 +5,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Beside an exercise's statement: its visible case, as a JSON list of `contracts::VisibleCase`
+pub const CASES: &str = "cases.json";
+
+// The publisher wrote valid JSON (ADR-0005); a release published before it has none
+pub fn published_cases(exercise: &Path) -> io::Result<Vec<u8>> {
+    fs::read(exercise.join(CASES))
+}
+
 pub fn active_release(course_dir: &Path) -> io::Result<PathBuf> {
     let pointer = fs::read_to_string(course_dir.join("current"))?;
     let revision = pointer.trim();
@@ -52,6 +60,22 @@ mod tests {
     fn empty_pointer_is_invalid() {
         let course = course_with_pointer("release-empty", "\n");
         assert_invalid(active_release(&course));
+    }
+
+    #[test]
+    fn cases_are_read_as_published() {
+        let exercise = temp_dir("release-cases");
+        fs::write(exercise.join(CASES), "[]").unwrap();
+        assert_eq!(published_cases(&exercise).unwrap(), b"[]");
+    }
+
+    #[test]
+    fn release_without_cases_is_not_found() {
+        let exercise = temp_dir("release-no-cases");
+        assert_matches!(
+            published_cases(&exercise),
+            Err(error) if error.kind() == io::ErrorKind::NotFound
+        );
     }
 
     #[test]

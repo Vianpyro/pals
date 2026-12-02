@@ -15,7 +15,7 @@ pub use catalog::exercises;
 pub use contest::{Contest, Sitting, Slot, contest};
 pub use gate::{Seat, accessible_exercise, contest_exercise};
 pub use grade::{Final, contest_grade};
-pub use release::active_release;
+pub use release::{CASES, active_release, published_cases};
 pub use schedule::{Accommodation, ExtraTime, Schedule, Window, session_closes_at};
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ mod projection;
 mod release;
 mod statement;
 
-pub use cases::{CASES, visible_cases_json};
+pub use cases::visible_cases_json;
 pub use exercises::exercises;
 pub use import_report::no_import_report;
 pub use projection::{Projection, projection};

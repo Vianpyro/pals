@@ -122,6 +122,10 @@ fn app(
     Router::new()
         .route("/offerings/{offering}/exercises", get(catalog::catalog))
         .route(
+            "/offerings/{offering}/exercises/{exercise}/cases",
+            get(visible_cases),
+        )
+        .route(
             "/offerings/{offering}/exercises/{exercise}/draft",
             get(drafts::draft).put(drafts::save),
         )
@@ -185,6 +189,17 @@ async fn statement(
 ) -> Result<String, StatusCode> {
     let dir = gate::open_exercise(&pool, &courses, &account, &offering, &exercise).await?;
     fs::read_to_string(dir.join("statement.md")).map_err(gate::status_of)
+}
+
+async fn visible_cases(
+    Account(account): Account,
+    State(pool): State<PgPool>,
+    State(courses): State<Arc<path::Path>>,
+    Path((offering, exercise)): Path<(Id, Id)>,
+) -> Result<([(HeaderName, &'static str); 1], Vec<u8>), StatusCode> {
+    let dir = gate::open_exercise(&pool, &courses, &account, &offering, &exercise).await?;
+    let cases = content::published_cases(&dir).map_err(gate::status_of)?;
+    Ok(([(header::CONTENT_TYPE, "application/json")], cases))
 }
 
 async fn submit(
@@ -435,12 +450,15 @@ mod tests {
         fetch(router, cookie, &format!("/submissions/{id}")).await
     }
 
+    const SUM_CASES: &str = r#"[{"input":"3 5\n","expected":"8\n"}]"#;
+
     // The log200 offering with the sum exercise, as the publisher leaves it
     fn published_courses(name: &str) -> PathBuf {
         let courses = env::temp_dir().join("api-tests").join(name);
         let sum = courses.join("log200/releases/abc123/exercises/sum");
         fs::create_dir_all(&sum).unwrap();
         fs::write(sum.join("statement.md"), "# Somme").unwrap();
+        fs::write(sum.join(content::CASES), SUM_CASES).unwrap();
         fs::write(courses.join("log200/current"), "abc123").unwrap();
         courses
     }
@@ -620,6 +638,53 @@ mod tests {
         assert_eq!(
             get_statement(&pool, courses, &signed_in(&pool).await, "sum").await,
             (StatusCode::OK, "# Somme".to_string())
+        );
+    }
+
+    async fn get_cases(pool: &PgPool, courses: PathBuf) -> Response {
+        let request = Request::get("/offerings/log200/exercises/sum/cases")
+            .header(header::COOKIE, signed_in(pool).await)
+            .body(Body::empty())
+            .unwrap();
+        app(pool.clone(), Directory::unreachable(), courses)
+            .oneshot(request)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn open_exercise_lists_its_cases(pool: PgPool) {
+        let response = get_cases(&pool, open_sum(&pool, "cases-open").await).await;
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        assert_eq!(read(response).await, (StatusCode::OK, SUM_CASES.to_owned()));
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn closed_exercise_hides_cases(pool: PgPool) {
+        schedule_sum(&pool, "-2 hours", Some("-1 hour")).await;
+        let response = get_cases(&pool, published_courses("cases-closed")).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn release_without_cases_is_404(pool: PgPool) {
+        let courses = open_sum(&pool, "cases-missing").await;
+        fs::remove_file(courses.join("log200/releases/abc123/exercises/sum/cases.json")).unwrap();
+        assert_eq!(
+            get_cases(&pool, courses).await.status(),
+            StatusCode::NOT_FOUND
         );
     }
 
