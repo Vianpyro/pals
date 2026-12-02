@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO jobs (contract, offering, exercise, language_pack, source, author, kind)\n        VALUES ($1, $2::text, $3::text, $4::text, $5, $6, $7)\n        RETURNING id AS \"id!\"\n        ",
+  "query": "\n        INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author, kind)\n        VALUES ($1, $2::text, $3, $4::text, $5::text, $6, $7, $8)\n        RETURNING id AS \"id!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -19,6 +19,14 @@
       "Left": [
         "Int4",
         "Text",
+        {
+          "Custom": {
+            "name": "identifier",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
         "Text",
         "Text",
         "Text",
@@ -41,5 +49,5 @@
       false
     ]
   },
-  "hash": "9661a8cd39c0082571436d5c898e71c2b98f17ae7ed3c19cbd2c781a3039a907"
+  "hash": "02cd77ace7753d0540f16e93080667f14b4f5e681ae0ad3c753f716b7332b74c"
 }

@@ -253,12 +253,13 @@ async fn enqueue_replacing(
 
     let id = sqlx::query_scalar!(
         r#"
-        INSERT INTO jobs (contract, offering, exercise, language_pack, source, author, kind)
-        VALUES ($1, $2::text, $3::text, $4::text, $5, $6, $7)
+        INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author, kind)
+        VALUES ($1, $2::text, $3, $4::text, $5::text, $6, $7, $8)
         RETURNING id AS "id!"
         "#,
         CONTRACT,
         submission.offering.as_str(),
+        submission.exercise.as_str(),
         submission.exercise.as_str(),
         submission.language_pack.as_str(),
         submission.source,
@@ -502,8 +503,8 @@ mod tests {
     async fn enqueue(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, exercise, language_pack, source, author)
-                VALUES (1, 'log200', 'sum', 'python', 'print(0)', 'etudiant1')
+                INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author)
+                VALUES (1, 'log200', 'sum', 'sum', 'python', 'print(0)', 'etudiant1')
                 RETURNING id
             "#,
         )
@@ -515,8 +516,8 @@ mod tests {
     async fn enqueue_at(pool: &PgPool, author: &str, exercise: &str, at: &str) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, exercise, language_pack, source, author, enqueued_at)
-                VALUES (1, 'log200', $1, 'python', 'print(0)', $2, $3::timestamptz)
+                INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author, enqueued_at)
+                VALUES (1, 'log200', $1, $1, 'python', 'print(0)', $2, $3::timestamptz)
                 RETURNING id
             "#,
         )
@@ -946,7 +947,7 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn submission_records_its_author(pool: PgPool) {
+    async fn submission_records_its_author_and_activity(pool: PgPool) {
         let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"}"#;
         let cookie = signed_in_as(&pool, "etudiant2").await;
         assert_eq!(
@@ -959,11 +960,11 @@ mod tests {
             .await,
             StatusCode::ACCEPTED
         );
-        let author: String = sqlx::query_scalar("SELECT author FROM jobs")
+        let recorded: (String, String) = sqlx::query_as("SELECT author, activity FROM jobs")
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(author, "etudiant2");
+        assert_eq!(recorded, ("etudiant2".to_string(), "sum".to_string()));
     }
 
     #[sqlx::test(
@@ -1214,8 +1215,8 @@ mod tests {
     async fn new_submission_keeps_a_waiting_final(pool: PgPool) {
         sqlx::query(
             r#"
-                INSERT INTO jobs (contract, kind, offering, exercise, language_pack, source, author)
-                VALUES (1, 'final', 'log200', 'other', 'python', 'print(0)', 'etudiant1')
+                INSERT INTO jobs (contract, kind, offering, activity, exercise, language_pack, source, author)
+                VALUES (1, 'final', 'log200', 'other', 'other', 'python', 'print(0)', 'etudiant1')
             "#,
         )
         .execute(&pool)
@@ -1806,6 +1807,39 @@ mod tests {
         assert_eq!(
             get_draft(&pool, courses, &signed_in_as(&pool, "etudiant2").await).await,
             answer(StatusCode::OK, r#"{"revision":0,"source":""}"#)
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn a_contest_draft_is_not_the_exercise_draft(pool: PgPool) {
+        let courses = open_sum(&pool, "draft-activity").await;
+        let cookie = signed_in(&pool).await;
+        sqlx::query(
+            r#"
+                INSERT INTO drafts (author, offering, activity, exercise, language_pack, revision, source)
+                VALUES ('etudiant1', 'log200', 'weekly', 'sum', 'python', 3, 'print(3)')
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            get_draft(&pool, courses.clone(), &cookie).await,
+            answer(StatusCode::OK, r#"{"revision":0,"source":""}"#)
+        );
+        assert_eq!(
+            put_draft(
+                &pool,
+                courses,
+                &cookie,
+                r#"{"base":0,"language_pack":"python","source":"print(1)"}"#
+            )
+            .await,
+            answer(StatusCode::OK, r#"{"revision":1}"#)
         );
     }
 

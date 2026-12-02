@@ -27,6 +27,7 @@ CREATE TABLE jobs (
     contract integer NOT NULL CHECK (contract > 0),
     kind job_kind NOT NULL DEFAULT 'check',
     offering identifier NOT NULL REFERENCES offerings ON DELETE CASCADE,
+    activity identifier NOT NULL, -- (ADR-0043)
     exercise identifier NOT NULL,
     language_pack identifier NOT NULL, -- (ADR-0013)
     author text NOT NULL CHECK (author <> ''), -- (ADR-0017)

@@ -30,12 +30,14 @@ async fn current(
     pool: &PgPool,
     author: &str,
     offering: &Id,
+    activity: &Id,
     exercise: &Id,
 ) -> Result<Draft, StatusCode> {
     let Some(row) = sqlx::query!(
-        "SELECT revision, source FROM drafts WHERE author = $1 AND offering = $2::text AND exercise = $3::text",
+        "SELECT revision, source FROM drafts WHERE author = $1 AND offering = $2::text AND activity = $3::text AND exercise = $4::text",
         author,
         offering.as_str(),
+        activity.as_str(),
         exercise.as_str(),
     )
     .fetch_optional(pool)
@@ -55,21 +57,23 @@ async fn apply(
     pool: &PgPool,
     author: &str,
     offering: &Id,
+    activity: &Id,
     exercise: &Id,
     write: &DraftWrite,
 ) -> Result<Option<u32>, StatusCode> {
     sqlx::query_scalar!(
         r#"
-            INSERT INTO drafts (author, offering, exercise, revision, source, language_pack)
-            VALUES ($1, $2::text, $3::text, $4::bigint + 1, $5, $6::text)
-            ON CONFLICT (author, offering, exercise) DO UPDATE
+            INSERT INTO drafts (author, offering, activity, exercise, revision, source, language_pack)
+            VALUES ($1, $2::text, $3::text, $4::text, $5::bigint + 1, $6, $7::text)
+            ON CONFLICT (author, offering, activity, exercise) DO UPDATE
                 SET revision = excluded.revision, source = excluded.source,
                     language_pack = excluded.language_pack, saved_at = now()
-                WHERE drafts.revision = $4::bigint
+                WHERE drafts.revision = $5::bigint
             RETURNING revision
         "#,
         author,
         offering.as_str(),
+        activity.as_str(),
         exercise.as_str(),
         i64::from(write.base),
         write.source,
@@ -82,6 +86,7 @@ async fn apply(
     .transpose()
 }
 
+// These routes serve plain exercises: each one is its own activity (ADR-0043)
 pub(super) async fn draft(
     Account(author): Account,
     State(pool): State<PgPool>,
@@ -89,7 +94,7 @@ pub(super) async fn draft(
     Path((offering, exercise)): Path<(Id, Id)>,
 ) -> Result<Json<Draft>, StatusCode> {
     gate::open_exercise(&pool, &courses, &author, &offering, &exercise).await?;
-    current(&pool, &author, &offering, &exercise)
+    current(&pool, &author, &offering, &exercise, &exercise)
         .await
         .map(Json)
 }
@@ -106,11 +111,11 @@ pub(super) async fn save(
     }
     gate::open_exercise(&pool, &courses, &author, &offering, &exercise).await?;
 
-    if let Some(revision) = apply(&pool, &author, &offering, &exercise, &write).await? {
+    if let Some(revision) = apply(&pool, &author, &offering, &exercise, &exercise, &write).await? {
         return Ok(Json(DraftSaved { revision }).into_response());
     }
 
-    let current = current(&pool, &author, &offering, &exercise).await?;
+    let current = current(&pool, &author, &offering, &exercise, &exercise).await?;
     if replayed(&write, &current) {
         return Ok(Json(DraftSaved {
             revision: current.revision,

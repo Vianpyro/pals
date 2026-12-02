@@ -114,8 +114,8 @@ mod tests {
     async fn enqueue(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, exercise, language_pack, source, author)
-                VALUES (1, 'log200', 'sum', 'python', 'print(0)', 'etudiant1')
+                INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author)
+                VALUES (1, 'log200', 'sum', 'sum', 'python', 'print(0)', 'etudiant1')
                 RETURNING id
             "#,
         )
@@ -127,8 +127,8 @@ mod tests {
     async fn enqueue_kind(pool: &PgPool, kind: JobKind) {
         sqlx::query(
             r#"
-                INSERT INTO jobs (contract, kind, offering, exercise, language_pack, source, author)
-                VALUES (1, $1, 'log200', 'sum', 'python', 'print(0)', 'etudiant1')
+                INSERT INTO jobs (contract, kind, offering, activity, exercise, language_pack, source, author)
+                VALUES (1, $1, 'log200', 'sum', 'sum', 'python', 'print(0)', 'etudiant1')
             "#,
         )
         .bind(kind)
@@ -210,13 +210,18 @@ mod tests {
     }
 
     async fn save_draft(pool: &PgPool, author: &str, source: &str) {
+        save_draft_in(pool, "sum", author, source).await;
+    }
+
+    async fn save_draft_in(pool: &PgPool, activity: &str, author: &str, source: &str) {
         sqlx::query(
             r#"
-                INSERT INTO drafts (author, offering, exercise, language_pack, revision, source)
-                VALUES ($1, 'log200', 'sum', 'python', 1, $2)
+                INSERT INTO drafts (author, offering, activity, exercise, language_pack, revision, source)
+                VALUES ($1, 'log200', $2, 'sum', 'python', 1, $3)
             "#,
         )
         .bind(author)
+        .bind(activity)
         .bind(source)
         .execute(pool)
         .await
@@ -438,8 +443,8 @@ mod tests {
     async fn enqueue_final(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, kind, offering, exercise, language_pack, source, author)
-                VALUES (1, 'final', 'log200', 'quiz', 'python', '1', 'etudiant1')
+                INSERT INTO jobs (contract, kind, offering, activity, exercise, language_pack, source, author)
+                VALUES (1, 'final', 'log200', 'quiz', 'quiz', 'python', '1', 'etudiant1')
                 RETURNING id
             "#,
         )
@@ -760,6 +765,22 @@ mod tests {
         .unwrap();
         assert!(on_time);
         assert_eq!(claimed_kind(&pool).await, JobKind::Final);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn one_exercise_in_two_activities_gets_two_finals(pool: PgPool) {
+        schedule_sum(&pool, "-1 minute").await;
+        sqlx::query("INSERT INTO schedules (offering, activity, opens_at, closes_at) VALUES ('log200', 'weekly', now() - interval '1 day', now() - interval '1 minute')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        save_draft_in(&pool, "sum", "etudiant1", "print(1)").await;
+        save_draft_in(&pool, "weekly", "etudiant1", "print(2)").await;
+        assert_eq!(enqueue_finals_as_judge(&pool).await, 2);
     }
 
     #[sqlx::test(
