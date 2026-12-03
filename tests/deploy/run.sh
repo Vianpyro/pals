@@ -69,7 +69,7 @@ docker exec log791-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 log791 -c
 echo "Submitting through nginx"
 api() { docker exec log791-test-web curl -sfk -H 'cookie: __Host-session=deploy-test' "$@"; }
 solution=$(<"$root/packs/languages/python/conformance/passed/sum.py")
-submission=$(python3 -c 'import json, sys; print(json.dumps({"offering": "log200-a26", "exercise": "sum", "language_pack": "python", "source": sys.argv[1]}))' "$solution")
+submission=$(python3 -c 'import json, sys; print(json.dumps({"offering": "log200-a26", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": sys.argv[1]}]}}))' "$solution")
 id=$(api -H 'content-type: application/json' -d "$submission" https://localhost/api/submissions | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
 for _ in $(seq 60); do
   run=$(api "https://localhost/api/submissions/$id")
