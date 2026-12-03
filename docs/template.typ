@@ -164,6 +164,7 @@
   typst-html-elem: "https://typst.app/docs/reference/html/elem/",
   typst-html: "https://github.com/typst/typst/issues/5512",
   ubuntu: "https://ubuntu.com/about/release-cycle",
+  unity: "https://www.throwtheswitch.org/unity",
   uvicorn: "https://uvicorn.dev/",
   valgrind: "https://valgrind.org/docs/manual/cl-manual.html",
   vite: "https://vite.dev/guide/",
