@@ -11,6 +11,14 @@ mod sandbox;
 mod schedule;
 mod stdio;
 mod submission;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the unit-test runner calls it from is next unit (ADR-0045)"
+    )
+)]
+mod suite;
 mod verdict;
 
 pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_choice_key};
