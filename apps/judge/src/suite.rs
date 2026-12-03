@@ -2,6 +2,11 @@
 
 use std::io;
 
+use contracts::FilePath;
+
+/// Where the compilation sandbox mounts the pack's tests of the exercise (ADR-0045)
+const TESTS: &str = "/tests";
+
 /// Starts each line of the tests' main, so that a line the student's code prints is not read (ADR-0045)
 pub(crate) struct Nonce(String);
 
@@ -80,6 +85,34 @@ fn result_of(line: &str, name: &str) -> Option<TestResult> {
         "failed" => Some(TestResult::Failed(message.to_string())),
         _ => None,
     }
+}
+
+/// One test file's program: the file, then the table of its tests that the pack's `main` runs;
+/// `None` without a test, or when a name is not a C identifier and so could write code
+pub(crate) fn suite_source(file: &FilePath, tests: &[String]) -> Option<String> {
+    (!tests.is_empty() && tests.iter().all(|name| is_identifier(name))).then_some(())?;
+    let table: String = tests
+        .iter()
+        .map(|name| format!("    {{\"{name}\", {name}}},\n"))
+        .collect();
+    Some(format!(
+        "#include \"pals.h\"\n\
+         #include \"{TESTS}/{file}\"\n\
+         \n\
+         const struct pals_test pals_tests[] = {{\n\
+         {table}\
+         }};\n\
+         const size_t pals_count = sizeof pals_tests / sizeof pals_tests[0];\n",
+        file = file.as_str()
+    ))
+}
+
+fn is_identifier(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 #[cfg(test)]
@@ -246,5 +279,37 @@ mod tests {
         assert_ne!(first.as_str(), second.as_str());
         assert_eq!(first.as_str().len(), 32);
         assert!(first.as_str().bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn suite_lists_its_tests() {
+        let file = "visible/test_strutils.c".parse().unwrap();
+        let tests = asked(&["test_size", "Test_2"]);
+        assert_eq!(
+            suite_source(&file, &tests).unwrap(),
+            concat!(
+                "#include \"pals.h\"\n",
+                "#include \"/tests/visible/test_strutils.c\"\n",
+                "\n",
+                "const struct pals_test pals_tests[] = {\n",
+                "    {\"test_size\", test_size},\n",
+                "    {\"Test_2\", Test_2},\n",
+                "};\n",
+                "const size_t pals_count = sizeof pals_tests / sizeof pals_tests[0];\n",
+            )
+        );
+    }
+
+    #[test]
+    fn suite_refuses_bad_names() {
+        let file = "hidden/test_x.c".parse().unwrap();
+        for name in ["", "2nd", "a b", "x\", 0}; int main(void) {", "t\u{e9}st"] {
+            assert_eq!(
+                suite_source(&file, &asked(&["test_a", name])),
+                None,
+                "{name:?}"
+            );
+        }
+        assert_eq!(suite_source(&file, &[]), None);
     }
 }

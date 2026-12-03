@@ -19,6 +19,8 @@ pub struct Pack {
     #[serde(default)]
     pub(crate) env: BTreeMap<String, String>,
     pub(crate) stdio: StdioRunner,
+    /// Absent when the pack offers no unit-test runner
+    pub(crate) unit: Option<UnitRunner>,
 }
 
 /// The standard I/O runner: one program, run on each case's input (ADR-0013)
@@ -32,9 +34,26 @@ pub struct StdioRunner {
     pub(crate) run: Vec<String>,
 }
 
+/// The unit-test runner: the student's files compiles aline, the one program per test file (ADR-0045)
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnitRunner {
+    #[serde(default)]
+    pub(crate) compile: Vec<String>,
+    pub(crate) link: Vec<String>,
+    pub(crate) run: Vec<String>,
+}
+
+const SUITE: &str = "{suite}";
+const PROGRAM: &str = "{program}";
+
 impl Pack {
     pub fn stdio(&self) -> &StdioRunner {
         &self.stdio
+    }
+
+    pub fn unit(&self) -> Option<&UnitRunner> {
+        self.unit.as_ref()
     }
 }
 
@@ -48,21 +67,61 @@ impl StdioRunner {
         !self.compile.is_empty()
     }
 
-    /// The compile command, each pattern replaced by the files it names in path order (ADR-0041)
     pub(crate) fn compile_command(&self, files: &Files) -> Vec<String> {
-        self.compile
+        expand(&self.compile, files)
+    }
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the unit-test runner calls them from its next unit (ADR-0045)"
+    )
+)]
+impl UnitRunner {
+    pub(crate) fn compile_command(&self, files: &Files) -> Vec<String> {
+        expand(&self.compile, files)
+    }
+
+    pub(crate) fn link_command(&self, suite: &str, program: &str) -> Vec<String> {
+        self.link
             .iter()
-            .flat_map(|arg| match pattern(arg) {
-                Some(extension) => files
-                    .iter()
-                    .map(|file| file.path.as_str())
-                    .filter(|path| path.ends_with(extension))
-                    .map(String::from)
-                    .collect(),
-                None => vec![arg.clone()],
+            .map(|arg| match arg.as_str() {
+                SUITE => suite,
+                PROGRAM => program,
+                arg => arg,
             })
+            .map(String::from)
             .collect()
     }
+
+    pub(crate) fn run_command(&self, program: &str, tests: &[String]) -> Vec<String> {
+        self.run
+            .iter()
+            .map(|arg| match arg.as_str() {
+                PROGRAM => program,
+                arg => arg,
+            })
+            .map(String::from)
+            .chain(tests.iter().cloned())
+            .collect()
+    }
+}
+
+/// The compile command, each pattern replaced by the files it names in path order (ADR-0041)
+pub(crate) fn expand(args: &[String], files: &Files) -> Vec<String> {
+    args.iter()
+        .flat_map(|arg| match pattern(arg) {
+            Some(extension) => files
+                .iter()
+                .map(|file| file.path.as_str())
+                .filter(|path| path.ends_with(extension))
+                .map(String::from)
+                .collect(),
+            None => vec![arg.clone()],
+        })
+        .collect()
 }
 
 // `**/*.c` names every `.c` file, whatever its directory: the judge expands it, never a shell
@@ -70,6 +129,12 @@ fn pattern(arg: &str) -> Option<&str> {
     let extension = arg.strip_prefix("**/*")?;
     let name = extension.strip_prefix('.')?;
     (!name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric())).then_some(extension)
+}
+
+fn patterns(file: &Path, args: &[String]) -> io::Result<()> {
+    args.iter()
+        .all(|arg| !arg.contains('*') || pattern(arg).is_some())
+        .ok_or_else(|| invalid(file, "a pattern is not `**/*.<extension>`"))
 }
 
 pub fn read_packs(dir: &Path) -> io::Result<HashMap<Id, Pack>> {
@@ -94,12 +159,30 @@ fn read_pack(dir: &Path) -> io::Result<(Id, Pack)> {
     (!stdio.run.is_empty()).ok_or_else(|| invalid(&file, "`stdio.run` is empty"))?;
     (!stdio.source.as_str().contains('/'))
         .ok_or_else(|| invalid(&file, "`stdio.source` is not a plain file name"))?;
-    stdio
-        .compile
-        .iter()
-        .all(|arg| !arg.contains('*') || pattern(arg).is_some())
-        .ok_or_else(|| invalid(&file, "a `compile` pattern is not `**/*.<extension>`"))?;
+    patterns(&file, &stdio.compile)?;
+    if let Some(unit) = &pack.unit {
+        check_unit(&file, unit)?;
+    }
     Ok((id, pack))
+}
+
+// Each placeholder is a whole argument, in the command the judge fills it in
+fn check_unit(file: &Path, unit: &UnitRunner) -> io::Result<()> {
+    let names = |args: &[String], placeholder: &str| args.iter().any(|arg| arg == placeholder);
+    let only = |args: &[String], allowed: &[&str]| {
+        args.iter()
+            .all(|arg| !arg.contains('{') || allowed.contains(&arg.as_str()))
+    };
+    (names(&unit.link, SUITE) && names(&unit.link, PROGRAM))
+        .ok_or_else(|| invalid(file, "`unit.link` does not name `{suite}` and `{program}`"))?;
+    names(&unit.run, PROGRAM)
+        .ok_or_else(|| invalid(file, "`unit.run` does not name `{program}`"))?;
+    (only(&unit.compile, &[])
+        && only(&unit.link, &[SUITE, PROGRAM])
+        && only(&unit.run, &[PROGRAM]))
+    .ok_or_else(|| invalid(file, "a `unit` placeholder is unknown or out of place"))?;
+    patterns(file, &unit.compile)?;
+    patterns(file, &unit.link)
 }
 
 #[cfg(test)]
@@ -168,6 +251,8 @@ mod tests {
         let packs = read_packs(dir).unwrap();
         assert!(!packs[&id("python")].stdio().compiles());
         assert!(packs[&id("c")].stdio().compiles());
+        assert!(packs[&id("python")].unit().is_none());
+        assert!(packs[&id("c")].unit().is_some());
     }
 
     #[test]
@@ -236,6 +321,11 @@ mod tests {
         source = "main.c"
         compile = ["cc", "-o", "/build/main", "**/*.c", "-lm"]
         run = ["/build/main"]
+
+        [unit]
+        compile = ["cc", "-r", "-o", "/build/student.o", "**/*.c"]
+        link = ["cc", "-o", "{program}", "/build/student.o", "{suite}", "/runner/main.c"]
+        run = ["{program}"]
     "#;
 
     fn cc(name: &str) -> Pack {
@@ -284,5 +374,91 @@ mod tests {
             let text = stdio("[\"m\"]", &format!("compile = [\"cc\", \"{pattern}\"]"));
             assert_refused("bad-pattern", "c", &text);
         }
+    }
+
+    fn unit(compile: &str, link: &str, run: &str) -> String {
+        let runner = format!("[unit]\ncompile = {compile}\nlink = {link}\nrun = {run}\n");
+        stdio("[\"m\"]", &runner)
+    }
+
+    const LINK: &str = r#"["cc", "-o", "{program}", "{suite}"]"#;
+    const RUN: &str = r#"["{program}"]"#;
+
+    #[test]
+    fn unit_commands_fill_placeholders() {
+        let unit = cc("cc-unit").unit.unwrap();
+        assert_eq!(
+            unit.compile_command(&files(&["lib/b.c", "x.h", "a.c"])),
+            ["cc", "-r", "-o", "/build/student.o", "a.c", "lib/b.c"]
+        );
+        assert_eq!(
+            unit.link_command("/build/0.c", "/build/0"),
+            [
+                "cc",
+                "-o",
+                "/build/0",
+                "/build/student.o",
+                "/build/0.c",
+                "/runner/main.c"
+            ]
+        );
+        let tests = ["test_a".to_string(), "test_b".to_string()];
+        assert_eq!(
+            unit.run_command("/build/0", &tests),
+            ["/build/0", "test_a", "test_b"]
+        );
+    }
+
+    #[test]
+    fn unit_runner_reads_as_valid() {
+        let text = unit(r#"["cc", "**/*.c"]"#, LINK, RUN);
+        let packs = read_packs(&languages("unit-ok", &[("c", &text)])).unwrap();
+        assert!(packs[&id("c")].unit().is_some());
+    }
+
+    #[test]
+    fn link_names_suite_and_program() {
+        assert_refused(
+            "no-suite",
+            "c",
+            &unit("[]", r#"["cc", "-o", "{program}"]"#, RUN),
+        );
+        assert_refused("no-program", "c", &unit("[]", r#"["cc", "{suite}"]"#, RUN));
+        assert_refused("run-no-program", "c", &unit("[]", LINK, r#"["/build/0"]"#));
+    }
+
+    #[test]
+    fn placeholder_must_be_known() {
+        assert_refused(
+            "unknown",
+            "c",
+            &unit("[]", LINK, r#"["{program}", "{tests}"]"#),
+        );
+        assert_refused(
+            "partial",
+            "c",
+            &unit(
+                "[]",
+                r#"["cc", "-o{program}", "{suite}", "{program}"]"#,
+                RUN,
+            ),
+        );
+        assert_refused("in-compile", "c", &unit(r#"["cc", "{suite}"]"#, LINK, RUN));
+        assert_refused(
+            "suite-in-run",
+            "c",
+            &unit("[]", LINK, r#"["{program}", "{suite}"]"#),
+        );
+    }
+
+    #[test]
+    fn unit_pattern_is_checked() {
+        assert_refused("unit-pattern", "c", &unit(r#"["cc", "*.c"]"#, LINK, RUN));
+    }
+
+    #[test]
+    fn unit_field_typo_is_refused() {
+        let text = unit("[]", LINK, RUN) + "lnk = []\n";
+        assert_refused("unit-typo", "c", &text);
     }
 }

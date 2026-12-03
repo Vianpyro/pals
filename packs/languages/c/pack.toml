@@ -16,3 +16,36 @@ compile = [
     "-lm",
 ]
 run = ["/build/main"]
+
+# The student's files alone, then each test file with the generated table and the runner (ADR-0045)
+[unit]
+compile = [
+    "gcc",
+    "-std=gnu23",
+    "-Wall",
+    "-Wextra",
+    "-fsanitize=address,undefined",
+    "-r",
+    "-o",
+    "/build/student.o",
+    "**/*.c",
+]
+link = [
+    "gcc",
+    "-std=gnu23",
+    "-fsanitize=address,undefined",
+    "-DUNITY_INCLUDE_DOUBLE",
+    "-DUNITY_OUTPUT_CHAR=pals_output",
+    "-DUNITY_OUTPUT_CHAR_HEADER_DECLARATION=pals_output(int)",
+    "-I/runner",
+    "-I/submission",
+    "-I/tests",
+    "-o",
+    "{program}",
+    "/build/student.o",
+    "{suite}",
+    "/runner/main.c",
+    "/runner/unity.c",
+    "-lm",
+]
+run = ["{program}"]

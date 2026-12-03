@@ -24,7 +24,7 @@ mod verdict;
 pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_choice_key};
 pub use judging::{Judged, judge_cases};
 pub use kind::JobKind;
-pub use pack::{Pack, StdioRunner, read_packs};
+pub use pack::{Pack, StdioRunner, UnitRunner, read_packs};
 pub use queue::{Job, claim, enqueue_finals, fail, finish, finish_choice, report_case};
 pub use report::CaseReport;
 pub use sandbox::{Build, BuildFailure, Outcome, run_in_sandbox};
