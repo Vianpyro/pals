@@ -49,7 +49,7 @@ The initial content of a declared file comes from `public/<pack>/<path>`; a decl
 
 *Read-only files.* Their tab cannot be edited, and they enter neither the draft nor the submission. The API refuses a new path that is read-only, and the judge writes the published copy, from the same release as the assessment data, whatever the browser sent. The browser receives them through the access gate (#adr("0020")) for its own runs. Private files stay in `assessment/`.
 
-*One contract.* `files: [{ path, source }]` replaces `source` in submissions, drafts and jobs. There is no second field for the single-file case.
+*One contract.* `files: [{ path, source }]` replaces `source` in submissions, drafts and jobs. There is no second field for the single-file case. An item that is not code (#adr("0015")) sends its answer instead: a draft or a final job holds either a language pack with its files, or a choice, never both. Precheck and check runs are code only.
 
 *Limits.* The current limit of 1 MiB applies to the total of an item. The number of files is bounded by the exercise schema (#adr("0023")). A submission holds at least one non-empty file.
 
