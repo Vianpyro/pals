@@ -18,6 +18,7 @@
 === Decision
 
 *Language pack.* A directory per language describing: the image (built in CI, pinned), the compile and run commands, the language version and options (for C, the standard `c89`, `c99` or `c11` is an option chosen by the exercise, not a separate pack), default limits with a time multiplier (the JVM, .NET and Kotlin start slowly), and capabilities: runnable in the browser (#adr("0008")), measurable by instruction counting (#adr("0007")). A pack is accepted when its conformance suite passes: a correct solution, a timeout, a memory overrun and a hostile program.
+The pack names its image and environment; each runner it offers has its own section (`[stdio]`, later `[unit]`), with the runner's compile and run commands.
 
 *Tiers.*
 

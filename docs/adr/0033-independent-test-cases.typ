@@ -24,7 +24,7 @@ Running the cases in parallel was also suggested, to answer faster.
 
 === Decision
 
-*One sandbox and one compilation per job.* The judge starts the job's sandbox, compiles once, then runs each case as a separate process inside it, with its own time and output limits. A crash or timeout ends that process and gives that case its verdict; the next case starts. Concurrency stays between jobs, as #adr("0013") sizes it.
+*One compilation per job, one sandbox per case.* The judge compiles once, in a sandbox of its own that writes the job's build; each case then runs as a new process in a new sandbox that mounts this build read-only, with its own time and output limits. A crash or timeout ends that case's sandbox and gives that case its verdict; the next case starts. Under gVisor a memory overrun stops the whole sandbox, not only the process, and a case sharing its sandbox could leave files or processes to the next one; a new sandbox starts in 0.1 to 0.16 s (measured 2026-12-03). Concurrency stays between jobs, as #adr("0013") sizes it.
 
 *A unit-test suite resumes after a crash.* The runner writes one result line per test as it ends. If the process dies, the test in progress gets `crashed`, and the runner starts the suite again without the tests already done. A suite of $n$ tests restarts at most $n$ times, and a program that does not crash pays nothing extra.
 
@@ -59,7 +59,7 @@ Running the cases in parallel was also suggested, to answer faster.
 
 - The grade reflects the share of cases a program passes; one crash costs one case.
 - A program that times out on every case costs the sum of the case limits. This is bounded by the exercise's limits, and the usage penalty of #adr("0022") charges it to its author.
-- The per-case sandbox of the current standard I/O runner becomes one process per case inside the job's sandbox; the runner contract of #adr("0013") does not change.
+- The standard I/O runner keeps one sandbox per case, and a pack that compiles adds one compilation sandbox per job; the runner contract of #adr("0013") does not change.
 - A visible case of a test run is reported as soon as it ends (#adr("0030")); one compilation per job is what lets the first one arrive quickly.
 - Each case's verdict is kept, so the weights can be changed and the item re-graded without running anything again.
 - Parallel cases inside a job stay possible later, for deferred jobs on idle judges, if the measurements of #adr("0013") show that it helps.
