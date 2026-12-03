@@ -2,7 +2,7 @@
 
 use std::io;
 
-use contracts::FilePath;
+use content::{Suite, TestName};
 
 /// Where the compilation sandbox mounts the pack's tests of the exercise (ADR-0045)
 const TESTS: &str = "/tests";
@@ -43,7 +43,7 @@ pub(crate) enum End {
 /// the tests after it are left for the next run
 pub(crate) fn read_run(
     nonce: &Nonce,
-    asked: &[String],
+    asked: &[TestName],
     output: &[u8],
     end: End,
 ) -> Vec<TestResult> {
@@ -74,10 +74,10 @@ pub(crate) fn read_run(
 }
 
 // `passed <name>` or `failed <name> <message>`
-fn result_of(line: &str, name: &str) -> Option<TestResult> {
+fn result_of(line: &str, name: &TestName) -> Option<TestResult> {
     let (verdict, rest) = line.split_once(' ')?;
     let (test, message) = rest.split_once(' ').unwrap_or((rest, ""));
-    if test != name {
+    if test != name.as_str() {
         return None;
     }
     match verdict {
@@ -87,40 +87,32 @@ fn result_of(line: &str, name: &str) -> Option<TestResult> {
     }
 }
 
-/// One test file's program: the file, then the table of its tests that the pack's `main` runs;
-/// `None` without a test, or when a name is not a C identifier and so could write code
-pub(crate) fn suite_source(file: &FilePath, tests: &[String]) -> Option<String> {
-    (!tests.is_empty() && tests.iter().all(|name| is_identifier(name))).then_some(())?;
-    let table: String = tests
+/// One test file's program: the file, then the table of its tests that the pack's `main` runs
+pub(crate) fn suite_source(suite: &Suite) -> String {
+    let table: String = suite
+        .tests()
         .iter()
-        .map(|name| format!("    {{\"{name}\", {name}}},\n"))
+        .map(|name| format!("    {{\"{name}\", {name}}},\n", name = name.as_str()))
         .collect();
-    Some(format!(
+    format!(
         "#include \"pals.h\"\n\
-         #include \"{TESTS}/{file}\"\n\
+         #include \"{TESTS}/{path}\"\n\
          \n\
          const struct pals_test pals_tests[] = {{\n\
          {table}\
          }};\n\
          const size_t pals_count = sizeof pals_tests / sizeof pals_tests[0];\n",
-        file = file.as_str()
-    ))
-}
-
-fn is_identifier(name: &str) -> bool {
-    let mut bytes = name.bytes();
-    bytes
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
-        && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        path = suite.path()
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use content::Visibility;
 
-    fn asked(names: &[&str]) -> Vec<String> {
-        names.iter().map(|name| name.to_string()).collect()
+    fn asked(names: &[&str]) -> Vec<TestName> {
+        names.iter().map(|name| name.parse().unwrap()).collect()
     }
 
     // What the tests' main writes: one line per test, after the nonce
@@ -283,10 +275,10 @@ mod tests {
 
     #[test]
     fn suite_lists_its_tests() {
-        let file = "visible/test_strutils.c".parse().unwrap();
-        let tests = asked(&["test_size", "Test_2"]);
+        let file = "test_strutils.c".parse().unwrap();
+        let suite = Suite::new(Visibility::Visible, file, asked(&["test_size", "Test_2"])).unwrap();
         assert_eq!(
-            suite_source(&file, &tests).unwrap(),
+            suite_source(&suite),
             concat!(
                 "#include \"pals.h\"\n",
                 "#include \"/tests/visible/test_strutils.c\"\n",
@@ -298,18 +290,5 @@ mod tests {
                 "const size_t pals_count = sizeof pals_tests / sizeof pals_tests[0];\n",
             )
         );
-    }
-
-    #[test]
-    fn suite_refuses_bad_names() {
-        let file = "hidden/test_x.c".parse().unwrap();
-        for name in ["", "2nd", "a b", "x\", 0}; int main(void) {", "t\u{e9}st"] {
-            assert_eq!(
-                suite_source(&file, &asked(&["test_a", name])),
-                None,
-                "{name:?}"
-            );
-        }
-        assert_eq!(suite_source(&file, &[]), None);
     }
 }

@@ -9,6 +9,7 @@ mod gate;
 mod grade;
 mod release;
 mod schedule;
+mod suites;
 
 pub use cases::{Case, MAX_CASE_FILE, Visibility, read_cases, visible_cases};
 pub use catalog::exercises;
@@ -20,6 +21,7 @@ pub use schedule::{
     Accommodation, ExtraTime, GroupWindow, InvalidAccommodation, Schedule, Window,
     session_closes_at,
 };
+pub use suites::{InvalidSuite, InvalidTestName, Suite, TestName};
 
 #[cfg(test)]
 mod fixtures;

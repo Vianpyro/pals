@@ -18,6 +18,16 @@ pub enum Visibility {
     Hidden,
 }
 
+impl Visibility {
+    /// Its directory in an exercise's `assessment/`
+    pub fn dir(self) -> &'static str {
+        match self {
+            Self::Visible => "visible",
+            Self::Hidden => "hidden",
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Case {
     pub visibility: Visibility,
@@ -31,18 +41,18 @@ pub fn read_cases(assessment: &Path) -> io::Result<Vec<Case>> {
         .is_empty()
         .ok_or_else(|| invalid(assessment, "case outside `visible/` and `hidden/`"))?;
     let mut cases = visible_cases(assessment)?;
-    cases.extend(read_kind(&assessment.join("hidden"), Visibility::Hidden)?);
+    cases.extend(read_kind(assessment, Visibility::Hidden)?);
     (!cases.is_empty()).ok_or_else(|| invalid(assessment, "no `.in` case"))?;
     Ok(cases)
 }
 
 // None if the exercise has no `visible/` directory
 pub fn visible_cases(assessment: &Path) -> io::Result<Vec<Case>> {
-    read_kind(&assessment.join("visible"), Visibility::Visible)
+    read_kind(assessment, Visibility::Visible)
 }
 
-fn read_kind(dir: &Path, visibility: Visibility) -> io::Result<Vec<Case>> {
-    inputs(dir)?
+fn read_kind(assessment: &Path, visibility: Visibility) -> io::Result<Vec<Case>> {
+    inputs(&assessment.join(visibility.dir()))?
         .iter()
         .map(|input| {
             Ok(Case {
