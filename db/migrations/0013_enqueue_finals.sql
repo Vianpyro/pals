@@ -2,6 +2,12 @@
 
 CREATE UNIQUE INDEX jobs_one_final_idx ON jobs (author, offering, activity, exercise) WHERE kind = 'final';
 
+-- Nothing to judge: no file holds code, no choice is picked
+CREATE FUNCTION judgeable(work jsonb)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE STRICT
+RETURN jsonb_path_exists(work, '$ ? (exists(@.files[*] ? (@.source != "")) || exists(@.selected[*]))');
+
 -- A row of the activity has closed, the student's own row may not have
 CREATE FUNCTION final_candidates()
 RETURNS TABLE (offering text, activity text, author text)
@@ -9,7 +15,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 BEGIN ATOMIC
     SELECT DISTINCT drafts.offering::text, drafts.activity::text, drafts.author
     FROM public.drafts
-    WHERE drafts.source <> ''
+    WHERE public.judgeable(drafts.work)
         AND EXISTS (
             SELECT FROM public.schedules
             WHERE schedules.offering = drafts.offering AND schedules.activity = drafts.activity
@@ -28,11 +34,11 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 BEGIN ATOMIC
     WITH queued AS (
         -- Saved before the close: the judge accepts it as submitted in time
-        INSERT INTO public.jobs (contract, kind, offering, activity, exercise, language_pack, author, source, enqueued_at)
-        SELECT 1, 'final', drafts.offering, drafts.activity, drafts.exercise, drafts.language_pack, drafts.author, drafts.source, drafts.saved_at
+        INSERT INTO public.jobs (contract, kind, offering, activity, exercise, author, work, enqueued_at)
+        SELECT 1, 'final', drafts.offering, drafts.activity, drafts.exercise, drafts.author, drafts.work, drafts.saved_at
         FROM public.drafts
         WHERE drafts.offering = enqueue_final.offering AND drafts.activity = enqueue_final.activity
-            AND drafts.author = enqueue_final.author AND drafts.source <> ''
+            AND drafts.author = enqueue_final.author AND public.judgeable(drafts.work)
         ON CONFLICT (author, offering, activity, exercise) WHERE kind = 'final' DO NOTHING
         RETURNING 1
     )

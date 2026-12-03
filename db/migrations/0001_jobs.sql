@@ -29,9 +29,8 @@ CREATE TABLE jobs (
     offering identifier NOT NULL REFERENCES offerings ON DELETE CASCADE,
     activity identifier NOT NULL, -- (ADR-0043)
     exercise identifier NOT NULL,
-    language_pack identifier NOT NULL, -- (ADR-0013)
     author text NOT NULL CHECK (author <> ''), -- (ADR-0017)
-    source text NOT NULL CHECK (octet_length(source) BETWEEN 1 and 1024*1024),
+    work jsonb NOT NULL CHECK (jsonb_typeof(work) = 'object'), -- contracts::Work (ADR-0041)
     state job_state NOT NULL DEFAULT 'waiting',
     enqueued_at timestamptz NOT NULL DEFAULT now(),
     claimed_at timestamptz,
@@ -39,6 +38,7 @@ CREATE TABLE jobs (
     finished_at timestamptz,
     result jsonb,
 
+    CONSTRAINT jobs_test_runs_code CHECK (kind = 'final' OR work->>'type' = 'code'),
     CONSTRAINT jobs_claimed_when_run CHECK ((claimed_at IS NOT NULL) = (state IN ('running', 'done', 'failed'))),
     CONSTRAINT jobs_finished_when_over CHECK ((finished_at IS NOT NULL) = (state IN ('done', 'replaced', 'failed'))),
     CONSTRAINT jobs_result_when_done CHECK ((result IS NOT NULL) = (state = 'done')),

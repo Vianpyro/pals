@@ -3,6 +3,7 @@
 use std::{fs, path::Path, time::Duration};
 
 use content::read_cases;
+use contracts::{File, Files};
 use judge::{JobKind, Verdict, judge_cases, read_packs};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -39,12 +40,17 @@ async fn every_pack_gives_its_verdict() {
 
             for path in sources {
                 let source = fs::read_to_string(&path).unwrap();
+                let entry = File {
+                    path: pack.source().clone(),
+                    source,
+                };
+                let files: Files = vec![entry].try_into().unwrap();
                 let name = format!("judge-conformance-{}-{folder}", id.as_str());
                 let verdicts = judge_cases(
                     &name,
                     JobKind::Final,
                     &pack,
-                    &source,
+                    &files,
                     cases,
                     TIMEOUT,
                     async |_| Ok(()),

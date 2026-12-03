@@ -4,18 +4,19 @@ use std::{io, time::Duration};
 
 use crate::{CaseReport, JobKind, Pack, Submission, Verdict, case_verdict, run_in_sandbox};
 use content::Case;
+use contracts::Files;
 
 // One case at a time; concurrent sandboxes once V-0013 measures how many a judge holds
 pub async fn judge_cases(
     name: &str,
     kind: JobKind,
     pack: &Pack,
-    source: &str,
+    files: &Files,
     cases: &[Case],
     timeout: Duration,
     mut report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
 ) -> io::Result<Vec<Verdict>> {
-    let submission = Submission::write(name, &pack.source, source)?;
+    let submission = Submission::write(name, files)?;
     let mut verdicts = Vec::with_capacity(cases.len());
     let mut failed = false;
 
@@ -43,10 +44,22 @@ mod tests {
     use super::*;
     use crate::read_packs;
     use content::read_cases;
+    use contracts::File;
     use std::{env, path::Path, time::Instant};
 
     const TIMEOUT: Duration = Duration::from_mins(1);
     const SUM: &str = "import sys; print(sum(map(int, sys.stdin.read().split())))";
+
+    fn files(set: &[(&str, &str)]) -> Files {
+        let files: Vec<File> = set
+            .iter()
+            .map(|(path, source)| File {
+                path: path.parse().unwrap(),
+                source: source.to_string(),
+            })
+            .collect();
+        files.try_into().unwrap()
+    }
 
     async fn on_sum(
         name: &str,
@@ -54,12 +67,21 @@ mod tests {
         code: &str,
         report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
     ) -> Vec<Verdict> {
+        set_on_sum(name, kind, &files(&[("main.py", code)]), report).await
+    }
+
+    async fn set_on_sum(
+        name: &str,
+        kind: JobKind,
+        files: &Files,
+        report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
+    ) -> Vec<Verdict> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let cases = read_cases(&root.join("examples/content/exercises/sum/assessment")).unwrap();
         let packs = read_packs(&root.join("packs/languages")).unwrap();
         let python = &packs[&"python".parse().unwrap()];
         let name = format!("judge-test-{name}");
-        let verdicts = judge_cases(&name, kind, python, code, &cases, TIMEOUT, report)
+        let verdicts = judge_cases(&name, kind, python, files, &cases, TIMEOUT, report)
             .await
             .unwrap();
         assert!(!env::temp_dir().join(&name).exists(), "code left behind");
@@ -174,5 +196,19 @@ mod tests {
     async fn largest_source_is_judged() {
         let code = format!("{SUM}\n{}", "#".repeat(1024 * 1024 - SUM.len() - 1));
         assert_eq!(python_on_sum("large", &code).await, [Verdict::Passed; 5]);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn entry_imports_nested_file() {
+        let main = "import sys\n\
+                    from lib.add import add\n\
+                    print(add(*map(int, sys.stdin.read().split())))";
+        let set = files(&[
+            ("main.py", main),
+            ("lib/add.py", "def add(a, b):\n    return a + b"),
+        ]);
+        let verdicts = set_on_sum("nested", JobKind::Final, &set, async |_| Ok(())).await;
+        assert_eq!(verdicts, [Verdict::Passed; 5]);
     }
 }

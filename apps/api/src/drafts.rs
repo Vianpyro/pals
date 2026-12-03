@@ -8,10 +8,10 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use contracts::{Draft, DraftSaved, DraftWrite, Id};
-use sqlx::PgPool;
+use contracts::{Draft, DraftSaved, DraftWrite, Id, Work};
+use sqlx::{PgPool, types::Json as Jsonb};
 
-use super::{MAX_SOURCE, gate, session::Account};
+use super::{gate, session::Account};
 
 fn internal_error(error: impl std::fmt::Display) -> StatusCode {
     eprintln!("api: draft: {error}");
@@ -23,7 +23,8 @@ fn revision(stored: i64) -> Result<u32, StatusCode> {
 }
 
 fn replayed(write: &DraftWrite, current: &Draft) -> bool {
-    write.base.checked_add(1) == Some(current.revision) && write.source == current.source
+    write.base.checked_add(1) == Some(current.revision)
+        && current.work.as_ref() == Some(&write.work)
 }
 
 async fn current(
@@ -34,7 +35,10 @@ async fn current(
     exercise: &Id,
 ) -> Result<Draft, StatusCode> {
     let Some(row) = sqlx::query!(
-        "SELECT revision, source FROM drafts WHERE author = $1 AND offering = $2::text AND activity = $3::text AND exercise = $4::text",
+        r#"
+            SELECT revision, work AS "work: Jsonb<Work>"
+            FROM drafts WHERE author = $1 AND offering = $2::text AND activity = $3::text AND exercise = $4::text
+        "#,
         author,
         offering.as_str(),
         activity.as_str(),
@@ -49,7 +53,7 @@ async fn current(
 
     Ok(Draft {
         revision: revision(row.revision)?,
-        source: row.source,
+        work: Some(row.work.0),
     })
 }
 
@@ -63,11 +67,10 @@ async fn apply(
 ) -> Result<Option<u32>, StatusCode> {
     sqlx::query_scalar!(
         r#"
-            INSERT INTO drafts (author, offering, activity, exercise, revision, source, language_pack)
-            VALUES ($1, $2::text, $3::text, $4::text, $5::bigint + 1, $6, $7::text)
+            INSERT INTO drafts (author, offering, activity, exercise, revision, work)
+            VALUES ($1, $2::text, $3::text, $4::text, $5::bigint + 1, $6)
             ON CONFLICT (author, offering, activity, exercise) DO UPDATE
-                SET revision = excluded.revision, source = excluded.source,
-                    language_pack = excluded.language_pack, saved_at = now()
+                SET revision = excluded.revision, work = excluded.work, saved_at = now()
                 WHERE drafts.revision = $5::bigint
             RETURNING revision
         "#,
@@ -76,8 +79,7 @@ async fn apply(
         activity.as_str(),
         exercise.as_str(),
         i64::from(write.base),
-        write.source,
-        write.language_pack.as_str()
+        Jsonb(&write.work) as _,
     )
     .fetch_optional(pool)
     .await
@@ -106,9 +108,6 @@ pub(super) async fn save(
     Path((offering, exercise)): Path<(Id, Id)>,
     Json(write): Json<DraftWrite>,
 ) -> Result<Response, StatusCode> {
-    if write.source.len() > MAX_SOURCE {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
     gate::open_exercise(&pool, &courses, &author, &offering, &exercise).await?;
 
     if let Some(revision) = apply(&pool, &author, &offering, &exercise, &exercise, &write).await? {
@@ -130,19 +129,30 @@ pub(super) async fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use contracts::{File, Work};
+
+    fn code(source: &str) -> Work {
+        let file = File {
+            path: "main.py".parse().unwrap(),
+            source: source.to_string(),
+        };
+        Work::Code {
+            language_pack: "python".parse().unwrap(),
+            files: vec![file].try_into().unwrap(),
+        }
+    }
 
     fn write(base: u32, source: &str) -> DraftWrite {
         DraftWrite {
             base,
-            source: source.to_string(),
-            language_pack: "python".parse().unwrap(),
+            work: code(source),
         }
     }
 
     fn draft(revision: u32, source: &str) -> Draft {
         Draft {
             revision,
-            source: source.to_string(),
+            work: Some(code(source)),
         }
     }
 

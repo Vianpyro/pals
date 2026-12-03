@@ -10,11 +10,10 @@ use std::{
 };
 
 use content::{Case, Schedule, accessible_exercise, read_cases};
-use contracts::Id;
+use contracts::{Files, Id, Work};
 use judge::{
-    AnswerError, CaseReport, ChoiceKey, Job, JobKind, Pack, Verdict, claim, enqueue_finals, fail,
-    finish, finish_choice, grade, judge_cases, read_answer, read_choice_key, read_packs,
-    read_schedule, report_case,
+    CaseReport, ChoiceKey, Job, JobKind, Pack, Verdict, claim, enqueue_finals, fail, finish,
+    finish_choice, grade, judge_cases, read_choice_key, read_packs, read_schedule, report_case,
 };
 use sqlx::{Connection, PgConnection, types::Uuid};
 use tokio::time;
@@ -59,9 +58,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         };
 
+        let work = match read_work(&job) {
+            Ok(work) => work,
+            Err(error) => {
+                reject(&mut connection, job.id, error).await?;
+                continue;
+            }
+        };
+
         match read_choice_key(&assessment) {
             Ok(key) => {
-                match choice_score(&job, &key) {
+                match choice_score(job.kind, &key, &work) {
                     Ok(score) => {
                         if !finish_choice(&mut connection, job.id, score).await? {
                             eprintln!("judge: job {} was no longer running", job.id);
@@ -79,7 +86,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         }
 
-        let (pack, cases) = match prepare(&packs, &assessment, &job) {
+        let (pack, files, cases) = match prepare(&packs, &assessment, job.kind, &work) {
             Ok(prepared) => prepared,
             Err(error) => {
                 reject(&mut connection, job.id, error).await?;
@@ -88,7 +95,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         };
 
         // A sandbox failure stops the judge rather than failing every job it claims
-        let verdicts = judge(&job, pack, &cases, async |report| {
+        let verdicts = judge(&job, pack, files, &cases, async |report| {
             report_case(&mut connection, job.id, &report)
                 .await
                 .map_err(io::Error::other)?;
@@ -112,27 +119,73 @@ fn stop_signal() -> io::Result<tokio::signal::windows::CtrlC> {
     tokio::signal::windows::ctrl_c()
 }
 
-fn prepare<'p>(
+fn read_work(job: &Job) -> io::Result<Work> {
+    serde_json::from_str(&job.work)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+fn prepare<'p, 'w>(
     packs: &'p HashMap<Id, Pack>,
     assessment: &Path,
-    job: &Job,
-) -> io::Result<(&'p Pack, Vec<Case>)> {
-    let pack = packs.get(&id(&job.language_pack)?).ok_or_else(|| {
+    kind: JobKind,
+    work: &'w Work,
+) -> io::Result<(&'p Pack, &'w Files, Vec<Case>)> {
+    let Work::Code {
+        language_pack,
+        files,
+    } = work
+    else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a choice for a code exercise",
+        ));
+    };
+
+    let pack = packs.get(language_pack).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::Unsupported,
-            format!("language pack {}", job.language_pack),
-        )
-    })?;
-    let mut cases = read_cases(assessment)?;
-    cases.retain(|case| job.kind.runs(case.visibility));
-    (!cases.is_empty()).ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("no case for a {:?} job", job.kind),
+            format!("language pack {}", language_pack.as_str()),
         )
     })?;
 
-    Ok((pack, cases))
+    // The standard I/O runner starts the pack's source (ADR-0041)
+    files
+        .iter()
+        .any(|file| file.path == *pack.source())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("no {}", pack.source().as_str()),
+            )
+        })?;
+
+    let mut cases = read_cases(assessment)?;
+    cases.retain(|case| kind.runs(case.visibility));
+    (!cases.is_empty()).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("no case for a {kind:?} job"),
+        )
+    })?;
+
+    Ok((pack, files, cases))
+}
+
+fn choice_score(kind: JobKind, key: &ChoiceKey, work: &Work) -> io::Result<u8> {
+    if kind != JobKind::Final {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "a choice item is graded only by a final job",
+        ));
+    }
+    let Work::Choice { selected } = work else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "code for a choice item",
+        ));
+    };
+    grade(key, selected)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("{error:?}")))
 }
 
 fn assessment(
@@ -158,19 +211,6 @@ fn assessment(
         .join("assessment"))
 }
 
-fn choice_score(job: &Job, key: &ChoiceKey) -> io::Result<u8> {
-    if job.kind != JobKind::Final {
-        return Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "a choice item is graded only by a final job",
-        ));
-    }
-    let malformed =
-        |error: AnswerError| io::Error::new(io::ErrorKind::InvalidData, format!("{error:?}"));
-    let selected = read_answer(&job.source).map_err(malformed)?;
-    grade(key, &selected).map_err(malformed)
-}
-
 fn id(value: &str) -> io::Result<Id> {
     value
         .parse()
@@ -180,11 +220,12 @@ fn id(value: &str) -> io::Result<Id> {
 async fn judge(
     job: &Job,
     pack: &Pack,
+    files: &Files,
     cases: &[Case],
     report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
 ) -> io::Result<Vec<Verdict>> {
     let name = format!("judge-{}", job.id);
-    judge_cases(&name, job.kind, pack, &job.source, cases, TIMEOUT, report).await
+    judge_cases(&name, job.kind, pack, files, cases, TIMEOUT, report).await
 }
 
 async fn reject(connection: &mut PgConnection, job: Uuid, error: io::Error) -> sqlx::Result<()> {
@@ -200,6 +241,7 @@ mod tests {
     use super::*;
     use content::{Visibility, Window};
     use judge::Selection;
+    use serde_json::{Value, json};
     use sqlx::types::time::OffsetDateTime;
     use std::{assert_matches, fs, time::UNIX_EPOCH};
 
@@ -235,7 +277,7 @@ mod tests {
     }
 
     // Submitted 30 s after the epoch
-    fn job(language_pack: &str, exercise: &str, source: &str) -> Job {
+    fn queued(exercise: &str, work: Value) -> Job {
         Job {
             id: Uuid::default(),
             contract: 1,
@@ -243,11 +285,18 @@ mod tests {
             offering: "log200".to_string(),
             course: "log200".to_string(),
             exercise: exercise.into(),
-            language_pack: language_pack.into(),
             author: "alice".to_string(),
-            source: source.into(),
+            work: work.to_string(),
             enqueued_at: OffsetDateTime::UNIX_EPOCH + Duration::from_secs(30),
         }
+    }
+
+    fn job(language_pack: &str, exercise: &str, source: &str) -> Job {
+        let files = json!([{"path": "main.py", "source": source}]);
+        queued(
+            exercise,
+            json!({"type": "code", "language_pack": language_pack, "files": files}),
+        )
     }
 
     // Opens at the epoch
@@ -261,14 +310,17 @@ mod tests {
         }
     }
 
-    fn prepare_job<'p>(
-        packs: &'p HashMap<Id, Pack>,
+    fn prepare_job(
+        packs: &HashMap<Id, Pack>,
         content: &Path,
         courses: &Path,
         job: &Job,
         schedule: &Schedule,
-    ) -> io::Result<(&'p Pack, Vec<Case>)> {
-        prepare(packs, &assessment(content, courses, job, schedule)?, job)
+    ) -> io::Result<Vec<Case>> {
+        let assessment = assessment(content, courses, job, schedule)?;
+        let work = read_work(job)?;
+        let (_, _, cases) = prepare(packs, &assessment, job.kind, &work)?;
+        Ok(cases)
     }
 
     fn choice(selection: Selection, weights: &[i32]) -> ChoiceKey {
@@ -278,8 +330,14 @@ mod tests {
         }
     }
 
-    fn final_answer(source: &str) -> Job {
-        let mut job = job("python", "sum", source);
+    fn picked(selected: &[usize]) -> Work {
+        Work::Choice {
+            selected: selected.to_vec(),
+        }
+    }
+
+    fn final_answer() -> Job {
+        let mut job = queued("sum", json!({"type": "choice", "selected": [1]}));
         job.kind = JobKind::Final;
         job
     }
@@ -287,35 +345,85 @@ mod tests {
     #[test]
     fn final_job_grades_a_choice_item() {
         let key = choice(Selection::Multiple, &[50, 50, -100]);
-        assert_eq!(choice_score(&final_answer("0"), &key).unwrap(), 50);
+        assert_eq!(
+            choice_score(JobKind::Final, &key, &picked(&[0])).unwrap(),
+            50
+        );
     }
 
     #[test]
     fn test_runs_never_grade_a_choice_item() {
         let key = choice(Selection::Single, &[0, 100]);
         for kind in [JobKind::Precheck, JobKind::Check] {
-            let mut job = final_answer("1");
-            job.kind = kind;
-            assert_matches!(choice_score(&job, &key), Err(error) if error.kind() == io::ErrorKind::Unsupported);
+            assert_matches!(choice_score(kind, &key, &picked(&[1])), Err(error) if error.kind() == io::ErrorKind::Unsupported);
         }
     }
 
     #[test]
-    fn malformed_answer_is_invalid_data() {
+    fn bad_choice_is_invalid_data() {
         let key = choice(Selection::Single, &[0, 100]);
-        for source in ["x", "5", "0,1"] {
+        for selected in [&[5][..], &[0, 1], &[1, 1]] {
             assert_matches!(
-                choice_score(&final_answer(source), &key),
+                choice_score(JobKind::Final, &key, &picked(selected)),
                 Err(error) if error.kind() == io::ErrorKind::InvalidData,
-                "{source:?}"
+                "{selected:?}"
             );
         }
     }
 
     #[test]
+    fn code_cannot_answer_choice() {
+        let key = choice(Selection::Single, &[0, 100]);
+        let code = read_work(&job("python", "sum", "print(1)")).unwrap();
+        assert_matches!(
+            choice_score(JobKind::Final, &key, &code),
+            Err(error) if error.kind() == io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn queued_work_is_checked() {
+        for work in [
+            json!({}),
+            json!({"type": "code", "language_pack": "python", "source": "print(0)"}),
+            json!({"type": "code", "language_pack": "python", "files": [{"path": "../x", "source": ""}]}),
+        ] {
+            assert_matches!(
+                read_work(&queued("sum", work)),
+                Err(error) if error.kind() == io::ErrorKind::InvalidData
+            );
+        }
+    }
+
+    #[test]
+    fn choice_cannot_be_judged() {
+        let (content, courses) = log200("choice-judged");
+        let result = prepare_job(
+            &packs(),
+            &content,
+            &courses,
+            &final_answer(),
+            &closing_after(60),
+        );
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn entry_file_is_required() {
+        let (content, courses) = log200("entry-required");
+        let files = json!([{"path": "lib.py", "source": "print(3)"}]);
+        let job = queued(
+            "sum",
+            json!({"type": "code", "language_pack": "python", "files": files}),
+        );
+        let result = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
+    }
+
+    #[test]
     fn closed_choice_item_is_denied() {
         let (content, courses) = log200("choice-after-closing");
-        let result = assessment(&content, &courses, &final_answer("1"), &closing_after(10));
+        let result = assessment(&content, &courses, &final_answer(), &closing_after(10));
         assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::PermissionDenied);
     }
 
@@ -323,7 +431,7 @@ mod tests {
     fn submitted_before_close_is_judged() {
         let (content, courses) = log200("submitted-before-closing");
         let packs = packs();
-        let (_, cases) = prepare_job(
+        let cases = prepare_job(
             &packs,
             &content,
             &courses,
@@ -344,7 +452,7 @@ mod tests {
         let mut job = job("python", "sum", "");
         job.kind = JobKind::Precheck;
         let packs = packs();
-        let (_, cases) = prepare_job(&packs, &content, &courses, &job, &closing_after(60)).unwrap();
+        let cases = prepare_job(&packs, &content, &courses, &job, &closing_after(60)).unwrap();
         let kinds: Vec<Visibility> = cases.iter().map(|case| case.visibility).collect();
         assert_eq!(kinds, [Visibility::Visible]);
     }
@@ -416,12 +524,13 @@ mod tests {
     async fn reference_passes_sum() {
         let sum = "import sys; print(sum(map(int, sys.stdin.read().split())))";
         let job = job("python", "sum", sum);
-        let cases = read_cases(&examples().join("exercises/sum/assessment")).unwrap();
-        let verdicts = judge(&job, &packs()[&id("python").unwrap()], &cases, async |_| {
-            Ok(())
-        })
-        .await
-        .unwrap();
+        let work = read_work(&job).unwrap();
+        let packs = packs();
+        let assessment = examples().join("exercises/sum/assessment");
+        let (pack, files, cases) = prepare(&packs, &assessment, job.kind, &work).unwrap();
+        let verdicts = judge(&job, pack, files, &cases, async |_| Ok(()))
+            .await
+            .unwrap();
         assert_eq!(verdicts, [Verdict::Passed; 5]);
     }
 }

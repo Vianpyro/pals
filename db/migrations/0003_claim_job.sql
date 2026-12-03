@@ -9,9 +9,8 @@ RETURNS TABLE (
     offering identifier,
     course identifier,
     exercise identifier,
-    language_pack identifier,
     author text,
-    source text,
+    work jsonb,
     enqueued_at timestamptz
 )
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -33,7 +32,7 @@ BEGIN ATOMIC
         WHERE j.state = 'waiting'
         ORDER BY j.enqueued_at, j.id LIMIT 1 FOR UPDATE SKIP LOCKED
     )
-    RETURNING jobs.id, jobs.contract, jobs.kind, jobs.offering, offerings.course, jobs.exercise, jobs.language_pack, jobs.author, jobs.source, jobs.enqueued_at;
+    RETURNING jobs.id, jobs.contract, jobs.kind, jobs.offering, offerings.course, jobs.exercise, jobs.author, jobs.work, jobs.enqueued_at;
 END;
 
 REVOKE EXECUTE ON FUNCTION claim_job() FROM PUBLIC;

@@ -19,12 +19,13 @@ publish = false
 contracts = { path = "packages/contracts" }
 content = { path = "packages/content" }
 sqlx = { version = "0.9.1", default-features = false, features = [
-    "runtime-tokio",
-    "postgres",
+    "json",
     "macros",
     "migrate",
-    "uuid",
+    "postgres",
+    "runtime-tokio",
     "time",
+    "uuid",
 ] }
 
 [workspace.lints.rust]

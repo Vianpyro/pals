@@ -14,7 +14,7 @@ use axum::{
     http::{HeaderMap, HeaderName, StatusCode, header},
     routing::{get, post},
 };
-use contracts::{Credentials, Id, Identity, Submission, Submitted};
+use contracts::{Credentials, Id, Identity, Submission, Submitted, Work};
 use directory::{Directory, SignInError};
 use kind::JobKind;
 use notify::Changed;
@@ -40,7 +40,6 @@ mod session;
 static MIGRATOR: Migrator = sqlx::migrate!("../../db/migrations");
 
 const CONTRACT: i32 = 1;
-const MAX_SOURCE: usize = 1024 * 1024;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -208,7 +207,7 @@ async fn submit(
     State(courses): State<Arc<path::Path>>,
     Json(submission): Json<Submission>,
 ) -> Result<(StatusCode, Json<Submitted>), StatusCode> {
-    if submission.source.is_empty() || submission.source.len() > MAX_SOURCE {
+    if submission.files.is_blank() {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
     gate::open_exercise(
@@ -220,7 +219,7 @@ async fn submit(
     )
     .await?;
 
-    let id = enqueue_replacing(&pool, &author, &submission)
+    let id = enqueue_replacing(&pool, &author, submission)
         .await
         .map_err(|error| {
             eprintln!("api: enqueue: {error}");
@@ -234,8 +233,19 @@ async fn submit(
 async fn enqueue_replacing(
     pool: &PgPool,
     author: &str,
-    submission: &Submission,
+    submission: Submission,
 ) -> sqlx::Result<Uuid> {
+    let Submission {
+        offering,
+        exercise,
+        language_pack,
+        files,
+        kind,
+    } = submission;
+    let work = sqlx::types::Json(Work::Code {
+        language_pack,
+        files,
+    });
     let mut transaction = pool.begin().await?;
 
     sqlx::query!(
@@ -253,18 +263,17 @@ async fn enqueue_replacing(
 
     let id = sqlx::query_scalar!(
         r#"
-        INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author, kind)
-        VALUES ($1, $2::text, $3, $4::text, $5::text, $6, $7, $8)
+        INSERT INTO jobs (contract, offering, activity, exercise, work, author, kind)
+        VALUES ($1, $2::text, $3, $4::text, $5, $6, $7)
         RETURNING id AS "id!"
         "#,
         CONTRACT,
-        submission.offering.as_str(),
-        submission.exercise.as_str(),
-        submission.exercise.as_str(),
-        submission.language_pack.as_str(),
-        submission.source,
+        offering.as_str(),
+        exercise.as_str(),
+        exercise.as_str(),
+        work as _,
         author,
-        JobKind::from(submission.kind) as JobKind,
+        JobKind::from(kind) as JobKind,
     )
     .fetch_one(&mut *transaction)
     .await?;
@@ -285,7 +294,7 @@ mod tests {
 
     const RIGHT_PASSWORD: &str = r#"{"id": "etudiant1", "password": "log791-dev"}"#;
     const WRONG_PASSWORD: &str = r#"{"id": "etudiant1", "password": "wrong"}"#;
-    const SUM: &str = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"}"#;
+    const SUM: &str = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}"#;
 
     // A router without the queue's notifications. Tests build one per request, and each listener
     // would hold one of the test pool's 5 connections until the test ends (sqlx::test)
@@ -503,8 +512,8 @@ mod tests {
     async fn enqueue(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author)
-                VALUES (1, 'log200', 'sum', 'sum', 'python', 'print(0)', 'etudiant1')
+                INSERT INTO jobs (contract, offering, activity, exercise, work, author)
+                VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', 'etudiant1')
                 RETURNING id
             "#,
         )
@@ -516,8 +525,8 @@ mod tests {
     async fn enqueue_at(pool: &PgPool, author: &str, exercise: &str, at: &str) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author, enqueued_at)
-                VALUES (1, 'log200', $1, $1, 'python', 'print(0)', $2, $3::timestamptz)
+                INSERT INTO jobs (contract, offering, activity, exercise, work, author, enqueued_at)
+                VALUES (1, 'log200', $1, $1, '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $2, $3::timestamptz)
                 RETURNING id
             "#,
         )
@@ -826,7 +835,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn submission_is_queued(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"}"#;
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}"#;
         assert_eq!(
             post_submission(
                 &pool,
@@ -846,7 +855,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn precheck_is_queued_as_a_precheck(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)", "kind": "precheck"}"#;
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}], "kind": "precheck"}"#;
         let courses = open_sum(&pool, "submission-precheck").await;
         let cookie = signed_in(&pool).await;
         assert_eq!(
@@ -877,7 +886,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn final_submission_cannot_be_requested(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)", "kind": "final"}"#;
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}], "kind": "final"}"#;
         let courses = open_sum(&pool, "submission-final").await;
         let cookie = signed_in(&pool).await;
         assert_eq!(
@@ -893,7 +902,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn invalid_identifier_is_rejected(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "../sum", "language_pack": "python", "source": "print(0)"}"#;
+        let body = r#"{"offering": "log200", "exercise": "../sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}"#;
         assert_eq!(
             post_submission(&pool, PathBuf::new(), &signed_in(&pool).await, body).await,
             StatusCode::UNPROCESSABLE_ENTITY
@@ -906,14 +915,62 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn empty_source_is_rejected(pool: PgPool) {
-        let body =
-            r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": ""}"#;
+    async fn blank_files_are_rejected(pool: PgPool) {
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": ""}]}"#;
         assert_eq!(
             post_submission(&pool, PathBuf::new(), &signed_in(&pool).await, body).await,
             StatusCode::UNPROCESSABLE_ENTITY
         );
         assert_eq!(waiting_jobs(&pool).await, 0);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn bad_paths_are_rejected(pool: PgPool) {
+        let cookie = signed_in(&pool).await;
+        for body in [
+            r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "../x", "source": "x"}]}"#,
+            r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "/x", "source": "x"}]}"#,
+            r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": ".hidden", "source": "x"}]}"#,
+            r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "a.py", "source": "x"}, {"path": "A.py", "source": "x"}]}"#,
+        ] {
+            assert_eq!(
+                post_submission(&pool, PathBuf::new(), &cookie, body).await,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{body}"
+            );
+        }
+        assert_eq!(waiting_jobs(&pool).await, 0);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn job_keeps_its_files(pool: PgPool) {
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "from lib import x"}, {"path": "lib/x.py", "source": "x = 1"}]}"#;
+        let courses = open_sum(&pool, "job-keeps-files").await;
+        assert_eq!(
+            post_submission(&pool, courses, &signed_in(&pool).await, body).await,
+            StatusCode::ACCEPTED
+        );
+        let kept: bool = sqlx::query_scalar(
+            r#"
+                SELECT work = '{"type": "code", "language_pack": "python", "files": [
+                    {"path": "lib/x.py", "source": "x = 1"},
+                    {"path": "main.py", "source": "from lib import x"}
+                ]}'::jsonb
+                FROM jobs
+            "#,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(kept);
     }
 
     #[sqlx::test(
@@ -948,7 +1005,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn job_records_author_and_activity(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"}"#;
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}"#;
         let cookie = signed_in_as(&pool, "etudiant2").await;
         assert_eq!(
             post_submission(
@@ -1027,7 +1084,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn submission_requires_session(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"}"#;
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}"#;
         assert_eq!(
             post_submission(&pool, PathBuf::new(), "", body).await,
             StatusCode::UNAUTHORIZED
@@ -1047,7 +1104,7 @@ mod tests {
         )
         .execute(&pool).await.unwrap();
 
-        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"}"#;
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}"#;
         assert_eq!(
             post_submission(&pool, PathBuf::new(), &cookie, body).await,
             StatusCode::UNAUTHORIZED
@@ -1062,7 +1119,7 @@ mod tests {
     #[ignore = "needs PostgreSQL"]
     async fn session_cookie_is_found_among_others(pool: PgPool) {
         let cookie = format!("theme=dark; {}", signed_in(&pool).await);
-        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"}"#;
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}"#;
         assert_eq!(
             post_submission(
                 &pool,
@@ -1125,7 +1182,7 @@ mod tests {
     async fn submit_to_closed_is_forbidden(pool: PgPool) {
         schedule_sum(&pool, "-2 hours", Some("-1 hour")).await;
         let courses = published_courses("submission-closed");
-        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"}"#;
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}"#;
         assert_eq!(
             post_submission(&pool, courses, &signed_in(&pool).await, body).await,
             StatusCode::FORBIDDEN
@@ -1140,7 +1197,7 @@ mod tests {
     #[ignore = "needs PostgreSQL"]
     async fn submit_to_unpublished_is_not_found(pool: PgPool) {
         let courses = published_courses("submission-unpublished");
-        let body = r#"{"offering": "log200", "exercise": "missing", "language_pack": "python", "source": "print(0)"}"#;
+        let body = r#"{"offering": "log200", "exercise": "missing", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}"#;
         assert_eq!(
             post_submission(&pool, courses, &signed_in(&pool).await, body).await,
             StatusCode::NOT_FOUND
@@ -1215,8 +1272,8 @@ mod tests {
     async fn new_submission_keeps_a_waiting_final(pool: PgPool) {
         sqlx::query(
             r#"
-                INSERT INTO jobs (contract, kind, offering, activity, exercise, language_pack, source, author)
-                VALUES (1, 'final', 'log200', 'other', 'other', 'python', 'print(0)', 'etudiant1')
+                INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
+                VALUES (1, 'final', 'log200', 'other', 'other', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', 'etudiant1')
             "#,
         )
         .execute(&pool)
@@ -1367,7 +1424,7 @@ mod tests {
     async fn draft_requires_role(pool: PgPool) {
         let courses = open_sum(&pool, "role-draft").await;
         let cookie = signed_in_without_role(&pool, "visiteur").await;
-        let write = r#"{"base":0,"language_pack":"python","source":"print(1)"}"#;
+        let write = r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#;
         assert_eq!(
             put_draft(&pool, courses.clone(), &cookie, write).await.0,
             StatusCode::FORBIDDEN
@@ -1466,7 +1523,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn history_says_which_kind_each_run_is(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)", "kind": "precheck"}"#;
+        let body = r#"{"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}], "kind": "precheck"}"#;
         let courses = open_sum(&pool, "history-kind").await;
         let cookie = signed_in(&pool).await;
         assert_eq!(
@@ -1683,7 +1740,7 @@ mod tests {
         let courses = open_sum(&pool, "draft-none").await;
         assert_eq!(
             get_draft(&pool, courses, &signed_in(&pool).await).await,
-            answer(StatusCode::OK, r#"{"revision":0,"source":""}"#)
+            answer(StatusCode::OK, r#"{"revision":0,"work":null}"#)
         );
     }
 
@@ -1695,8 +1752,8 @@ mod tests {
     async fn a_saved_draft_is_read_back(pool: PgPool) {
         let courses = open_sum(&pool, "draft-saved").await;
         let cookie = signed_in(&pool).await;
-        let first = r#"{"base":0,"language_pack":"python","source":"print(1)"}"#;
-        let second = r#"{"base":1,"language_pack":"python","source":"print(2)"}"#;
+        let first = r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#;
+        let second = r#"{"base":1,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(2)"}]}}"#;
         assert_eq!(
             put_draft(&pool, courses.clone(), &cookie, first).await,
             answer(StatusCode::OK, r#"{"revision":1}"#)
@@ -1707,7 +1764,10 @@ mod tests {
         );
         assert_eq!(
             get_draft(&pool, courses, &cookie).await,
-            answer(StatusCode::OK, r#"{"revision":2,"source":"print(2)"}"#)
+            answer(
+                StatusCode::OK,
+                r#"{"revision":2,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(2)"}]}}"#
+            )
         );
     }
 
@@ -1723,7 +1783,7 @@ mod tests {
             &pool,
             courses.clone(),
             &cookie,
-            r#"{"base":0,"language_pack":"python","source":"print(1)"}"#,
+            r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#,
         )
         .await;
         assert_eq!(
@@ -1731,17 +1791,20 @@ mod tests {
                 &pool,
                 courses.clone(),
                 &cookie,
-                r#"{"base":0,"language_pack":"python","source":"print(2)"}"#
+                r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(2)"}]}}"#
             )
             .await,
             answer(
                 StatusCode::CONFLICT,
-                r#"{"revision":1,"source":"print(1)"}"#
+                r#"{"revision":1,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#
             )
         );
         assert_eq!(
             get_draft(&pool, courses, &cookie).await,
-            answer(StatusCode::OK, r#"{"revision":1,"source":"print(1)"}"#)
+            answer(
+                StatusCode::OK,
+                r#"{"revision":1,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#
+            )
         );
     }
 
@@ -1753,7 +1816,7 @@ mod tests {
     async fn replayed_write_is_acknowledged(pool: PgPool) {
         let courses = open_sum(&pool, "draft-replayed").await;
         let cookie = signed_in(&pool).await;
-        let write = r#"{"base":0,"language_pack":"python","source":"print(1)"}"#;
+        let write = r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#;
         for _ in 0..2 {
             assert_eq!(
                 put_draft(&pool, courses.clone(), &cookie, write).await,
@@ -1775,13 +1838,13 @@ mod tests {
                 &pool,
                 courses.clone(),
                 &cookie,
-                r#"{"base":0,"language_pack":"python","source":"print(1)"}"#
+                r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#
             ),
             put_draft(
                 &pool,
                 courses.clone(),
                 &cookie,
-                r#"{"base":0,"language_pack":"python","source":"print(2)"}"#
+                r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(2)"}]}}"#
             ),
         );
         let mut statuses = [first.0, second.0];
@@ -1801,12 +1864,12 @@ mod tests {
             &pool,
             courses.clone(),
             &mine,
-            r#"{"base":0,"language_pack":"python","source":"print(1)"}"#,
+            r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#,
         )
         .await;
         assert_eq!(
             get_draft(&pool, courses, &signed_in_as(&pool, "etudiant2").await).await,
-            answer(StatusCode::OK, r#"{"revision":0,"source":""}"#)
+            answer(StatusCode::OK, r#"{"revision":0,"work":null}"#)
         );
     }
 
@@ -1820,8 +1883,8 @@ mod tests {
         let cookie = signed_in(&pool).await;
         sqlx::query(
             r#"
-                INSERT INTO drafts (author, offering, activity, exercise, language_pack, revision, source)
-                VALUES ('etudiant1', 'log200', 'weekly', 'sum', 'python', 3, 'print(3)')
+                INSERT INTO drafts (author, offering, activity, exercise, revision, work)
+                VALUES ('etudiant1', 'log200', 'weekly', 'sum', 3, '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(3)"}]}')
             "#,
         )
         .execute(&pool)
@@ -1829,14 +1892,14 @@ mod tests {
         .unwrap();
         assert_eq!(
             get_draft(&pool, courses.clone(), &cookie).await,
-            answer(StatusCode::OK, r#"{"revision":0,"source":""}"#)
+            answer(StatusCode::OK, r#"{"revision":0,"work":null}"#)
         );
         assert_eq!(
             put_draft(
                 &pool,
                 courses,
                 &cookie,
-                r#"{"base":0,"language_pack":"python","source":"print(1)"}"#
+                r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#
             )
             .await,
             answer(StatusCode::OK, r#"{"revision":1}"#)
@@ -1852,7 +1915,7 @@ mod tests {
         schedule_sum(&pool, "-2 hours", Some("-1 hour")).await;
         let courses = published_courses("draft-closed");
         let cookie = signed_in(&pool).await;
-        let write = r#"{"base":0,"language_pack":"python","source":"print(1)"}"#;
+        let write = r#"{"base":0,"work":{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(1)"}]}}"#;
         assert_eq!(
             put_draft(&pool, courses.clone(), &cookie, write).await.0,
             StatusCode::FORBIDDEN
@@ -1871,14 +1934,42 @@ mod tests {
     async fn an_oversized_draft_is_rejected(pool: PgPool) {
         let courses = open_sum(&pool, "draft-oversized").await;
         let write = format!(
-            r#"{{"base":0,"language_pack":"python","source":"{}"}}"#,
-            "x".repeat(MAX_SOURCE + 1)
+            r#"{{"base":0,"work":{{"type":"code","language_pack":"python","files":[{{"path":"main.py","source":"{}"}}]}}}}"#,
+            "x".repeat(contracts::MAX_SOURCE + 1)
         );
         assert_eq!(
             put_draft(&pool, courses, &signed_in(&pool).await, write)
                 .await
                 .0,
             StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn choice_draft_is_kept(pool: PgPool) {
+        let courses = open_sum(&pool, "draft-choice").await;
+        let cookie = signed_in(&pool).await;
+        let choice = r#"{"type":"choice","selected":[0,2]}"#;
+        assert_eq!(
+            put_draft(
+                &pool,
+                courses.clone(),
+                &cookie,
+                format!(r#"{{"base":0,"work":{choice}}}"#)
+            )
+            .await,
+            answer(StatusCode::OK, r#"{"revision":1}"#)
+        );
+        assert_eq!(
+            get_draft(&pool, courses, &cookie).await,
+            answer(
+                StatusCode::OK,
+                &format!(r#"{{"revision":1,"work":{choice}}}"#)
+            )
         );
     }
 }

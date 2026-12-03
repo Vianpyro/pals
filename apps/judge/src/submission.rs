@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use contracts::{File, Files};
+
 #[derive(Debug)]
 pub struct Submission {
     dir: PathBuf,
@@ -12,7 +14,7 @@ pub struct Submission {
 
 impl Submission {
     /// Saved under `name`, replacing what a crash may have left there
-    pub fn write(name: &str, file: &str, source: &str) -> io::Result<Self> {
+    pub fn write(name: &str, files: &Files) -> io::Result<Self> {
         let dir = env::temp_dir().join(name);
         match fs::remove_dir_all(&dir) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -21,12 +23,27 @@ impl Submission {
         fs::create_dir(&dir)?;
 
         let submission = Self { dir };
-        let path = submission.dir.join(file);
-        fs::write(&path, source)?;
         open_to_sandbox(&submission.dir)?;
-        open_to_sandbox(&path)?;
+        for file in files.iter() {
+            submission.write_file(file)?;
+        }
 
         Ok(submission)
+    }
+
+    fn write_file(&self, file: &File) -> io::Result<()> {
+        let path = file.path.as_str();
+        for (slash, _) in path.match_indices('/') {
+            let parent = self.dir.join(&path[..slash]);
+            match fs::create_dir(&parent) {
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                result => result?,
+            }
+            open_to_sandbox(&parent)?;
+        }
+        let path = self.dir.join(path);
+        fs::write(&path, &file.source)?;
+        open_to_sandbox(&path)
     }
 
     pub fn dir(&self) -> &Path {
@@ -59,10 +76,22 @@ fn open_to_sandbox(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use contracts::File;
+
+    fn write_all(name: &str, set: &[(&str, &str)]) -> Submission {
+        let files: Vec<File> = set
+            .iter()
+            .map(|(path, source)| File {
+                path: path.parse().unwrap(),
+                source: source.to_string(),
+            })
+            .collect();
+        let name = format!("judge-test-submission-{name}");
+        Submission::write(&name, &files.try_into().unwrap()).unwrap()
+    }
 
     fn write(name: &str, source: &str) -> Submission {
-        let name = format!("judge-test-submission-{name}");
-        Submission::write(&name, "main.py", source).unwrap()
+        write_all(name, &[("main.py", source)])
     }
 
     #[test]
@@ -71,6 +100,22 @@ mod tests {
         assert_eq!(
             fs::read_to_string(submission.dir().join("main.py")).unwrap(),
             "print(1)"
+        );
+    }
+
+    #[test]
+    fn nested_files_are_written() {
+        let submission = write_all(
+            "nested",
+            &[("main.py", "import lib.x"), ("lib/x.py", "x = 1")],
+        );
+        assert_eq!(
+            fs::read_to_string(submission.dir().join("lib/x.py")).unwrap(),
+            "x = 1"
+        );
+        assert_eq!(
+            fs::read_to_string(submission.dir().join("main.py")).unwrap(),
+            "import lib.x"
         );
     }
 
@@ -98,7 +143,11 @@ mod tests {
     #[test]
     fn a_failed_write_leaves_nothing() {
         let name = "judge-test-submission-failed";
-        let result = Submission::write(name, "no/such/directory", "");
+        let files = vec![File {
+            path: "main.py".parse().unwrap(),
+            source: String::new(),
+        }];
+        let result = Submission::write(&format!("{name}/no/such"), &files.try_into().unwrap());
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::NotFound);
         assert!(!env::temp_dir().join(name).exists());
     }
@@ -107,9 +156,10 @@ mod tests {
     #[test]
     fn sandbox_can_read_any_umask() {
         use std::os::unix::fs::PermissionsExt;
-        let submission = write("mode", "");
+        let submission = write_all("mode", &[("main.py", ""), ("lib/x.py", "")]);
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(submission.dir()), 0o755);
-        assert_eq!(mode(&submission.dir().join("main.py")), 0o755);
+        for path in ["", "main.py", "lib", "lib/x.py"] {
+            assert_eq!(mode(&submission.dir().join(path)), 0o755, "{path:?}");
+        }
     }
 }

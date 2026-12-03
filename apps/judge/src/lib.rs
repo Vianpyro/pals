@@ -13,7 +13,7 @@ mod stdio;
 mod submission;
 mod verdict;
 
-pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_answer, read_choice_key};
+pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_choice_key};
 pub use judging::judge_cases;
 pub use kind::JobKind;
 pub use pack::{Pack, read_packs};

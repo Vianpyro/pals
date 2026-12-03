@@ -17,9 +17,9 @@ pub struct Job {
     pub offering: String,
     pub course: String,
     pub exercise: String,
-    pub language_pack: String,
     pub author: String,
-    pub source: String,
+    /// A `contracts::Work`, parsed by the judge: it does not trust the queue (ADR-0041)
+    pub work: String,
     pub enqueued_at: OffsetDateTime,
 }
 
@@ -35,9 +35,8 @@ pub async fn claim(connection: &mut PgConnection) -> sqlx::Result<Option<Job>> {
                 offering AS "offering!: String",
                 course AS "course!: String",
                 exercise AS "exercise!: String",
-                language_pack AS "language_pack!: String",
                 author AS "author!",
-                source AS "source!",
+                work::text AS "work!",
                 enqueued_at AS "enqueued_at!"
             FROM claim_job()
         "#
@@ -134,6 +133,7 @@ pub async fn enqueue_finals(connection: &mut PgConnection) -> sqlx::Result<i32> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{Value, json};
     use sqlx::{PgPool, Postgres, Transaction};
     use std::time::Duration;
     use tokio::time;
@@ -144,8 +144,8 @@ mod tests {
     async fn enqueue(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author)
-                VALUES (1, 'log200', 'sum', 'sum', 'python', 'print(0)', 'etudiant1')
+                INSERT INTO jobs (contract, offering, activity, exercise, work, author)
+                VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', 'etudiant1')
                 RETURNING id
             "#,
         )
@@ -157,8 +157,8 @@ mod tests {
     async fn enqueue_kind(pool: &PgPool, kind: JobKind) {
         sqlx::query(
             r#"
-                INSERT INTO jobs (contract, kind, offering, activity, exercise, language_pack, source, author)
-                VALUES (1, $1, 'log200', 'sum', 'sum', 'python', 'print(0)', 'etudiant1')
+                INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
+                VALUES (1, $1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', 'etudiant1')
             "#,
         )
         .bind(kind)
@@ -244,15 +244,24 @@ mod tests {
     }
 
     async fn save_draft_in(pool: &PgPool, activity: &str, author: &str, source: &str) {
+        let code = json!({
+            "type": "code",
+            "language_pack": "python",
+            "files": [{"path": "main.py", "source": source}],
+        });
+        save_work_in(pool, activity, author, code).await;
+    }
+
+    async fn save_work_in(pool: &PgPool, activity: &str, author: &str, work: Value) {
         sqlx::query(
             r#"
-                INSERT INTO drafts (author, offering, activity, exercise, language_pack, revision, source)
-                VALUES ($1, 'log200', $2, 'sum', 'python', 1, $3)
+                INSERT INTO drafts (author, offering, activity, exercise, revision, work)
+                VALUES ($1, 'log200', $2, 'sum', 1, $3::text::jsonb)
             "#,
         )
         .bind(author)
         .bind(activity)
-        .bind(source)
+        .bind(work.to_string())
         .execute(pool)
         .await
         .unwrap();
@@ -333,6 +342,43 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
+    async fn claimed_job_holds_its_work(pool: PgPool) {
+        enqueue(&pool).await;
+        let mut transaction = begin_as(&pool, AS_JUDGE).await;
+        let job = claim(&mut transaction).await.unwrap().unwrap();
+        let work: Value = serde_json::from_str(&job.work).unwrap();
+        assert_eq!(
+            work,
+            json!({
+                "type": "code",
+                "language_pack": "python",
+                "files": [{"path": "main.py", "source": "print(0)"}],
+            })
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn check_job_must_be_code(pool: PgPool) {
+        let inserted = sqlx::query(
+            r#"
+                INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
+                VALUES (1, 'check', 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', 'etudiant1')
+            "#,
+        )
+        .execute(&pool)
+        .await;
+        assert!(inserted.is_err());
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
     async fn concurrent_judges_skip_a_locked_job(pool: PgPool) {
         let first = enqueue(&pool).await;
         let second = enqueue(&pool).await;
@@ -354,7 +400,7 @@ mod tests {
     async fn judge_cannot_touch_jobs(pool: PgPool) {
         enqueue(&pool).await;
         for statement in [
-            "SELECT source FROM jobs",
+            "SELECT work FROM jobs",
             "UPDATE jobs SET state = 'failed', finished_at = now()",
         ] {
             let mut transaction = begin_as(&pool, AS_JUDGE).await;
@@ -473,8 +519,8 @@ mod tests {
     async fn enqueue_final(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, kind, offering, activity, exercise, language_pack, source, author)
-                VALUES (1, 'final', 'log200', 'quiz', 'quiz', 'python', '1', 'etudiant1')
+                INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
+                VALUES (1, 'final', 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', 'etudiant1')
                 RETURNING id
             "#,
         )
@@ -822,6 +868,23 @@ mod tests {
         schedule_sum(&pool, "1 hour").await;
         save_draft(&pool, "etudiant1", "print(1)").await;
         assert_eq!(enqueue_finals_as_judge(&pool).await, 0);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn choice_draft_becomes_final(pool: PgPool) {
+        schedule_sum(&pool, "-1 minute").await;
+        let picked = json!({"type": "choice", "selected": [1]});
+        save_work_in(&pool, "sum", "etudiant1", picked.clone()).await;
+        let blank = json!({"type": "choice", "selected": []});
+        save_work_in(&pool, "sum", "etudiant2", blank).await;
+        assert_eq!(enqueue_finals_as_judge(&pool).await, 1);
+        let mut transaction = begin_as(&pool, AS_JUDGE).await;
+        let job = claim(&mut transaction).await.unwrap().unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&job.work).unwrap(), picked);
     }
 
     async fn schedule_for(

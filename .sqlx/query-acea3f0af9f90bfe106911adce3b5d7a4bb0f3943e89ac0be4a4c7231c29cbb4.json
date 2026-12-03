@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO jobs (contract, offering, activity, exercise, language_pack, source, author, kind)\n        VALUES ($1, $2::text, $3, $4::text, $5::text, $6, $7, $8)\n        RETURNING id AS \"id!\"\n        ",
+  "query": "\n        INSERT INTO jobs (contract, offering, activity, exercise, work, author, kind)\n        VALUES ($1, $2::text, $3, $4::text, $5, $6, $7)\n        RETURNING id AS \"id!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -28,8 +28,7 @@
           }
         },
         "Text",
-        "Text",
-        "Text",
+        "Jsonb",
         "Text",
         {
           "Custom": {
@@ -49,5 +48,5 @@
       false
     ]
   },
-  "hash": "02cd77ace7753d0540f16e93080667f14b4f5e681ae0ad3c753f716b7332b74c"
+  "hash": "acea3f0af9f90bfe106911adce3b5d7a4bb0f3943e89ac0be4a4c7231c29cbb4"
 }

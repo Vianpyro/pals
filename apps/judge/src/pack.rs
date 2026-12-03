@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, ffi::OsStr, fs, io, path::Path};
 
-use contracts::Id;
+use contracts::{FilePath, Id};
 use serde::Deserialize;
 
 use crate::errors::{invalid, located};
@@ -11,8 +11,15 @@ use crate::errors::{invalid, located};
 #[serde(deny_unknown_fields)]
 pub struct Pack {
     pub(crate) image: String,
-    pub(crate) source: String,
+    pub(crate) source: FilePath,
     pub(crate) run: Vec<String>,
+}
+
+impl Pack {
+    /// The file the standard I/O runner starts
+    pub fn source(&self) -> &FilePath {
+        &self.source
+    }
 }
 
 pub fn read_packs(dir: &Path) -> io::Result<HashMap<Id, Pack>> {
@@ -34,7 +41,7 @@ fn read_pack(dir: &Path) -> io::Result<(Id, Pack)> {
     let text = fs::read_to_string(&file).map_err(|error| located(&file, error))?;
     let pack: Pack = toml::from_str(&text).map_err(|error| invalid(&file, &error.to_string()))?;
     (!pack.run.is_empty()).ok_or_else(|| invalid(&file, "`run` is empty"))?;
-    (Path::new(&pack.source).file_name() == Some(OsStr::new(&pack.source)))
+    (!pack.source.as_str().contains('/'))
         .ok_or_else(|| invalid(&file, "`source` is not a plain file name"))?;
     Ok((id, pack))
 }
@@ -82,7 +89,7 @@ mod tests {
         assert_eq!(packs.len(), 2);
         let python = &packs[&id("python")];
         assert_eq!(python.image, "python:3.15-alpine");
-        assert_eq!(python.source, "main.py");
+        assert_eq!(python.source().as_str(), "main.py");
         assert_eq!(python.run, ["python3", "main.py"]);
         assert_eq!(packs[&id("other")].image, "other:1");
     }

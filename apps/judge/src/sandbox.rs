@@ -177,7 +177,16 @@ async fn remove(name: &str) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::read_packs;
+    use contracts::{File, Files};
     use std::{assert_matches, path::Path};
+
+    fn entry(pack: &Pack, code: &str) -> Files {
+        let file = File {
+            path: pack.source.clone(),
+            source: code.to_string(),
+        };
+        vec![file].try_into().unwrap()
+    }
 
     const START: Duration = Duration::from_mins(1);
     const DEADLINE: Duration = Duration::from_secs(5);
@@ -201,7 +210,7 @@ mod tests {
         timeout: Duration,
     ) -> io::Result<Outcome> {
         let name = test_container(name);
-        let submission = Submission::write(&name, &pack.source, code).unwrap();
+        let submission = Submission::write(&name, &entry(pack, code)).unwrap();
         run_in_sandbox(&name, pack, &submission, input, timeout).await
     }
 
@@ -264,7 +273,7 @@ mod tests {
         use std::{fs, os::unix::fs::PermissionsExt};
         let name = test_container("read-only-mount");
         let pack = python_pack();
-        let submission = Submission::write(&name, &pack.source, "open('written', 'w')").unwrap();
+        let submission = Submission::write(&name, &entry(&pack, "open('written', 'w')")).unwrap();
         fs::set_permissions(submission.dir(), fs::Permissions::from_mode(0o777)).unwrap();
         let outcome = run_in_sandbox(&name, &pack, &submission, b"", START)
             .await
