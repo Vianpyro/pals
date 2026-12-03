@@ -11,7 +11,7 @@
 
 - #adr("0033") requires a suite to resume after a crash, without the tests already done. A test file that writes its own `main`, as Unity's examples do, runs every test it lists in one go: a crash loses the rest, and nothing can skip the tests already done.
 - A test runs in the same process as the student's code, which can write anything on the standard output, a forged result line included.
-- The source of a test is private (#adr("0041")), and an assertion message such as "Expected 7 Was 0" reveals what a hidden test expects.
+- An assertion message such as "Expected 7 Was 0" reveals what a hidden test expects.
 - C tests are often `static` functions, out of reach of a `main` compiled apart.
 
 === Options considered
@@ -41,15 +41,18 @@
 
 *The framework belongs to the pack.* The pack's `[unit]` section (#adr("0013")) holds its commands, and the pack's directory holds the framework's sources, pinned (Unity 2.6.1 for C), and the `main`. Content never provides them (#adr("0023")).
 
-*Each test is a case*, in the published order, with a name. Its verdict is a case verdict: `passed`, `wrong-answer` for a failed assertion, `crashed` (a memory error found by a sanitizer included) or `timed-out`. The job's result keeps each test's name, verdict and message. The student sees what #adr("0030") allows: a visible test's name, verdict and message as soon as it ends; for the hidden tests, on a check only, whether they all passed. The source of a test is never shown, visible or hidden.
+*Each test is a case*, in the published order, with a name. Its verdict is `passed`, `failed` for a failed assertion, `crashed` (a memory error found by a sanitizer included) or `timed-out`; `failed` is a new case verdict, since a failed assertion is not an output that differs. The job's result keeps each test's name, verdict and message.
+
+*A visible test is shown, a hidden one is not.* A visible test's source is shown to the student, as a visible standard I/O case's input and expected output are, and its name, verdict and message as soon as it ends (#adr("0030")). Of the hidden tests, the student sees on a check only whether they all passed; never their source, names or messages.
 
 === Consequences
 
 - A test file that has its own `main` is converted by deleting it. #course("TCH009")'s exercises are converted outside the platform.
-- A unit test has a name, which a standard I/O case does not: the case contracts gain one.
+- A unit test has a name, which a standard I/O case does not, and a `failed` verdict: the case contracts gain both, and the interface a text for `failed`.
 - Each framework needs its generator and its conformance suite. JUnit and pytest follow the same contract later.
 - A program that crashes on every test starts $n$ times, bounded like $n$ cases of #adr("0033").
 - The assertion messages of hidden tests are kept for staff and never shown to the student.
+- A test whose name the student may see but whose source must stay private has no category: it is visible, with its source, or hidden. Such a category is added if a course needs it.
 - Running a single visible test, which students ask for, needs only a selection of names in a precheck; it is left to a later decision.
 
 #validation(id: "V-0045")[
