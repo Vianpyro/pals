@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::Id;
+use crate::{Files, Id};
 
 /// What a student can ask for (ADR-0040). A final submission is not one: only the platform makes it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -22,7 +22,7 @@ pub struct Submission {
     pub offering: Id,
     pub exercise: Id,
     pub language_pack: Id,
-    pub source: String,
+    pub files: Files,
     #[serde(default)]
     #[ts(as = "Option<RunKind>", optional)]
     pub kind: RunKind,
@@ -40,7 +40,12 @@ mod tests {
     use serde_json::json;
 
     fn submission(kind: Option<&str>) -> serde_json::Result<Submission> {
-        let mut body = json!({"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"});
+        let mut body = json!({
+            "offering": "log200",
+            "exercise": "sum",
+            "language_pack": "python",
+            "files": [{"path": "main.py", "source": "print(0)"}],
+        });
         if let Some(kind) = kind {
             body["kind"] = json!(kind);
         }
@@ -59,6 +64,21 @@ mod tests {
     #[test]
     fn missing_kind_is_a_check() {
         assert_eq!(submission(None).unwrap().kind, RunKind::Check);
+    }
+
+    #[test]
+    fn carries_its_files() {
+        let files = submission(None).unwrap().files;
+        assert_eq!(
+            serde_json::to_value(&files).unwrap(),
+            json!([{"path": "main.py", "source": "print(0)"}])
+        );
+    }
+
+    #[test]
+    fn source_is_not_a_field() {
+        let body = json!({"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"});
+        assert!(serde_json::from_value::<Submission>(body).is_err());
     }
 
     #[test]

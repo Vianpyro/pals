@@ -6,15 +6,19 @@
 mod case;
 mod catalog;
 mod draft;
+mod file;
 mod id;
 mod run;
 mod session;
 mod submission;
+mod work;
 
 pub use case::{CaseResult, CaseVerdict, VisibleCase};
 pub use catalog::CatalogEntry;
 pub use draft::{Draft, DraftSaved, DraftWrite};
+pub use file::{File, FilePath, Files, InvalidFiles, InvalidPath, MAX_FILES, MAX_SOURCE};
 pub use id::{Id, InvalidId};
 pub use run::{Run, RunStatus};
 pub use session::{Credentials, Identity};
 pub use submission::{RunKind, Submission, Submitted};
+pub use work::Work;
