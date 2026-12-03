@@ -12,8 +12,9 @@ use std::{
 use content::{Case, Schedule, accessible_exercise, read_cases};
 use contracts::{Files, Id, Work};
 use judge::{
-    CaseReport, ChoiceKey, Job, JobKind, Pack, Verdict, claim, enqueue_finals, fail, finish,
-    finish_choice, grade, judge_cases, read_choice_key, read_packs, read_schedule, report_case,
+    CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Verdict, claim, enqueue_finals, fail,
+    finish, finish_choice, grade, judge_cases, read_choice_key, read_packs, read_schedule,
+    report_case,
 };
 use sqlx::{Connection, PgConnection, types::Uuid};
 use tokio::time;
@@ -151,11 +152,11 @@ fn prepare<'p, 'w>(
     // The standard I/O runner starts the pack's source (ADR-0041)
     files
         .iter()
-        .any(|file| file.path == *pack.source())
+        .any(|file| file.path == *pack.stdio().source())
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("no {}", pack.source().as_str()),
+                format!("no {}", pack.stdio().source().as_str()),
             )
         })?;
 
@@ -219,7 +220,13 @@ async fn judge(
     report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
 ) -> io::Result<Vec<Verdict>> {
     let name = format!("judge-{}", job.id);
-    judge_cases(&name, job.kind, pack, files, cases, TIMEOUT, report).await
+    Ok(
+        match judge_cases(&name, job.kind, pack, files, cases, TIMEOUT, report).await? {
+            Judged::Ran { verdicts, .. } => verdicts,
+            // A compilation error passes no case (ADR-0033)
+            Judged::NotBuilt(_) => vec![Verdict::NotRun; cases.len()],
+        },
+    )
 }
 
 async fn reject(connection: &mut PgConnection, job: Uuid, error: io::Error) -> sqlx::Result<()> {

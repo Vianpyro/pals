@@ -7,8 +7,8 @@ use std::{
 };
 
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt, copy, sink},
-    process::Command,
+    io::{AsyncRead, AsyncReadExt, AsyncWriteExt, copy, sink},
+    process::{Child, Command},
     time, try_join,
 };
 
@@ -17,6 +17,7 @@ use crate::{Pack, Submission};
 /// gVisor, as registered with Docker
 const RUNTIME: &str = "runsc";
 const MOUNT: &str = "/submission";
+const BUILD: &str = "/build";
 
 // Doesn't depend on the image's `/etc/passwd`
 const SANDBOX_USER: u32 = 65534;
@@ -32,6 +33,10 @@ pub(super) const MAX_OUTPUT: u64 = 16 * 1024 * 1024;
 // An expected output the sandbox cuts could never match
 const _: () = assert!(content::MAX_CASE_FILE <= MAX_OUTPUT);
 
+// What a student reads of the compiler, and the largest file it may write
+const MAX_DIAGNOSTICS: u64 = 64 * 1024;
+const MAX_BUILD_FILE: u64 = 64 * 1024 * 1024;
+
 /// Codes `docker run` exists with when Docker fails
 const DOCKER_CODES: [i32; 3] = [125, 126, 127];
 
@@ -44,28 +49,96 @@ pub enum Outcome {
     TimedOut,
 }
 
+/// A job's build, which every run of the job reads, and what the compiler said of it
+#[derive(Debug)]
+pub struct Build {
+    pub diagnostics: Vec<u8>,
+}
+
+#[derive(Debug)]
+pub enum BuildFailure {
+    Failed { diagnostics: Vec<u8> },
+    TimedOut,
+}
+
+/// Only the compilation writes the build; a run reads it (ADR-0033)
+#[derive(Clone, Copy)]
+enum Stage {
+    Compile,
+    Run,
+}
+
 pub async fn run_in_sandbox(
     name: &str,
     pack: &Pack,
     submission: &Submission,
+    command: &[String],
     input: &[u8],
     timeout: Duration,
 ) -> io::Result<Outcome> {
-    remove(name).await?; // Left by a judge killed mid-case: its name would conflict
-    let mut child = container(name, pack, submission)
-        .stdin(Stdio::piped())
+    let mut docker = container(name, pack, submission, Stage::Run);
+    docker
+        .args(command)
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()?;
+        .stderr(Stdio::null());
+    let finished = sandboxed(
+        name,
+        docker,
+        input,
+        |child| child.stdout.take(),
+        MAX_OUTPUT,
+        timeout,
+    );
+    Ok(match finished.await? {
+        Some((status, stdout)) => Outcome::Exited { status, stdout },
+        None => Outcome::TimedOut,
+    })
+}
+
+pub(crate) async fn compile_in_sandbox(
+    name: &str,
+    pack: &Pack,
+    submission: &Submission,
+    command: &[String],
+    timeout: Duration,
+) -> io::Result<Result<Build, BuildFailure>> {
+    let mut docker = container(name, pack, submission, Stage::Compile);
+    docker
+        .args(command)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let finished = sandboxed(
+        name,
+        docker,
+        b"",
+        |child| child.stderr.take(),
+        MAX_DIAGNOSTICS,
+        timeout,
+    );
+    Ok(match finished.await? {
+        Some((status, diagnostics)) if status.success() => Ok(Build { diagnostics }),
+        Some((_, diagnostics)) => Err(BuildFailure::Failed { diagnostics }),
+        None => Err(BuildFailure::TimedOut),
+    })
+}
+
+/// The exit and what `output` gave within `limit`, or `None` when time ran out
+async fn sandboxed<R: AsyncRead + Unpin>(
+    name: &str,
+    mut docker: Command,
+    input: &[u8],
+    output: impl FnOnce(&mut Child) -> Option<R>,
+    limit: u64,
+    timeout: Duration,
+) -> io::Result<Option<(ExitStatus, Vec<u8>)>> {
+    remove(name).await?; // Left by a judge killed mid-case: its name would conflict
+    let mut child = docker.stdin(Stdio::piped()).kill_on_drop(true).spawn()?;
     let mut stdin = child
         .stdin
         .take()
         .ok_or_else(|| io::Error::other("stdin is not piped"))?;
-    let mut stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| io::Error::other("stdout is not piped"))?;
+    let mut output = output(&mut child).ok_or_else(|| io::Error::other("output is not piped"))?;
+
     let finished = time::timeout(timeout, async {
         let feed = async move {
             match stdin.write_all(input).await {
@@ -75,11 +148,8 @@ pub async fn run_in_sandbox(
         };
         let read = async {
             let mut kept = Vec::new();
-            (&mut stdout)
-                .take(MAX_OUTPUT)
-                .read_to_end(&mut kept)
-                .await?;
-            copy(&mut stdout, &mut sink()).await?;
+            (&mut output).take(limit).read_to_end(&mut kept).await?;
+            copy(&mut output, &mut sink()).await?;
             Ok::<_, io::Error>(kept)
         };
         let ((), kept) = try_join!(feed, read)?;
@@ -88,10 +158,10 @@ pub async fn run_in_sandbox(
     .await;
 
     match finished {
-        Ok(Ok((status, stdout))) => {
+        Ok(Ok((status, kept))) => {
             let started = ensure_started(name, status).await;
             remove(name).await?;
-            started.map(|()| Outcome::Exited { status, stdout })
+            started.map(|()| Some((status, kept)))
         }
         Ok(Err(error)) => {
             remove(name).await?;
@@ -99,14 +169,15 @@ pub async fn run_in_sandbox(
         }
         Err(_) => {
             remove(name).await?;
-            Ok(Outcome::TimedOut)
+            Ok(None)
         }
     }
 }
 
-fn container(name: &str, pack: &Pack, submission: &Submission) -> Command {
+fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage) -> Command {
     let memory = MEMORY.to_string();
     let mut docker = Command::new("docker");
+    let build = submission.build().display();
     docker
         .args(["run", "--interactive"])
         .args(["--name", name, "--runtime", RUNTIME])
@@ -124,10 +195,26 @@ fn container(name: &str, pack: &Pack, submission: &Submission) -> Command {
         .arg(format!(
             "type=bind,src={},dst={MOUNT},readonly",
             submission.dir().display()
-        ))
-        .args(["--workdir", MOUNT])
-        .arg(&pack.image)
-        .args(&pack.run);
+        ));
+
+    match stage {
+        // The compiler writes the build and its temporary files, each file bounded
+        Stage::Compile => docker
+            .arg("--mount")
+            .arg(format!("type=bind,src={build},dst={BUILD}"))
+            .args(["--tmpfs", "/tmp"])
+            .arg("--ulimit")
+            .arg(format!("fsize={MAX_BUILD_FILE}")),
+        Stage::Run => docker
+            .arg("--mount")
+            .arg(format!("type=bind,src={build},dst={BUILD},readonly")),
+    };
+
+    for (variable, value) in &pack.env {
+        docker.arg("--env").arg(format!("{variable}={value}"));
+    }
+
+    docker.args(["--workdir", MOUNT]).arg(&pack.image);
     docker
 }
 
@@ -182,7 +269,7 @@ mod tests {
 
     fn entry(pack: &Pack, code: &str) -> Files {
         let file = File {
-            path: pack.source.clone(),
+            path: pack.stdio().source().clone(),
             source: code.to_string(),
         };
         vec![file].try_into().unwrap()
@@ -211,7 +298,7 @@ mod tests {
     ) -> io::Result<Outcome> {
         let name = test_container(name);
         let submission = Submission::write(&name, &entry(pack, code)).unwrap();
-        run_in_sandbox(&name, pack, &submission, input, timeout).await
+        run_in_sandbox(&name, pack, &submission, &pack.stdio().run, input, timeout).await
     }
 
     async fn python(name: &str, code: &str, input: &[u8], timeout: Duration) -> Outcome {
@@ -275,10 +362,16 @@ mod tests {
         let pack = python_pack();
         let submission = Submission::write(&name, &entry(&pack, "open('written', 'w')")).unwrap();
         fs::set_permissions(submission.dir(), fs::Permissions::from_mode(0o777)).unwrap();
-        let outcome = run_in_sandbox(&name, &pack, &submission, b"", START)
+        let outcome = run_in_sandbox(&name, &pack, &submission, &pack.stdio().run, b"", START)
             .await
             .unwrap();
         assert_failed(outcome);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn run_cannot_write_build() {
+        assert_failed(python("build-read-only", "open('/build/x', 'w')", b"", START).await);
     }
 
     #[tokio::test]
@@ -334,10 +427,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn missing_command_is_an_error() {
-        let pack = Pack {
-            run: vec!["missing-command".into()],
-            ..python_pack()
-        };
+        let mut pack = python_pack();
+        pack.stdio.run = vec!["missing-command".into()];
         assert!(broken("missing-command", pack).await.is_err());
         assert!(
             !exists("missing-command").await,
@@ -348,10 +439,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn non_executable_command_is_an_error() {
-        let pack = Pack {
-            run: vec!["/etc/passwd".into()],
-            ..python_pack()
-        };
+        let mut pack = python_pack();
+        pack.stdio.run = vec!["/etc/passwd".into()];
         assert!(broken("non-executable", pack).await.is_err());
         assert!(
             !exists("non-executable").await,

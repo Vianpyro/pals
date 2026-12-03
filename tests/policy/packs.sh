@@ -14,7 +14,9 @@ for pack in packs/languages/*/; do
     fail "$name: image '$image' is not name:tag@sha256:<digest>"
     continue
   fi
-  for verdict in passed wrong-answer crashed timed-out; do
+  verdicts="passed wrong-answer crashed timed-out"
+  grep -q "^compile = " "$pack/pack.toml" && verdicts="$verdicts compile-error"
+  for verdict in $verdicts; do
     [ -n "$(ls -A "$pack/conformance/$verdict" 2>/dev/null)" ] || { fail "$name: no conformance/$verdict program"; continue 2; }
   done
   echo "ok    pack $name"

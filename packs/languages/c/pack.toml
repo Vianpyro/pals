@@ -1,0 +1,18 @@
+image = "gcc:15@sha256:169ad652c36ea40af75d6a66682f527dbf0ad02982295d0a8c76f2ee803efeae"
+# A leak would end the program with a failure and no message
+env = { ASAN_OPTIONS = "detect_leaks=0" }
+
+[stdio]
+source = "main.c"
+compile = [
+    "gcc",
+    "-std=gnu23",
+    "-Wall",
+    "-Wextra",
+    "-fsanitize=address,undefined",
+    "-o",
+    "/build/main",
+    "**/*.c",
+    "-lm",
+]
+run = ["/build/main"]

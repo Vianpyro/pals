@@ -2,9 +2,25 @@
 
 use std::{io, time::Duration};
 
-use crate::{CaseReport, JobKind, Pack, Submission, Verdict, case_verdict, run_in_sandbox};
+use crate::{
+    Build, BuildFailure, CaseReport, JobKind, Pack, Submission, Verdict, case_verdict,
+    run_in_sandbox, sandbox::compile_in_sandbox,
+};
 use content::Case;
 use contracts::Files;
+
+const COMPILE_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[derive(Debug)]
+pub enum Judged {
+    /// Every case judged, from the job's build when the pack compiles
+    Ran {
+        build: Option<Build>,
+        verdicts: Vec<Verdict>,
+    },
+    /// No case ran: a compilation error passes none (ADR-0033)
+    NotBuilt(BuildFailure),
+}
 
 // One case at a time; concurrent sandboxes once V-0013 measures how many a judge holds
 pub async fn judge_cases(
@@ -15,8 +31,20 @@ pub async fn judge_cases(
     cases: &[Case],
     timeout: Duration,
     mut report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
-) -> io::Result<Vec<Verdict>> {
+) -> io::Result<Judged> {
     let submission = Submission::write(name, files)?;
+    let stdio = pack.stdio();
+    let build = if stdio.compiles() {
+        let container = format!("{name}-compile");
+        let command = stdio.compile_command(files);
+        match compile_in_sandbox(&container, pack, &submission, &command, COMPILE_TIMEOUT).await? {
+            Ok(build) => Some(build),
+            Err(failure) => return Ok(Judged::NotBuilt(failure)),
+        }
+    } else {
+        None
+    };
+
     let mut verdicts = Vec::with_capacity(cases.len());
     let mut failed = false;
 
@@ -26,7 +54,15 @@ pub async fn judge_cases(
             continue;
         }
         let container = format!("{name}-{position}");
-        let outcome = run_in_sandbox(&container, pack, &submission, &case.input, timeout).await?;
+        let outcome = run_in_sandbox(
+            &container,
+            pack,
+            &submission,
+            &stdio.run,
+            &case.input,
+            timeout,
+        )
+        .await?;
         let verdict = case_verdict(&outcome, &case.expected);
         if kind.reports(case.visibility) {
             report(CaseReport::new(position, verdict, &outcome)).await?;
@@ -36,7 +72,7 @@ pub async fn judge_cases(
         verdicts.push(verdict)
     }
 
-    Ok(verdicts)
+    Ok(Judged::Ran { build, verdicts })
 }
 
 #[cfg(test)]
@@ -45,7 +81,7 @@ mod tests {
     use crate::read_packs;
     use content::read_cases;
     use contracts::File;
-    use std::{env, path::Path, time::Instant};
+    use std::{assert_matches, env, path::Path, time::Instant};
 
     const TIMEOUT: Duration = Duration::from_mins(1);
     const SUM: &str = "import sys; print(sum(map(int, sys.stdin.read().split())))";
@@ -76,16 +112,29 @@ mod tests {
         files: &Files,
         report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
     ) -> Vec<Verdict> {
+        match judged_on_sum(name, "python", kind, files, report).await {
+            Judged::Ran { verdicts, .. } => verdicts,
+            judged => panic!("{judged:?}"),
+        }
+    }
+
+    async fn judged_on_sum(
+        name: &str,
+        language: &str,
+        kind: JobKind,
+        files: &Files,
+        report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
+    ) -> Judged {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let cases = read_cases(&root.join("examples/content/exercises/sum/assessment")).unwrap();
         let packs = read_packs(&root.join("packs/languages")).unwrap();
-        let python = &packs[&"python".parse().unwrap()];
+        let pack = &packs[&language.parse().unwrap()];
         let name = format!("judge-test-{name}");
-        let verdicts = judge_cases(&name, kind, python, files, &cases, TIMEOUT, report)
+        let judged = judge_cases(&name, kind, pack, files, &cases, TIMEOUT, report)
             .await
             .unwrap();
         assert!(!env::temp_dir().join(&name).exists(), "code left behind");
-        verdicts
+        judged
     }
 
     // A final job: every case runs, whatever fails
@@ -210,5 +259,48 @@ mod tests {
         ]);
         let verdicts = set_on_sum("nested", JobKind::Final, &set, async |_| Ok(())).await;
         assert_eq!(verdicts, [Verdict::Passed; 5]);
+    }
+
+    const C_SUM: &str = "#include <stdio.h>\n\
+                         #include \"lib/add.h\"\n\
+                         int main(void) { long long a, b; scanf(\"%lld %lld\", &a, &b); printf(\"%lld\\n\", add(a, b)); }";
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn c_sources_link_once() {
+        let set = files(&[
+            ("main.c", C_SUM),
+            ("lib/add.h", "long long add(long long a, long long b);"),
+            (
+                "lib/add.c",
+                "#include \"add.h\"\nlong long add(long long a, long long b) { return a + b; }",
+            ),
+        ]);
+        let judged = judged_on_sum("c-link", "c", JobKind::Final, &set, async |_| Ok(())).await;
+        assert_matches!(judged, Judged::Ran { build: Some(_), verdicts } if verdicts == [Verdict::Passed; 5]);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn warnings_are_kept() {
+        let main = C_SUM.replace("int main(void) {", "int main(void) { int unused;");
+        let set = files(&[
+            ("main.c", main.as_str()),
+            ("lib/add.h", "long long add(long long a, long long b);"),
+            (
+                "lib/add.c",
+                "long long add(long long a, long long b) { return a + b; }",
+            ),
+        ]);
+        let judged = judged_on_sum("c-warning", "c", JobKind::Final, &set, async |_| Ok(())).await;
+        let Judged::Ran {
+            build: Some(Build { diagnostics }),
+            verdicts,
+        } = judged
+        else {
+            panic!("{judged:?}");
+        };
+        assert_eq!(verdicts, [Verdict::Passed; 5]);
+        assert!(String::from_utf8_lossy(&diagnostics).contains("unused"));
     }
 }
