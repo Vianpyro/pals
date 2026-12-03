@@ -10,6 +10,10 @@ targets = ["x86_64-unknown-linux-gnu"]
 # Unmaintained crates are reported for the direct dependencies, the ones we chose
 unmaintained = "workspace"
 yanked = "deny"
+ignore = [
+    # shortcut: 0.2.17 is yanked and 0.2.19 is younger than global-min-publish-age (.cargo/config.toml); on 2026-12-09, run `cargo update -p pin-project-lite` and remove this
+    { crate = "pin-project-lite@0.2.17", reason = "yanked; its fix is not 7 days old before 2026-12-09" },
+]
 
 [licenses]
 # Permissive licenses, and MPL-2.0 (file-level copyleft). dependency-review in ci.yml, which covers
