@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::{Files, Id};
+use crate::{Id, Work};
 
 /// What a student can ask for (ADR-0040). A final submission is not one: only the platform makes it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -21,8 +21,7 @@ pub enum RunKind {
 pub struct Submission {
     pub offering: Id,
     pub exercise: Id,
-    pub language_pack: Id,
-    pub files: Files,
+    pub work: Work,
     #[serde(default)]
     #[ts(as = "Option<RunKind>", optional)]
     pub kind: RunKind,
@@ -43,8 +42,11 @@ mod tests {
         let mut body = json!({
             "offering": "log200",
             "exercise": "sum",
-            "language_pack": "python",
-            "files": [{"path": "main.py", "source": "print(0)"}],
+            "work": {
+                "type": "code",
+                "language_pack": "python",
+                "files": [{"path": "main.py", "source": "print(0)"}],
+            },
         });
         if let Some(kind) = kind {
             body["kind"] = json!(kind);
@@ -67,17 +69,17 @@ mod tests {
     }
 
     #[test]
-    fn carries_its_files() {
-        let files = submission(None).unwrap().files;
+    fn carries_its_work() {
+        let work = submission(None).unwrap().work;
         assert_eq!(
-            serde_json::to_value(&files).unwrap(),
-            json!([{"path": "main.py", "source": "print(0)"}])
+            serde_json::to_value(&work).unwrap(),
+            json!({"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]})
         );
     }
 
     #[test]
-    fn source_is_not_a_field() {
-        let body = json!({"offering": "log200", "exercise": "sum", "language_pack": "python", "source": "print(0)"});
+    fn files_belong_to_work() {
+        let body = json!({"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]});
         assert!(serde_json::from_value::<Submission>(body).is_err());
     }
 

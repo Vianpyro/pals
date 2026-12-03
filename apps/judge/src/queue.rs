@@ -362,16 +362,11 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn check_job_must_be_code(pool: PgPool) {
-        let inserted = sqlx::query(
-            r#"
-                INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
-                VALUES (1, 'check', 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', 'etudiant1')
-            "#,
-        )
-        .execute(&pool)
-        .await;
-        assert!(inserted.is_err());
+    async fn precheck_must_be_code(pool: PgPool) {
+        let precheck = enqueue_choice(&pool, JobKind::Precheck).await;
+        assert!(precheck.is_err());
+        let check = enqueue_choice(&pool, JobKind::Check).await;
+        assert!(check.is_ok());
     }
 
     #[sqlx::test(
@@ -516,17 +511,21 @@ mod tests {
         assert_denied(&error);
     }
 
-    async fn enqueue_final(pool: &PgPool) -> Uuid {
+    async fn enqueue_choice(pool: &PgPool, kind: JobKind) -> sqlx::Result<Uuid> {
         sqlx::query_scalar(
             r#"
                 INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
-                VALUES (1, 'final', 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', 'etudiant1')
+                VALUES (1, $1, 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', 'etudiant1')
                 RETURNING id
             "#,
         )
+        .bind(kind)
         .fetch_one(pool)
         .await
-        .unwrap()
+    }
+
+    async fn enqueue_final(pool: &PgPool) -> Uuid {
+        enqueue_choice(pool, JobKind::Final).await.unwrap()
     }
 
     async fn finish_choice_as_judge(pool: &PgPool, job: Uuid, score: u8) -> bool {
@@ -557,7 +556,22 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn check_job_cannot_keep_a_choice_score(pool: PgPool) {
+    async fn check_job_keeps_its_score(pool: PgPool) {
+        let job = enqueue_choice(&pool, JobKind::Check).await.unwrap();
+        claim_as_judge(&pool).await;
+        assert!(finish_choice_as_judge(&pool, job, 100).await);
+        assert_eq!(
+            state_and_result(&pool, job).await,
+            ("done".into(), Some(r#"{"score": 100}"#.into()))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn code_job_cannot_be_scored(pool: PgPool) {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;
         assert!(!finish_choice_as_judge(&pool, job, 100).await);

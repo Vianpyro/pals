@@ -38,7 +38,7 @@ CREATE TABLE jobs (
     finished_at timestamptz,
     result jsonb,
 
-    CONSTRAINT jobs_test_runs_code CHECK (kind = 'final' OR work->>'type' = 'code'),
+    CONSTRAINT jobs_precheck_is_code CHECK (kind <> 'precheck' OR work->>'type' = 'code'),
     CONSTRAINT jobs_claimed_when_run CHECK ((claimed_at IS NOT NULL) = (state IN ('running', 'done', 'failed'))),
     CONSTRAINT jobs_finished_when_over CHECK ((finished_at IS NOT NULL) = (state IN ('done', 'replaced', 'failed'))),
     CONSTRAINT jobs_result_when_done CHECK ((result IS NOT NULL) = (state = 'done')),

@@ -19,6 +19,16 @@ pub enum Work {
     },
 }
 
+impl Work {
+    /// Nothing to judge: no file holds code, no choice is picked
+    pub fn is_blank(&self) -> bool {
+        match self {
+            Self::Code { files, .. } => files.is_blank(),
+            Self::Choice { selected } => selected.is_empty(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,6 +83,24 @@ mod tests {
             "files": [{"path": "a.py", "source": ""}, {"path": "A.py", "source": ""}],
         });
         assert!(work(clash).is_err());
+    }
+
+    #[test]
+    fn blank_code_has_no_source() {
+        let blank = work(json!({
+            "type": "code",
+            "language_pack": "python",
+            "files": [{"path": "main.py", "source": ""}],
+        }));
+        assert!(blank.unwrap().is_blank());
+    }
+
+    #[test]
+    fn blank_choice_has_no_pick() {
+        let none = work(json!({"type": "choice", "selected": []})).unwrap();
+        let one = work(json!({"type": "choice", "selected": [0]})).unwrap();
+        assert!(none.is_blank());
+        assert!(!one.is_blank());
     }
 
     #[test]

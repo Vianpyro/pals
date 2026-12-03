@@ -68,7 +68,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         match read_choice_key(&assessment) {
             Ok(key) => {
-                match choice_score(job.kind, &key, &work) {
+                match choice_score(&key, &work) {
                     Ok(score) => {
                         if !finish_choice(&mut connection, job.id, score).await? {
                             eprintln!("judge: job {} was no longer running", job.id);
@@ -171,13 +171,7 @@ fn prepare<'p, 'w>(
     Ok((pack, files, cases))
 }
 
-fn choice_score(kind: JobKind, key: &ChoiceKey, work: &Work) -> io::Result<u8> {
-    if kind != JobKind::Final {
-        return Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "a choice item is graded only by a final job",
-        ));
-    }
+fn choice_score(key: &ChoiceKey, work: &Work) -> io::Result<u8> {
     let Work::Choice { selected } = work else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -343,20 +337,9 @@ mod tests {
     }
 
     #[test]
-    fn final_job_grades_a_choice_item() {
+    fn picks_are_graded() {
         let key = choice(Selection::Multiple, &[50, 50, -100]);
-        assert_eq!(
-            choice_score(JobKind::Final, &key, &picked(&[0])).unwrap(),
-            50
-        );
-    }
-
-    #[test]
-    fn test_runs_never_grade_a_choice_item() {
-        let key = choice(Selection::Single, &[0, 100]);
-        for kind in [JobKind::Precheck, JobKind::Check] {
-            assert_matches!(choice_score(kind, &key, &picked(&[1])), Err(error) if error.kind() == io::ErrorKind::Unsupported);
-        }
+        assert_eq!(choice_score(&key, &picked(&[0])).unwrap(), 50);
     }
 
     #[test]
@@ -364,7 +347,7 @@ mod tests {
         let key = choice(Selection::Single, &[0, 100]);
         for selected in [&[5][..], &[0, 1], &[1, 1]] {
             assert_matches!(
-                choice_score(JobKind::Final, &key, &picked(selected)),
+                choice_score(&key, &picked(selected)),
                 Err(error) if error.kind() == io::ErrorKind::InvalidData,
                 "{selected:?}"
             );
@@ -376,7 +359,7 @@ mod tests {
         let key = choice(Selection::Single, &[0, 100]);
         let code = read_work(&job("python", "sum", "print(1)")).unwrap();
         assert_matches!(
-            choice_score(JobKind::Final, &key, &code),
+            choice_score(&key, &code),
             Err(error) if error.kind() == io::ErrorKind::InvalidData
         );
     }
