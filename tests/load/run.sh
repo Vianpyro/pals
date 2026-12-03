@@ -15,6 +15,9 @@ done
 
 source_file=$(echo "packs/languages/$pack"/conformance/passed/sum.*)
 [ -f "$source_file" ] || { echo "no reference solution for the pack $pack" >&2; exit 2; }
+# The file the pack's standard I/O runner starts (ADR-0041)
+source_path=$(sed -n 's/^source = "\(.*\)"$/\1/p' "packs/languages/$pack/pack.toml")
+[ -n "$source_path" ] || { echo "the pack $pack names no source" >&2; exit 2; }
 if curl -s -m 2 -o /dev/null http://localhost:8080/health; then
   echo "port 8080 is taken: stop the demo first" >&2
   exit 1
@@ -114,7 +117,7 @@ done
 pids+=($!)
 
 begin=$(date +%s.%N)
-http=$(node tests/load/exam.js http://localhost:8080 "$students" "$mode" "$seconds" "$pack" "$source_file")
+http=$(node tests/load/exam.js http://localhost:8080 "$students" "$mode" "$seconds" "$pack" "$source_file" "$source_path")
 
 # Jobs a student submitted just before the end still count
 for _ in $(seq 1800); do

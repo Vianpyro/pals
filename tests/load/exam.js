@@ -1,5 +1,5 @@
 // N students on one exercise, at the rates assumed by docs/architecture.typ (target load).
-// Usage: node tests/load/exam.js <api url> <students> <steady|burst> <seconds> <pack> <source file>
+// Usage: node tests/load/exam.js <api url> <students> <steady|burst> <seconds> <pack> <source file> <path>
 // Prints the HTTP side of the measure as JSON; the queue's side is read from the jobs table.
 // steady: each student follows their runs, saves drafts and submits. burst: all submit at once.
 // shortcut: sign-in is skipped (run.sh opens the sessions), so a sign-in storm is not measured; add it when LDAP's capacity is known.
@@ -10,10 +10,11 @@ const DRAFT_EVERY = 2.5; // The document's 0.4 writes per second per student, al
 const OFFERING = "log200-a26";
 const EXERCISE = "sum";
 
-const [url, studentsArg, mode, secondsArg, pack, sourceFile] = process.argv.slice(2);
+const [url, studentsArg, mode, secondsArg, pack, sourceFile, path] = process.argv.slice(2);
 const students = Number(studentsArg);
 const stop = Date.now() + Number(secondsArg) * 1000;
 const source = readFileSync(sourceFile, "utf8");
+const work = (source) => ({ type: "code", language_pack: pack, files: [{ path, source }] });
 const leaving = new AbortController();
 const latencies = [];
 let errors = 0;
@@ -40,8 +41,7 @@ async function request(student, path, method, body) {
 const submit = (student) => request(student, "/submissions", "POST", {
     offering: OFFERING,
     exercise: EXERCISE,
-    language_pack: pack,
-    source,
+    work: work(source),
 });
 
 // Every interval is exponential, so students do not fall into step with each other
@@ -59,7 +59,7 @@ async function drafting(student) {
     await every(DRAFT_EVERY, async () => {
         const saved = await request(student, `/offerings/${OFFERING}/exercises/${EXERCISE}/draft`, "PUT", {
             base,
-            source: `${source}\n# ${base}`,
+            work: work(`${source}\n# ${base}`),
         });
         if (saved) base = JSON.parse(saved).revision;
     });
