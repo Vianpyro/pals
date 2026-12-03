@@ -39,38 +39,40 @@ pub(crate) enum End {
     TimedOut,
 }
 
-/// The results of `asked`, in order, up to the test the run ended in, which `end` charges:
-/// the tests after it are left for the next run
-pub(crate) fn read_run(
-    nonce: &Nonce,
-    asked: &[TestName],
-    output: &[u8],
-    end: End,
-) -> Vec<TestResult> {
-    // A line cut by the end of the run is not one the main finished writing
-    let mut lines = output
-        .split_inclusive(|&byte| byte == b'\n')
-        .filter_map(|line| line.strip_suffix(b"\n"))
-        .map(String::from_utf8_lossy);
+pub(crate) struct RunReader<'a> {
+    nonce: &'a Nonce,
+    asked: &'a [TestName],
+    done: usize,
+}
 
-    let mut results = Vec::with_capacity(asked.len());
-    for name in asked {
-        let said = lines.by_ref().find_map(|line| {
-            let line = line.strip_prefix(nonce.as_str())?.strip_prefix(' ')?;
-            result_of(line, name)
-        });
-        match said {
-            Some(result) => results.push(result),
-            None => {
-                results.push(match end {
-                    End::Exited => TestResult::Crashed,
-                    End::TimedOut => TestResult::TimedOut,
-                });
-                break;
-            }
+impl<'a> RunReader<'a> {
+    pub(crate) fn new(nonce: &'a Nonce, asked: &'a [TestName]) -> Self {
+        Self {
+            nonce,
+            asked,
+            done: 0,
         }
     }
-    results
+
+    /// The result of a complete line, without its `\n`, gives the running test
+    pub(crate) fn line(&mut self, line: &[u8]) -> Option<TestResult> {
+        let running = self.asked.get(self.done)?;
+        let said = line
+            .strip_prefix(self.nonce.as_str().as_bytes())?
+            .strip_prefix(b" ")?;
+        let result = result_of(&String::from_utf8_lossy(said), running)?;
+        self.done += 1;
+        Some(result)
+    }
+
+    /// What the run's end charges to the running test, if one is left:
+    /// the tests after it are left for the next run
+    pub(crate) fn end(self, end: End) -> Option<TestResult> {
+        (self.done < self.asked.len()).then_some(match end {
+            End::Exited => TestResult::Crashed,
+            End::TimedOut => TestResult::TimedOut,
+        })
+    }
 }
 
 // `passed <name>` or `failed <name> <message>`
@@ -124,12 +126,24 @@ mod tests {
             .into_bytes()
     }
 
+    // A run's output as the sandbox gives it: complete lines, then its end
+    fn read(nonce: &Nonce, asked: &[TestName], output: &[u8], end: End) -> Vec<TestResult> {
+        let mut reader = RunReader::new(nonce, asked);
+        let mut results: Vec<TestResult> = output
+            .split_inclusive(|&byte| byte == b'\n')
+            .filter_map(|line| line.strip_suffix(b"\n"))
+            .filter_map(|line| reader.line(line))
+            .collect();
+        results.extend(reader.end(end));
+        results
+    }
+
     #[test]
     fn passing_suite_reads_all() {
         let nonce = Nonce::new().unwrap();
         let output = said(&nonce, &["passed test_a", "passed test_b"]);
         assert_eq!(
-            read_run(&nonce, &asked(&["test_a", "test_b"]), &output, End::Exited),
+            read(&nonce, &asked(&["test_a", "test_b"]), &output, End::Exited),
             [TestResult::Passed, TestResult::Passed]
         );
     }
@@ -139,7 +153,7 @@ mod tests {
         let nonce = Nonce::new().unwrap();
         let output = said(&nonce, &["failed test_a Expected 7 Was 0", "passed test_b"]);
         assert_eq!(
-            read_run(&nonce, &asked(&["test_a", "test_b"]), &output, End::Exited),
+            read(&nonce, &asked(&["test_a", "test_b"]), &output, End::Exited),
             [
                 TestResult::Failed("Expected 7 Was 0".to_string()),
                 TestResult::Passed
@@ -153,7 +167,7 @@ mod tests {
         let output = said(&nonce, &["passed test_a"]);
         let tests = asked(&["test_a", "test_b", "test_c"]);
         assert_eq!(
-            read_run(&nonce, &tests, &output, End::Exited),
+            read(&nonce, &tests, &output, End::Exited),
             [TestResult::Passed, TestResult::Crashed]
         );
     }
@@ -164,7 +178,7 @@ mod tests {
         let output = said(&nonce, &["passed test_a"]);
         let tests = asked(&["test_a", "test_b", "test_c"]);
         assert_eq!(
-            read_run(&nonce, &tests, &output, End::TimedOut),
+            read(&nonce, &tests, &output, End::TimedOut),
             [TestResult::Passed, TestResult::TimedOut]
         );
     }
@@ -174,7 +188,7 @@ mod tests {
         let nonce = Nonce::new().unwrap();
         let tests = asked(&["test_a", "test_b"]);
         assert_eq!(
-            read_run(&nonce, &tests, b"", End::Exited),
+            read(&nonce, &tests, b"", End::Exited),
             [TestResult::Crashed]
         );
     }
@@ -184,7 +198,7 @@ mod tests {
         let nonce = Nonce::new().unwrap();
         let output = said(&nonce, &["passed test_a"]);
         assert_eq!(
-            read_run(&nonce, &asked(&["test_a"]), &output, End::TimedOut),
+            read(&nonce, &asked(&["test_a"]), &output, End::TimedOut),
             [TestResult::Passed]
         );
     }
@@ -198,7 +212,7 @@ mod tests {
         output.extend(format!("{}0 passed test_a\n", nonce.as_str()).into_bytes());
         output.extend(format!("x{} passed test_a\n", nonce.as_str()).into_bytes());
         assert_eq!(
-            read_run(&nonce, &asked(&["test_a"]), &output, End::Exited),
+            read(&nonce, &asked(&["test_a"]), &output, End::Exited),
             [TestResult::Crashed]
         );
     }
@@ -208,19 +222,8 @@ mod tests {
         let nonce = Nonce::new().unwrap();
         let output = said(&nonce, &["passed test_b", "passed test_a"]);
         assert_eq!(
-            read_run(&nonce, &asked(&["test_a", "test_b"]), &output, End::Exited),
+            read(&nonce, &asked(&["test_a", "test_b"]), &output, End::Exited),
             [TestResult::Passed, TestResult::Crashed]
-        );
-    }
-
-    #[test]
-    fn partial_line_is_ignored() {
-        let nonce = Nonce::new().unwrap();
-        let mut output = said(&nonce, &["passed test_a"]);
-        output.pop();
-        assert_eq!(
-            read_run(&nonce, &asked(&["test_a"]), &output, End::Exited),
-            [TestResult::Crashed]
         );
     }
 
@@ -232,7 +235,7 @@ mod tests {
         output.extend(b"no newline");
         output.extend(said(&nonce, &["failed test_b été"]));
         assert_eq!(
-            read_run(&nonce, &asked(&["test_a", "test_b"]), &output, End::Exited),
+            read(&nonce, &asked(&["test_a", "test_b"]), &output, End::Exited),
             [TestResult::Passed, TestResult::Crashed]
         );
     }
@@ -243,7 +246,7 @@ mod tests {
         let mut output = format!("{} failed test_a ", nonce.as_str()).into_bytes();
         output.extend(b"Expected 'a\xffb'\n");
         assert_eq!(
-            read_run(&nonce, &asked(&["test_a"]), &output, End::Exited),
+            read(&nonce, &asked(&["test_a"]), &output, End::Exited),
             [TestResult::Failed("Expected 'a\u{fffd}b'".to_string())]
         );
     }
@@ -253,7 +256,7 @@ mod tests {
         let nonce = Nonce::new().unwrap();
         let output = said(&nonce, &["won test_a", "passed test_a extra", "passed"]);
         assert_eq!(
-            read_run(&nonce, &asked(&["test_a"]), &output, End::Exited),
+            read(&nonce, &asked(&["test_a"]), &output, End::Exited),
             [TestResult::Crashed]
         );
     }
@@ -262,7 +265,29 @@ mod tests {
     fn nothing_asked_reads_nothing() {
         let nonce = Nonce::new().unwrap();
         let output = said(&nonce, &["passed test_a"]);
-        assert_eq!(read_run(&nonce, &[], &output, End::Exited), []);
+        assert_eq!(read(&nonce, &[], &output, End::Exited), []);
+    }
+
+    #[test]
+    fn results_come_line_by_line() {
+        let nonce = Nonce::new().unwrap();
+        let tests = asked(&["test_a", "test_b"]);
+        let mut reader = RunReader::new(&nonce, &tests);
+        assert_eq!(reader.line(b"hello"), None);
+        let line = format!("{} passed test_a", nonce.as_str());
+        assert_eq!(reader.line(line.as_bytes()), Some(TestResult::Passed));
+        assert_eq!(reader.line(line.as_bytes()), None);
+        assert_eq!(reader.end(End::TimedOut), Some(TestResult::TimedOut));
+    }
+
+    #[test]
+    fn end_after_last_charges_none() {
+        let nonce = Nonce::new().unwrap();
+        let tests = asked(&["test_a"]);
+        let mut reader = RunReader::new(&nonce, &tests);
+        let line = format!("{} failed test_a Expected 1", nonce.as_str());
+        assert!(reader.line(line.as_bytes()).is_some());
+        assert_eq!(reader.end(End::Exited), None);
     }
 
     #[test]
