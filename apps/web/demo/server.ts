@@ -1,6 +1,7 @@
 // What the API does, in the browser: the demo has no server (GitHub Pages serves files).
 // `typeof Api` below makes the type checker refuse any drift from the real client (packages/ui).
 import type { Identity } from "@log791/contracts/Identity";
+import type { Work } from "@log791/contracts/Work";
 import type * as Api from "@log791/ui/api";
 import type { Listeners } from "@log791/ui/events";
 import type { Exercise } from "./content.ts";
@@ -20,7 +21,15 @@ const refused = (status: number): Api.Outcome<never> => ({ ok: false, failure: {
 const findExercise = (content: Content, offering: string, id: string) =>
     offering === content.offering ? content.exercises.find((known) => known.id === id) : undefined;
 
-const draftKey = (student: string, offering: string, id: string) => `draft:${student}:${offering}:${id}`;
+// A key of its own: the drafts kept before held a source, not a work
+const draftKey = (student: string, offering: string, id: string) => `draft-work:${student}:${offering}:${id}`;
+
+// What Pyodide runs: one Python file, the pack's; a blank one is refused, as by the API
+function program(work: Work): string | undefined {
+    if (work.type !== "code" || work.language_pack !== "python" || work.files.length !== 1) return undefined;
+    const [{ path, source }] = work.files;
+    return path === "main.py" && source !== "" ? source : undefined;
+}
 
 export function createServer(
     storage: KeyValues,
@@ -80,10 +89,10 @@ export function createServer(
                 return saved ? ok(saved) : refused(422);
             }),
 
-        submit: async ({ offering, exercise: id, language_pack, source }) =>
+        submit: async ({ offering, exercise: id, work }) =>
             gate(offering, id, (student, exercise) => {
-                // Pyodide runs Python only
-                if (language_pack !== "python") return refused(422);
+                const source = program(work);
+                if (source === undefined) return refused(422);
                 return ok({ id: runs.start({ student, offering, exercise: id }, exercise.cases, source) });
             }),
 

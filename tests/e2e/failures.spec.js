@@ -13,7 +13,7 @@ async function openSumWithFakeApi(page) {
     await page.route(`${CATALOG}/sum/cases`, (route) => route.fulfill({ json: [] }));
     await page.route(`${CATALOG}/sum/submissions`, (route) => route.fulfill({ json: [] }));
     await page.route(DRAFT, (route) =>
-        route.fulfill({ json: route.request().method() === "GET" ? { revision: 0, source: "" } : { revision: 1 } }),
+        route.fulfill({ json: route.request().method() === "GET" ? { revision: 0, work: null } : { revision: 1 } }),
     );
     await page.goto("/");
     await page.getByRole("button", { name: "sum" }).click();

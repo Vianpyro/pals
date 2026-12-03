@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CaseResult } from "@log791/contracts/CaseResult";
 import type { Run } from "@log791/contracts/Run";
+import type { Work } from "@log791/contracts/Work";
 import type { Listeners } from "@log791/ui/events";
 import type { Exercise } from "./content.ts";
 import type { Outcome as CaseOutcome } from "./judging.ts";
@@ -30,7 +31,8 @@ const value = <T>(outcome: { ok: true; value: T } | { ok: false }): T => {
     return outcome.value;
 };
 const refused = (status: number) => ({ ok: false, failure: { kind: "status", status } });
-const submission = { offering: OFFERING, exercise: "sum", language_pack: "python", source: "print(3)" };
+const code = (source: string): Work => ({ type: "code", language_pack: "python", files: [{ path: "main.py", source }] });
+const submission = { offering: OFFERING, exercise: "sum", work: code("print(3)") };
 
 const ignore: Listeners = { onRun: () => {}, onCase: () => {}, onClosed: () => {} };
 
@@ -63,7 +65,7 @@ test("everything but signing in asks for a session", async () => {
     assert.deepEqual(await api.visibleCases(OFFERING, "sum"), refused(401));
     assert.deepEqual(await api.history(OFFERING, "sum"), refused(401));
     assert.deepEqual(await api.draft(OFFERING, "sum"), refused(401));
-    assert.deepEqual(await api.saveDraft(OFFERING, "sum", { base: 0, source: "", language_pack: "python" }), refused(401));
+    assert.deepEqual(await api.saveDraft(OFFERING, "sum", { base: 0, work: code("") }), refused(401));
     assert.deepEqual(await api.submit(submission), refused(401));
     assert.deepEqual(await api.progress("run-1"), refused(401));
 });
@@ -124,21 +126,21 @@ test("an unknown offering or exercise is not found", async () => {
 
 test("a draft starts empty at revision 0 and each write adds a revision", async () => {
     const { api } = await signedIn();
-    assert.deepEqual(value(await api.draft(OFFERING, "sum")), { revision: 0, source: "" });
-    assert.deepEqual(value(await api.saveDraft(OFFERING, "sum", { base: 0, source: "a", language_pack: "python" })), { kind: "saved", revision: 1 });
-    assert.deepEqual(value(await api.saveDraft(OFFERING, "sum", { base: 1, source: "b", language_pack: "python" })), { kind: "saved", revision: 2 });
-    assert.deepEqual(value(await api.draft(OFFERING, "sum")), { revision: 2, source: "b" });
+    assert.deepEqual(value(await api.draft(OFFERING, "sum")), { revision: 0, work: null });
+    assert.deepEqual(value(await api.saveDraft(OFFERING, "sum", { base: 0, work: code("a") })), { kind: "saved", revision: 1 });
+    assert.deepEqual(value(await api.saveDraft(OFFERING, "sum", { base: 1, work: code("b") })), { kind: "saved", revision: 2 });
+    assert.deepEqual(value(await api.draft(OFFERING, "sum")), { revision: 2, work: code("b") });
 });
 
 test("a write based on an older revision is refused with the current draft, as from another tab", async () => {
     const storage = memoryStorage();
     const tab = await signedIn({ storage });
     const other = server({ storage });
-    await other.api.saveDraft(OFFERING, "sum", { base: 0, source: "theirs", language_pack: "python" });
+    await other.api.saveDraft(OFFERING, "sum", { base: 0, work: code("theirs") });
 
-    const save = value(await tab.api.saveDraft(OFFERING, "sum", { base: 0, source: "mine", language_pack: "python" }));
-    assert.deepEqual(save, { kind: "conflict", current: { revision: 1, source: "theirs" } });
-    assert.deepEqual(value(await tab.api.draft(OFFERING, "sum")), { revision: 1, source: "theirs" });
+    const save = value(await tab.api.saveDraft(OFFERING, "sum", { base: 0, work: code("mine") }));
+    assert.deepEqual(save, { kind: "conflict", current: { revision: 1, work: code("theirs") } });
+    assert.deepEqual(value(await tab.api.draft(OFFERING, "sum")), { revision: 1, work: code("theirs") });
 });
 
 test("a draft the browser has no room for is refused, not lost silently", async () => {
@@ -147,19 +149,26 @@ test("a draft the browser has no room for is refused, not lost silently", async 
     storage.setItem = () => {
         throw new DOMException("full", "QuotaExceededError");
     };
-    assert.deepEqual(await api.saveDraft(OFFERING, "sum", { base: 0, source: "a", language_pack: "python" }), refused(422));
+    assert.deepEqual(await api.saveDraft(OFFERING, "sum", { base: 0, work: code("a") }), refused(422));
+});
+
+test("a draft kept before works is not read as one", async () => {
+    const storage = memoryStorage();
+    storage.setItem(`pals-demo:draft:etudiant1:${OFFERING}:sum`, JSON.stringify({ revision: 3, source: "old" }));
+    const { api } = await signedIn({ storage });
+    assert.deepEqual(value(await api.draft(OFFERING, "sum")), { revision: 0, work: null });
 });
 
 test("each student has their own drafts and runs", async () => {
     const storage = memoryStorage();
     const first = await signedIn({ storage });
-    await first.api.saveDraft(OFFERING, "sum", { base: 0, source: "mine", language_pack: "python" });
+    await first.api.saveDraft(OFFERING, "sum", { base: 0, work: code("mine") });
     const followed = follow(first);
     await first.api.submit(submission);
     await followed.done;
 
     await first.api.signIn({ id: "etudiant2", password: PASSWORD });
-    assert.deepEqual(value(await first.api.draft(OFFERING, "sum")), { revision: 0, source: "" });
+    assert.deepEqual(value(await first.api.draft(OFFERING, "sum")), { revision: 0, work: null });
     assert.deepEqual(value(await first.api.history(OFFERING, "sum")), []);
 });
 
@@ -239,6 +248,26 @@ test("the program and its input reach the runtime", async () => {
     await created.api.submit(submission);
     await done;
     assert.deepEqual(ran, [["print(3)", "1 2\n"]]);
+});
+
+test("a work Pyodide cannot run is refused, a blank one as by the API", async () => {
+    const { api } = await signedIn();
+    for (const work of [
+        code(""),
+        { type: "code", language_pack: "c", files: [{ path: "main.py", source: "print(3)" }] },
+        { type: "code", language_pack: "python", files: [{ path: "prog.py", source: "print(3)" }] },
+        {
+            type: "code",
+            language_pack: "python",
+            files: [
+                { path: "lib.py", source: "x = 1" },
+                { path: "main.py", source: "print(3)" },
+            ],
+        },
+        { type: "choice", selected: [0] },
+    ] satisfies Work[]) {
+        assert.deepEqual(await api.submit({ ...submission, work }), refused(422), JSON.stringify(work));
+    }
 });
 
 test("runs are judged one at a time, newest first in the history", async () => {

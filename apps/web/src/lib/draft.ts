@@ -4,10 +4,9 @@
 // student chooses a version.
 import type { Draft } from "@log791/contracts/Draft";
 import type { DraftWrite } from "@log791/contracts/DraftWrite";
+import type { Work } from "@log791/contracts/Work";
 import type { DraftSave, Failure, Outcome } from "@log791/ui/api";
-
-/** What the autosave sends; the page adds the language */
-export type SourceWrite = Omit<DraftWrite, "language_pack">;
+import { sameWork } from "./work.ts";
 
 /** A write goes 2 s after the last keystroke, and at the latest 10 s after the first unsent one (ADR-0038). */
 export const IDLE_MS = 2000;
@@ -26,31 +25,31 @@ const retryable = (failure: Failure) => failure.kind === "unreachable" || failur
 
 export class Autosave {
     #base: number;
-    // The source as of #base
-    #saved: string;
-    #source: string;
+    // The work as of #base
+    #saved: Work | null;
+    #work: Work | null;
     #conflict: Draft | null = null;
     #failed = false;
     #sending: Promise<void> | null = null;
     #closed = false;
     #idle: ReturnType<typeof setTimeout> | undefined;
     #latest: ReturnType<typeof setTimeout> | undefined;
-    #save: (write: SourceWrite) => Promise<Outcome<DraftSave>>;
+    #save: (write: DraftWrite) => Promise<Outcome<DraftSave>>;
     #onState: (state: SaveState) => void;
 
-    constructor(start: Draft, save: (write: SourceWrite) => Promise<Outcome<DraftSave>>, onState: (state: SaveState) => void) {
+    constructor(start: Draft, save: (write: DraftWrite) => Promise<Outcome<DraftSave>>, onState: (state: SaveState) => void) {
         this.#base = start.revision;
-        this.#saved = this.#source = start.source;
+        this.#saved = this.#work = start.work;
         this.#save = save;
         this.#onState = onState;
     }
 
     get #clean() {
-        return this.#source === this.#saved;
+        return sameWork(this.#work, this.#saved);
     }
 
-    edit(source: string) {
-        this.#source = source;
+    edit(work: Work) {
+        this.#work = work;
         // A conflict or a failure stays shown until it is resolved
         if (!this.#conflict && !this.#failed) this.#onState({ kind: this.#clean ? "saved" : "pending" });
         if (this.#clean) this.#cancel();
@@ -61,8 +60,9 @@ export class Autosave {
     async flush() {
         this.#cancel();
         while (this.#sending) await this.#sending;
-        if (this.#conflict || this.#clean) return;
-        this.#sending = this.#send().finally(() => (this.#sending = null));
+        const work = this.#work;
+        if (this.#conflict || this.#clean || work === null) return;
+        this.#sending = this.#send(work).finally(() => (this.#sending = null));
         await this.#sending;
     }
 
@@ -74,14 +74,14 @@ export class Autosave {
     }
 
     /** Gives the server's version, which the editor shows from then on */
-    takeTheirs() {
-        if (!this.#conflict) return this.#source;
+    takeTheirs(): Work | null {
+        if (!this.#conflict) return this.#work;
         this.#base = this.#conflict.revision;
-        this.#saved = this.#source = this.#conflict.source;
+        this.#saved = this.#work = this.#conflict.work;
         this.#conflict = null;
         this.#cancel();
         this.#onState({ kind: "saved" });
-        return this.#source;
+        return this.#work;
     }
 
     /** Sends what is not saved yet, then stops */
@@ -108,9 +108,8 @@ export class Autosave {
         this.#latest ??= this.#later(MAX_MS);
     }
 
-    async #send() {
-        const write = { base: this.#base, source: this.#source };
-        const outcome = await this.#save(write);
+    async #send(work: Work) {
+        const outcome = await this.#save({ base: this.#base, work });
         if (!outcome.ok) return this.#fail(outcome.failure);
         this.#failed = false;
         if (outcome.value.kind === "conflict") {
@@ -118,7 +117,7 @@ export class Autosave {
             return this.#onState({ kind: "conflict", current: this.#conflict });
         }
         this.#base = outcome.value.revision;
-        this.#saved = write.source;
+        this.#saved = work;
         // Typing that went on during the write already scheduled the next one
         this.#onState({ kind: this.#clean ? "saved" : "pending" });
     }

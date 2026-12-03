@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { Draft } from "@log791/contracts/Draft";
     import type { Run } from "@log791/contracts/Run";
     import type { VisibleCase } from "@log791/contracts/VisibleCase";
     import { draft, history, progress, saveDraft, submit, visibleCases } from "@log791/ui/api";
@@ -7,6 +8,7 @@
     import { Autosave, type SaveState } from "./lib/draft.ts";
     import type { Translate } from "./lib/i18n.ts";
     import { caseText, failureText, isSignedOut, runText, saveText } from "./lib/messages.ts";
+    import { codeWork, LANGUAGE, sourceOf } from "./lib/work.ts";
 
     let {
         t,
@@ -33,9 +35,6 @@
         onSignedOut: () => void;
     } = $props();
 
-    // shortcut: the judge has only the Python pack until packs are data (ADR-0013)
-    const PACK = "python";
-    const LANGUAGE = "Python";
     const POLL_MS = 1000;
 
     let runs: Run[] = $state([]);
@@ -94,14 +93,14 @@
         if (!outcome.ok && isSignedOut(outcome.failure)) return onSignedOut();
         if (!outcome.ok) say(failureText(t, outcome.failure, { 403: "exercise.notOpen", 404: "exercise.notFound" }));
         // Without the server's copy, from revision 0: a save over the one it holds then shows both (ADR-0038)
-        const start = outcome.ok ? outcome.value : { revision: 0, source: "" };
-        source = start.source;
-        saver = new Autosave(start, (write) => saveDraft(offering, id, { ...write, language_pack: PACK }), showDraftState);
+        const start: Draft = outcome.ok ? outcome.value : { revision: 0, work: null };
+        source = sourceOf(start.work);
+        saver = new Autosave(start, (write) => saveDraft(offering, id, write), showDraftState);
         loading = false;
     }
 
     function takeSaved() {
-        if (saver) source = saver.takeTheirs();
+        if (saver) source = sourceOf(saver.takeTheirs());
     }
 
     /** Sends the draft now: before signing out, or before another exercise reads its own (App.svelte) */
@@ -126,7 +125,7 @@
         // The submitted code is also the draft to find again; the submission does not wait for it
         void saver?.flush();
         try {
-            const outcome = await submit({ offering, exercise: id, language_pack: PACK, source });
+            const outcome = await submit({ offering, exercise: id, work: codeWork(source) });
             if (!outcome.ok) {
                 if (isSignedOut(outcome.failure)) {
                     say(t("submission.sessionExpired"));
@@ -171,7 +170,7 @@
             readonly={loading}
             aria-describedby="draft-state"
             bind:value={source}
-            oninput={(event) => saver?.edit(event.currentTarget.value)}
+            oninput={(event) => saver?.edit(codeWork(event.currentTarget.value))}
         ></textarea>
         <p id="draft-state">{loading ? "" : saveText(t, draftState)}</p>
         <button disabled={sending}>{t("exercise.submit")}</button>
@@ -183,7 +182,7 @@
             <h3 id="conflict-title">{t("draft.conflictTitle")}</h3>
             <p>{t("draft.conflictHelp")}</p>
             <label for="saved-version">{t("draft.savedVersion")}</label><br />
-            <textarea id="saved-version" rows="15" cols="80" spellcheck="false" readonly value={draftState.current.source}></textarea><br />
+            <textarea id="saved-version" rows="15" cols="80" spellcheck="false" readonly value={sourceOf(draftState.current.work)}></textarea><br />
             <button type="button" onclick={() => saver?.keepMine()}>{t("draft.keepMine")}</button>
             <button type="button" onclick={takeSaved}>{t("draft.takeSaved")}</button>
         </section>

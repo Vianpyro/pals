@@ -48,7 +48,7 @@ test("a draft is saved, being saved, or not saved whatever the reason", () => {
     assert.equal(saveText(t, { kind: "saved" }), "draft.saved");
     assert.equal(saveText(t, { kind: "pending" }), "draft.saving");
     assert.equal(saveText(t, { kind: "failed", failure: { kind: "unreachable" } }), "draft.notSaved");
-    assert.equal(saveText(t, { kind: "conflict", current: { revision: 2, source: "" } }), "draft.notSaved");
+    assert.equal(saveText(t, { kind: "conflict", current: { revision: 2, work: null } }), "draft.notSaved");
 });
 
 const at = "2026-01-01T09:00:00Z";

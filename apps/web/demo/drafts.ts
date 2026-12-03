@@ -4,14 +4,14 @@ import type { DraftWrite } from "@log791/contracts/DraftWrite";
 import type { DraftSave } from "@log791/ui/api";
 import type { Records } from "./records.ts";
 
-const NEVER_WRITTEN: Draft = { revision: 0, source: "" };
+const NEVER_WRITTEN: Draft = { revision: 0, work: null };
 
 export const readDraft = (records: Records, key: string) => records.read<Draft>(key) ?? NEVER_WRITTEN;
 
 /** Null when the browser has no room left for it. */
-export function writeDraft(records: Records, key: string, { base, source }: DraftWrite): DraftSave | null {
+export function writeDraft(records: Records, key: string, { base, work }: DraftWrite): DraftSave | null {
     const current = readDraft(records, key);
     if (base !== current.revision) return { kind: "conflict", current };
     const revision = current.revision + 1;
-    return records.write(key, { revision, source }) ? { kind: "saved", revision } : null;
+    return records.write(key, { revision, work }) ? { kind: "saved", revision } : null;
 }

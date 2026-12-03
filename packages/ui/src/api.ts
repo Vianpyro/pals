@@ -67,7 +67,7 @@ export const visibleCases = (offering: Id, id: Id) => call("GET", `${exercise(of
 /** The student's own runs on an exercise, newest first */
 export const history = (offering: Id, id: Id) => call("GET", `${exercise(offering, id)}/submissions`, json<Run[]>);
 
-/** The student's draft of an exercise: revision 0 and an empty source when never written (ADR-0038) */
+/** The student's draft of an exercise: revision 0 and no work when never written (ADR-0038) */
 export const draft = (offering: Id, id: Id) => call("GET", `${exercise(offering, id)}/draft`, json<Draft>);
 
 /** A draft write applied as a new revision, or refused because it was based on an older one. */
