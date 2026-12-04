@@ -7,4 +7,6 @@
   slug: "adr",
 )
 
+#set heading(numbering: none)
+
 #include "../adr/index.typ"

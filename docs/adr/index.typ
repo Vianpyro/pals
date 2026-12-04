@@ -199,6 +199,8 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
   width: 100%,
 )
 
+#set heading(numbering: none)
+
 #include "0001-postgresql-queue.typ"
 #include "0002-gvisor-isolation.typ"
 #include "0003-nixos.typ"
