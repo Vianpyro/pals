@@ -5,7 +5,7 @@
 //
 // Environment: LH_PROFILE (budgets.mjs, laptop by default), LH_RUNS (3), LH_OUT (where the reports
 // go), LH_SITE (the built demo), CHROME_PATH (the browser, required).
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { desktopConfig, startFlow } from "lighthouse";
@@ -18,7 +18,8 @@ const env = process.env;
 const name = env.LH_PROFILE || "laptop";
 const screen = PROFILES[name];
 const runs = Number(env.LH_RUNS || 3);
-const out = env.LH_OUT || join(tmpdir(), "lighthouse");
+// A fresh folder of our own by default: a fixed name in the shared temporary folder could be planted
+const out = env.LH_OUT || (await mkdtemp(join(tmpdir(), "lighthouse-")));
 const site = env.LH_SITE || "apps/web/dist-demo";
 
 if (!screen) fail(`unknown LH_PROFILE "${name}"; expected one of ${Object.keys(PROFILES).join(", ")}`);
