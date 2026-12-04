@@ -2,7 +2,7 @@
 # secret or credential: a compromised package that ran there could steal nothing. Only dist/ leaves it.
 # Built and attested by .github/workflows/images.yml from the repository root.
 # Node: same version as .devcontainer/Dockerfile; Renovate updates both (tests/policy/pins.sh).
-FROM node:26.13.0-alpine AS build
+FROM node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216 AS build
 WORKDIR /src
 
 # Manifests first: the install layer is reused until a dependency changes
