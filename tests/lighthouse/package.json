@@ -1,6 +1,7 @@
 {
   "name": "@log791/lighthouse",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "description": "Measures the demo page with Lighthouse (tests/lighthouse/run.sh). Its own lockfile, so the exam page's build never installs it.",
   "type": "module",
   "devDependencies": {

@@ -65,3 +65,17 @@ The full description is in the *Code organization* section of the architecture d
 - Releases are automatic. After a green CI on `main`, [`release.yml`](.github/workflows/release.yml) bumps the workspace version when the commits call for it (`feat`, `fix`, `perf`, breaking changes) and commits the bump, so run `git pull` afterwards. It then publishes any untagged version as a GitHub release and builds its images. A version raised by hand in `Cargo.toml` is kept. 1.0.0 is always set by hand.
 - CI runs only what a change concerns ([`.github/paths`](.github/paths)), and its `gate` job sums it up. The project's own rules are scripts in [`tests/policy/`](tests/policy), each with its self-test. Locally: `BASE=origin/main bash tests/policy/run.sh`.
 - Pinned versions are updated by Renovate ([`.github/renovate.json5`](.github/renovate.json5)) after 7 days. Security fixes don't wait. Reporting a vulnerability: [`SECURITY.md`](SECURITY.md).
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). A pull request is merged once its author has signed the contributor license agreement.
+
+## License
+
+Copyright © 2026 Vianney Veremme (Vianpyro).
+
+P.A.L.S. is free software under the [GNU Affero General Public License, version 3 or later](LICENSE). Anyone who runs a modified version for users over a network must offer those users its source code (section 13).
+
+The copyright holder also offers P.A.L.S. under other terms, for example a commercial license without the AGPL's obligations: contact [Vianpyro](https://github.com/Vianpyro).
+
+Course content (statements, tests, solutions) lives in each course's own repository and is not covered by this license (ADR-0004).
