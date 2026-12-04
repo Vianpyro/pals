@@ -39,10 +39,10 @@ pub struct StdioRunner {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnitRunner {
-    #[serde(default)]
     pub(crate) compile: Vec<String>,
     pub(crate) link: Vec<String>,
     pub(crate) run: Vec<String>,
+    pub(crate) link_errors: Vec<String>,
     #[serde(skip)]
     runner: PathBuf,
 }
@@ -76,13 +76,6 @@ impl StdioRunner {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the unit-test runner calls them from its next unit (ADR-0045)"
-    )
-)]
 impl UnitRunner {
     pub(crate) fn compile_command(&self, files: &Files) -> Vec<String> {
         expand(&self.compile, files)
@@ -115,6 +108,27 @@ impl UnitRunner {
     pub(crate) fn runner(&self) -> &Path {
         &self.runner
     }
+
+    pub(crate) fn shown(&self, diagnostics: &[u8]) -> Vec<u8> {
+        let mut shown: Vec<String> = Vec::new();
+        for line in String::from_utf8_lossy(diagnostics).lines() {
+            for marker in &self.link_errors {
+                let Some((_, after)) = line.split_once(marker.as_str()) else {
+                    continue;
+                };
+                let error = format!("{marker}{}", quoted_name(after));
+                if !shown.contains(&error) {
+                    shown.push(error);
+                }
+            }
+        }
+        shown.join("\n").into_bytes()
+    }
+}
+
+fn quoted_name(text: &str) -> &str {
+    let word = text.split_whitespace().next().unwrap_or_default();
+    word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_')
 }
 
 /// The compile command, each pattern replaced by the files it names in path order (ADR-0041)
@@ -176,9 +190,6 @@ fn read_pack(dir: &Path) -> io::Result<(Id, Pack)> {
     (!stdio.source.as_str().contains('/'))
         .ok_or_else(|| invalid(&file, "`stdio.source` is not a plain file name"))?;
     patterns(&file, &stdio.compile)?;
-    if let Some(unit) = &pack.unit {
-        check_unit(&file, unit)?;
-    }
     Ok((id, pack))
 }
 
@@ -197,6 +208,9 @@ fn check_unit(file: &Path, unit: &UnitRunner) -> io::Result<()> {
         && only(&unit.link, &[SUITE, PROGRAM])
         && only(&unit.run, &[PROGRAM]))
     .ok_or_else(|| invalid(file, "a `unit` placeholder is unknown or out of place"))?;
+    (!unit.compile.is_empty()).ok_or_else(|| invalid(file, "`unit.compile` is empty"))?;
+    (!unit.link_errors.is_empty() && unit.link_errors.iter().all(|marker| !marker.is_empty()))
+        .ok_or_else(|| invalid(file, "`unit.link_errors` is empty or holds an empty marker"))?;
     patterns(file, &unit.compile)?;
     patterns(file, &unit.link)
 }
@@ -344,6 +358,7 @@ mod tests {
         compile = ["cc", "-r", "-o", "/build/student.o", "**/*.c"]
         link = ["cc", "-o", "{program}", "/build/student.o", "{suite}", "/runner/main.c"]
         run = ["{program}"]
+        link_errors = ["undefined reference to ", "multiple definition of "]
     "#;
 
     fn cc(name: &str) -> Pack {
@@ -396,9 +411,10 @@ mod tests {
 
     fn unit(compile: &str, link: &str, run: &str) -> String {
         let runner = format!("[unit]\ncompile = {compile}\nlink = {link}\nrun = {run}\n");
-        stdio("[\"m\"]", &runner)
+        stdio("[\"m\"]", &runner) + "link_errors = [\"undefined reference to \"]\n"
     }
 
+    const COMPILE: &str = r#"["cc", "**/*.c"]"#;
     const LINK: &str = r#"["cc", "-o", "{program}", "{suite}"]"#;
     const RUN: &str = r#"["{program}"]"#;
 
@@ -431,7 +447,7 @@ mod tests {
 
     #[test]
     fn unit_runner_reads_as_valid() {
-        let text = unit(r#"["cc", "**/*.c"]"#, LINK, RUN);
+        let text = unit(COMPILE, LINK, RUN);
         let packs = read_packs(&languages("unit-ok", &[("c", &text)])).unwrap();
         assert!(packs[&id("c")].unit().is_some());
     }
@@ -453,10 +469,18 @@ mod tests {
         assert_refused(
             "no-suite",
             "c",
-            &unit("[]", r#"["cc", "-o", "{program}"]"#, RUN),
+            &unit(COMPILE, r#"["cc", "-o", "{program}"]"#, RUN),
         );
-        assert_refused("no-program", "c", &unit("[]", r#"["cc", "{suite}"]"#, RUN));
-        assert_refused("run-no-program", "c", &unit("[]", LINK, r#"["/build/0"]"#));
+        assert_refused(
+            "no-program",
+            "c",
+            &unit(COMPILE, r#"["cc", "{suite}"]"#, RUN),
+        );
+        assert_refused(
+            "run-no-program",
+            "c",
+            &unit(COMPILE, LINK, r#"["/build/0"]"#),
+        );
     }
 
     #[test]
@@ -464,7 +488,7 @@ mod tests {
         assert_refused(
             "unknown",
             "c",
-            &unit("[]", LINK, r#"["{program}", "{tests}"]"#),
+            &unit(COMPILE, LINK, r#"["{program}", "{tests}"]"#),
         );
         assert_refused(
             "partial",
@@ -479,7 +503,40 @@ mod tests {
         assert_refused(
             "suite-in-run",
             "c",
-            &unit("[]", LINK, r#"["{program}", "{suite}"]"#),
+            &unit(COMPILE, LINK, r#"["{program}", "{suite}"]"#),
+        );
+    }
+
+    #[test]
+    fn unit_needs_compile() {
+        assert_refused("no-compile", "c", &unit("[]", LINK, RUN));
+    }
+
+    #[test]
+    fn link_errors_need_markers() {
+        let text = unit(COMPILE, LINK, RUN);
+        let marker = r#"["undefined reference to "]"#;
+        assert_refused("no-marker", "c", &text.replace(marker, "[]"));
+        assert_refused("empty-marker", "c", &text.replace(marker, r#"[""]"#));
+    }
+
+    const LD: &str = "/usr/bin/ld: /tmp/ccA.o: in function `test_twice':\n\
+                      suite-0.c:(.text+0x1a): undefined reference to `twice'\n\
+                      /usr/bin/ld: /tmp/ccB.o: in function `test_double':\n\
+                      suite-1.c:(.text+0x2b): undefined reference to `twice'\n\
+                      suite-1.c:(.text+0x3c): undefined reference to `_scale'\n\
+                      calc.c:(.text+0x0): multiple definition of `main'; \
+                      /tmp/ccC.o:/tests/hidden/test_more.c:(.text+0x0): first defined here\n\
+                      collect2: error: ld returned 1 exit status\n";
+
+    #[test]
+    fn link_errors_hide_tests() {
+        let unit = cc("cc-link-errors").unit.unwrap();
+        assert_eq!(
+            String::from_utf8(unit.shown(LD.as_bytes())).unwrap(),
+            "undefined reference to twice\n\
+             undefined reference to _scale\n\
+             multiple definition of main"
         );
     }
 
@@ -490,7 +547,7 @@ mod tests {
 
     #[test]
     fn unit_field_typo_is_refused() {
-        let text = unit("[]", LINK, RUN) + "lnk = []\n";
+        let text = unit(COMPILE, LINK, RUN) + "lnk = []\n";
         assert_refused("unit-typo", "c", &text);
     }
 }

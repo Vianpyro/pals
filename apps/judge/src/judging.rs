@@ -10,7 +10,7 @@ use crate::{
 use content::Case;
 use contracts::Files;
 
-const COMPILE_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const COMPILE_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug)]
 pub enum Judged {

@@ -48,4 +48,5 @@ link = [
     "/runner/unity.c",
     "-lm",
 ]
+link_errors = ["undefined reference to ", "multiple definition of "]
 run = ["{program}"]

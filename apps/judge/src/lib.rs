@@ -11,14 +11,8 @@ mod sandbox;
 mod schedule;
 mod stdio;
 mod submission;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the unit-test runner calls it from is next unit (ADR-0045)"
-    )
-)]
 mod suite;
+mod unit;
 mod verdict;
 
 pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_choice_key};
@@ -31,4 +25,6 @@ pub use sandbox::{Build, BuildFailure, Outcome, run_in_sandbox};
 pub use schedule::read_schedule;
 pub use stdio::case_verdict;
 pub use submission::Submission;
+pub use suite::TestResult;
+pub use unit::{Tested, Tests, judge_tests};
 pub use verdict::Verdict;

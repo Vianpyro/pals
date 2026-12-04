@@ -32,3 +32,7 @@ workspace = true
 [[test]]
 name = "conformance"
 path = "../../tests/conformance/languages.rs"
+
+[[test]]
+name = "units"
+path = "../../tests/conformance/units.rs"

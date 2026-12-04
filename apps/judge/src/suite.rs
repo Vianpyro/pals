@@ -23,12 +23,14 @@ impl Nonce {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum TestResult {
+pub enum TestResult {
     Passed,
     /// The assertion's message, as the framework wrote it
     Failed(String),
     Crashed,
     TimedOut,
+    /// Left out: past a failure, a check runs no more hidden test (ADR-0040)
+    NotRun,
 }
 
 /// How a run of the tests' program ended
@@ -36,6 +38,7 @@ pub(crate) enum TestResult {
 pub(crate) enum End {
     Exited,
     TimedOut,
+    Stopped,
 }
 
 pub(crate) struct RunReader<'a> {
@@ -67,10 +70,12 @@ impl<'a> RunReader<'a> {
     /// What the run's end charges to the running test, if one is left:
     /// the tests after it are left for the next run
     pub(crate) fn end(self, end: End) -> Option<TestResult> {
-        (self.done < self.asked.len()).then_some(match end {
+        let charged = match end {
             End::Exited => TestResult::Crashed,
             End::TimedOut => TestResult::TimedOut,
-        })
+            End::Stopped => return None,
+        };
+        (self.done < self.asked.len()).then_some(charged)
     }
 }
 
@@ -287,6 +292,16 @@ mod tests {
         let line = format!("{} failed test_a Expected 1", nonce.as_str());
         assert!(reader.line(line.as_bytes()).is_some());
         assert_eq!(reader.end(End::Exited), None);
+    }
+
+    #[test]
+    fn stopped_run_charges_none() {
+        let nonce = Nonce::new().unwrap();
+        let tests = asked(&["test_a", "test_b"]);
+        let mut reader = RunReader::new(&nonce, &tests);
+        let line = format!("{} failed test_a Expected 1", nonce.as_str());
+        assert!(reader.line(line.as_bytes()).is_some());
+        assert_eq!(reader.end(End::Stopped), None);
     }
 
     #[test]

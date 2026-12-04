@@ -22,7 +22,7 @@ use crate::{
 /// gVisor, as registered with Docker
 const RUNTIME: &str = "runsc";
 const MOUNT: &str = "/submission";
-const BUILD: &str = "/build";
+pub(crate) const BUILD: &str = "/build";
 const RUNNER: &str = "/runner";
 pub(crate) const TESTS: &str = "/tests";
 
@@ -71,18 +71,13 @@ pub enum BuildFailure {
 /// What a build step mounts beside the submission and the build it writes
 #[derive(Clone, Copy)]
 pub(crate) enum Step<'a> {
+    /// The student's files alone: the student reads its diagnostics (ADR-0030)
     Compile,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the unit-test runner links with it (ADR-0045")
-    )]
-    Link {
-        runner: &'a Path,
-        tests: &'a Path,
-    },
+    /// The pack's runner and the exercise's tests too, which the student never reads (ADR-0045)
+    Link { runner: &'a Path, tests: &'a Path },
 }
 
-/// Only the compilation writes the build; a run reads it (ADR-0033)
+/// Only a build step writes the build; a run reads it (ADR-0033)
 #[derive(Clone, Copy)]
 enum Stage<'a> {
     Build(Step<'a>),
@@ -90,14 +85,12 @@ enum Stage<'a> {
 }
 
 /// Whether a line of a suite's run ended a test, which gives the next one its own time
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the unit-test runner links with it (ADR-0045")
-)]
 #[derive(Clone, Copy)]
 pub(crate) enum Progress {
     TestEnded,
     Unchanged,
+    /// A test ended and the judge needs no more: the run stops at once
+    Enough,
 }
 
 pub async fn run_in_sandbox(
@@ -155,10 +148,6 @@ pub(crate) async fn build_in_sandbox(
     })
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the unit-test runner reads its runs (ADR-0045)")
-)]
 pub(crate) async fn run_suite_in_sandbox(
     name: &str,
     pack: &Pack,
@@ -177,22 +166,18 @@ pub(crate) async fn run_suite_in_sandbox(
         .stderr(Stdio::null())
         .kill_on_drop(true);
     let mut child = docker.spawn()?;
-    let end = match follow(&mut child, nonce, timeout, &mut read).await {
-        Ok(Some(status)) => ensure_started(name, status).await.map(|()| End::Exited),
-        Ok(None) => Ok(End::TimedOut),
-        Err(error) => Err(error),
-    };
+    let end = follow(name, &mut child, nonce, timeout, &mut read).await;
     remove(name).await?;
     end
 }
 
-/// The exit, or `None` when a test ran out of time
 async fn follow(
+    name: &str,
     child: &mut Child,
     nonce: &Nonce,
     timeout: Duration,
     read: &mut impl AsyncFnMut(&[u8]) -> io::Result<Progress>,
-) -> io::Result<Option<ExitStatus>> {
+) -> io::Result<End> {
     let mut stdin = child
         .stdin
         .take()
@@ -202,7 +187,7 @@ async fn follow(
         .take()
         .ok_or_else(|| io::Error::other("stdout is not piped"))?;
 
-    // A nonce fits the pipe's buffer: written whole before any output us read
+    // A nonce fits the pipe's buffer: written whole before any output is read
     match stdin
         .write_all(format!("{}\n", nonce.as_str()).as_bytes())
         .await
@@ -219,14 +204,16 @@ async fn follow(
         line.clear();
         let Ok(read_line) = time::timeout_at(deadline, output.read_until(b'\n', &mut line)).await
         else {
-            return Ok(None);
+            return Ok(End::TimedOut);
         };
         read_line?;
         if line.pop_if(|byte| *byte == b'\n').is_none() {
             break;
         }
-        if let Progress::TestEnded = read(&line).await? {
-            deadline = Instant::now() + timeout;
+        match read(&line).await? {
+            Progress::TestEnded => deadline = Instant::now() + timeout,
+            Progress::Unchanged => {}
+            Progress::Enough => return Ok(End::Stopped),
         }
     }
 
@@ -235,10 +222,11 @@ async fn follow(
         copy(output.get_mut().get_mut(), &mut sink()).await?;
         child.wait().await
     };
-    match time::timeout_at(deadline, exit).await {
-        Ok(status) => status.map(Some),
-        Err(_) => Ok(None),
-    }
+    let Ok(status) = time::timeout_at(deadline, exit).await else {
+        return Ok(End::TimedOut);
+    };
+    ensure_started(name, status?).await?;
+    Ok(End::Exited)
 }
 
 /// The exit and what `output` gave within `limit`, or `None` when time ran out
@@ -317,7 +305,7 @@ fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>)
         ));
 
     match stage {
-        // The compiler writes the build and its temporary files, each file bounded
+        // A build step writes the build and its temporary files, each file bounded
         Stage::Build(step) => {
             docker
                 .arg("--mount")
@@ -758,6 +746,16 @@ mod tests {
         .await;
         assert!(lines.len() < 6, "{lines:?}");
         assert_matches!(end, End::TimedOut);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn enough_stops_run_at_once() {
+        let start = Instant::now();
+        let (lines, end) = followed("suite-enough", EVERY_SECOND, DEADLINE, Progress::Enough).await;
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_matches!(end, End::Stopped);
+        assert!(start.elapsed() < DEADLINE, "{:?}", start.elapsed());
     }
 
     #[tokio::test]
