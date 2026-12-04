@@ -239,6 +239,7 @@ version = "0.7.4"
 dependencies = [
  "contracts",
  "serde",
+ "serde_json",
  "sha2",
  "toml",
 ]

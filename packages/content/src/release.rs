@@ -1,9 +1,14 @@
 //! Reader of a course's `current` release pointer (ADR-0005).
 
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
 };
+
+use contracts::Id;
+
+use crate::{Suites, errors::invalid};
 
 /// Beside an exercise's statement: its visible case, as a JSON list of `contracts::VisibleCase`
 pub const CASES: &str = "cases.json";
@@ -11,6 +16,21 @@ pub const CASES: &str = "cases.json";
 // The publisher wrote valid JSON (ADR-0005); a release published before it has none
 pub fn published_cases(exercise: &Path) -> io::Result<Vec<u8>> {
     fs::read(exercise.join(CASES))
+}
+
+/// Beside an exercise's statement: the unit tests of each pack, in judging order (ADR-0045)
+pub const SUITES: &str = "suites.json";
+
+/// Empty when the exercise has no unit test
+pub fn published_suites(exercise: &Path) -> io::Result<BTreeMap<Id, Suites>> {
+    let file = exercise.join(SUITES);
+    match fs::read(&file) {
+        Ok(bytes) => {
+            serde_json::from_slice(&bytes).map_err(|error| invalid(&file, &error.to_string()))
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn active_release(course_dir: &Path) -> io::Result<PathBuf> {
@@ -34,6 +54,22 @@ mod tests {
     use super::*;
     use crate::fixtures::{assert_invalid, temp_dir};
     use std::assert_matches;
+
+    #[test]
+    fn suites_published_per_pack() {
+        let exercise = temp_dir("release-suites");
+        assert!(published_suites(&exercise).unwrap().is_empty());
+        let json = r#"{"c":[{"visibility":"visible","file":"test_a.c","tests":["test_a"]}]}"#;
+        fs::write(exercise.join(SUITES), json).unwrap();
+        let suites = published_suites(&exercise).unwrap();
+        assert_eq!(
+            suites[&"c".parse::<Id>().unwrap()].as_slice()[0].path(),
+            "visible/test_a.c"
+        );
+        fs::write(exercise.join(SUITES), "{").unwrap();
+        let error = published_suites(&exercise).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    }
 
     fn course_with_pointer(name: &str, pointer: &str) -> PathBuf {
         let course = temp_dir(name);

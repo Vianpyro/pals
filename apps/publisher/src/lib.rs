@@ -6,6 +6,7 @@ mod import_report;
 mod projection;
 mod release;
 mod statement;
+mod suites;
 
 pub use cases::visible_cases_json;
 pub use exercises::exercises;
@@ -13,6 +14,7 @@ pub use import_report::no_import_report;
 pub use projection::{Projection, projection};
 pub use release::publish;
 pub use statement::statement;
+pub use suites::unit_suites;
 
 #[cfg(test)]
 mod fixtures;

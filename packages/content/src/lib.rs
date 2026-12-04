@@ -16,12 +16,12 @@ pub use catalog::exercises;
 pub use contest::{Contest, Sitting, Slot, contest};
 pub use gate::{Seat, accessible_exercise, contest_exercise};
 pub use grade::{Final, contest_grade};
-pub use release::{CASES, active_release, published_cases};
+pub use release::{CASES, SUITES, active_release, published_cases, published_suites};
 pub use schedule::{
     Accommodation, ExtraTime, GroupWindow, InvalidAccommodation, Schedule, Window,
     session_closes_at,
 };
-pub use suites::{InvalidSuite, InvalidTestName, Suite, TestName};
+pub use suites::{InvalidSuite, InvalidSuites, InvalidTestName, Suite, Suites, TestName};
 
 #[cfg(test)]
 mod fixtures;

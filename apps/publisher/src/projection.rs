@@ -6,9 +6,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use content::CASES;
+use content::{CASES, SUITES};
 
-use crate::{exercises, no_import_report, statement, visible_cases_json};
+use crate::{exercises, no_import_report, statement, unit_suites, visible_cases_json};
 
 pub type Projection = BTreeMap<PathBuf, Vec<u8>>;
 
@@ -21,11 +21,14 @@ pub fn projection(content: &Path) -> io::Result<Projection> {
         let published = file.strip_prefix(content).map_err(io::Error::other)?;
         files.insert(published.to_path_buf(), fs::read(&file)?);
 
-        let cases = exercise
-            .strip_prefix(content)
-            .map_err(io::Error::other)?
-            .join(CASES);
-        files.insert(cases, visible_cases_json(&exercise)?);
+        let dir = exercise.strip_prefix(content).map_err(io::Error::other)?;
+        files.insert(dir.join(CASES), visible_cases_json(&exercise)?);
+
+        let suites = unit_suites(&exercise)?;
+        if !suites.is_empty() {
+            let json = serde_json::to_vec(&suites).map_err(io::Error::other)?;
+            files.insert(dir.join(SUITES), json);
+        }
     }
 
     Ok(files)
@@ -61,5 +64,24 @@ mod tests {
             files[Path::new("exercises/sum/cases.json")],
             br#"[{"input":"3 5\n","expected":"8\n"},{"input":"-3 -5\n","expected":"-8\n"}]"#
         );
+    }
+
+    #[test]
+    fn unit_tests_are_published() {
+        let content = crate::fixtures::temp_dir("projection-units");
+        let exercise = content.join("exercises/calc");
+        fs::create_dir_all(exercise.join("assessment/c/hidden")).unwrap();
+        fs::write(exercise.join("statement.md"), "# Calc").unwrap();
+        fs::write(
+            exercise.join("assessment/c/hidden/test_calc.c"),
+            "void test_add(void) {}\n",
+        )
+        .unwrap();
+        let files = projection(&content).unwrap();
+        assert_eq!(
+            files[Path::new("exercises/calc/suites.json")],
+            br#"{"c":[{"visibility":"hidden","file":"test_calc.c","tests":["test_add"]}]}"#
+        );
+        assert_eq!(files[Path::new("exercises/calc/cases.json")], b"[]");
     }
 }

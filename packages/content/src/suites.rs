@@ -1,13 +1,15 @@
 //! The unit tests of a pack: one suite per test file, each test named (ADR-0045)
 
-use std::{error::Error, fmt, str::FromStr};
+use std::{collections::BTreeSet, error::Error, fmt, str::FromStr};
 
 use contracts::FilePath;
+use serde::{Deserialize, Serialize};
 
 use crate::Visibility;
 
 /// A C identifier, so that the judge can write it into a test file's program
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String")]
 pub struct TestName(String);
 
 impl TestName {
@@ -60,7 +62,8 @@ impl fmt::Display for InvalidTestName {
 impl Error for InvalidTestName {}
 
 /// One test file of `visible/` or `hidden/`, with its tests in declaration order
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Published")]
 pub struct Suite {
     visibility: Visibility,
     file: FilePath,
@@ -83,6 +86,21 @@ impl fmt::Display for InvalidSuite {
 }
 
 impl Error for InvalidSuite {}
+
+#[derive(Deserialize)]
+struct Published {
+    visibility: Visibility,
+    file: FilePath,
+    tests: Vec<TestName>,
+}
+
+impl TryFrom<Published> for Suite {
+    type Error = InvalidSuite;
+
+    fn try_from(published: Published) -> Result<Self, Self::Error> {
+        Self::new(published.visibility, published.file, published.tests)
+    }
+}
 
 impl Suite {
     pub fn new(
@@ -113,6 +131,60 @@ impl Suite {
     }
 }
 
+/// A pack's suites in judging order, each test named once across them: the judge reports by name
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Vec<Suite>")]
+pub struct Suites(Vec<Suite>);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvalidSuites {
+    NoSuite,
+    Twice { file: String, test: TestName },
+}
+
+impl fmt::Display for InvalidSuites {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoSuite => f.write_str("no test file"),
+            Self::Twice { file, test } => {
+                write!(f, "{file}: {} is declared twice", test.as_str())
+            }
+        }
+    }
+}
+
+impl Error for InvalidSuites {}
+
+impl TryFrom<Vec<Suite>> for Suites {
+    type Error = InvalidSuites;
+
+    fn try_from(suites: Vec<Suite>) -> Result<Self, Self::Error> {
+        Self::new(suites)
+    }
+}
+
+impl Suites {
+    pub fn new(suites: Vec<Suite>) -> Result<Self, InvalidSuites> {
+        (!suites.is_empty()).ok_or(InvalidSuites::NoSuite)?;
+        let mut declared = BTreeSet::new();
+        for suite in &suites {
+            for test in suite.tests() {
+                declared
+                    .insert(test.as_str())
+                    .ok_or_else(|| InvalidSuites::Twice {
+                        file: suite.path(),
+                        test: test.clone(),
+                    })?;
+            }
+        }
+        Ok(Self(suites))
+    }
+
+    pub fn as_slice(&self) -> &[Suite] {
+        &self.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,6 +193,10 @@ mod tests {
 
     fn names(names: &[&str]) -> Vec<TestName> {
         names.iter().map(|name| name.parse().unwrap()).collect()
+    }
+
+    fn suite(visibility: Visibility, file: &str, tests: &[&str]) -> Suite {
+        Suite::new(visibility, file.parse().unwrap(), names(tests)).unwrap()
     }
 
     #[test]
@@ -176,5 +252,65 @@ mod tests {
             Suite::new(Visible, file, names(&["test_a"])),
             Err(InvalidSuite::Nested)
         );
+    }
+
+    #[test]
+    fn suite_json_is_checked() {
+        let json = r#"{"visibility":"hidden","file":"test_x.c","tests":["test_a"]}"#;
+        let suite: Suite = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&suite).unwrap(), json);
+        for refused in [
+            r#"{"visibility":"hidden","file":"test_x.c","tests":[]}"#,
+            r#"{"visibility":"hidden","file":"a/test_x.c","tests":["test_a"]}"#,
+            r#"{"visibility":"hidden","file":"test_x.c","tests":["a\"b"]}"#,
+            r#"{"visibility":"secret","file":"test_x.c","tests":["test_a"]}"#,
+        ] {
+            assert!(serde_json::from_str::<Suite>(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn pack_needs_a_suite() {
+        assert_matches!(Suites::new(Vec::new()), Err(InvalidSuites::NoSuite));
+    }
+
+    #[test]
+    fn name_once_per_pack() {
+        for (suites, twice) in [
+            (
+                vec![suite(Visible, "test_a.c", &["test_a", "test_a"])],
+                "visible/test_a.c",
+            ),
+            (
+                vec![
+                    suite(Visible, "test_a.c", &["test_a"]),
+                    suite(Hidden, "test_b.c", &["test_b", "test_a"]),
+                ],
+                "hidden/test_b.c",
+            ),
+        ] {
+            assert_matches!(
+                Suites::new(suites),
+                Err(InvalidSuites::Twice { file, test })
+                    if file == twice && test.as_str() == "test_a"
+            );
+        }
+    }
+
+    #[test]
+    fn pack_json_is_checked() {
+        let json = r#"[{"visibility":"visible","file":"test_a.c","tests":["test_a"]}]"#;
+        let suites: Suites = serde_json::from_str(json).unwrap();
+        assert_eq!(suites.as_slice(), [suite(Visible, "test_a.c", &["test_a"])]);
+        assert_eq!(serde_json::to_string(&suites).unwrap(), json);
+        for refused in [
+            "[]",
+            r#"[{"visibility":"visible","file":"test_a.c","tests":["test_a","test_a"]}]"#,
+        ] {
+            assert!(
+                serde_json::from_str::<Suites>(refused).is_err(),
+                "{refused}"
+            );
+        }
     }
 }
