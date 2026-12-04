@@ -72,17 +72,47 @@ repeat t:
 - `word` is a token without spaces; `line` is the rest of the line and must be the last value of its `read`.
 - `<type>[<expr>]` is an array of that many values of a scalar type, on the same line. It replaces the `loopline` of other formats.
 
-*Constraints are part of the type, and optional.* Without one, an `integer` is 64-bit, the starter's comment names no bound, and the test cases are checked for their format only. A constraint is written as in a problem statement, after `where`: comparisons `<`, `<=`, `=`, `>=`, `>`, chained in one direction (`1 <= n <= 20`) and joined by `and`, between expressions over literals and variables read so far (`1 <= u <= n`). `length(<var>)` is the length of a `word`, a `line` or an array (`where 1 <= length(name) <= 20`). In the constraint of an array, its name stands for each of its elements (`where 1 <= w <= 10^9`). `=` always compares: no statement assigns with a bare `=`. Constraints choose the target types, are copied into the starter's comments, and validate the test cases (below).
+*Constraints are part of the type, and optional where nothing depends on them.* Without one, an `integer` is 64-bit, the starter's comment names no bound, and the test cases are checked for their format only. A value used as a count, a length or an operand needs the bounds that the checker must prove (below). A constraint is written as in a problem statement, after `where`: comparisons `<`, `<=`, `=`, `>=`, `>`, chained in one direction (`1 <= n <= 20`) and joined by `and`, between expressions over literals and variables read so far (`1 <= u <= n`). `length(<var>)` is the length of a `word`, a `line` or an array (`where 1 <= length(name) <= 20`). In the constraint of an array, its name stands for each of its elements (`where 1 <= w <= 10^9`). `=` always compares: no statement assigns with a bare `=`. Constraints choose the target types, are copied into the starter's comments, and validate the test cases (below).
 
 *The semantics are written once, for every target.* The grammar's specification defines what each construct means, and each renderer must preserve it: integer overflow is an error, not a wrap-around; a value outside its constraint is an invalid input; a `real` written `with <n> decimals` is its exact binary value rounded to the nearest, ties to even (as C and Python do, and as Java does only when asked), in fixed notation. A construct a pack cannot render faithfully removes that pack from the exercise, as a missing capability does (#adr("0046")).
 
 *The model grows by additions.* Later versions may add assignment (`let`, `set`), conditions and loops (`if`, `while`, `for i from 1 to n`, `for each x in a`), functions, division, comparisons outside constraints, and the operations of capabilities, until a stub without holes is a complete solution rendered in every pack. Each step is decided when an exercise needs it, by an amendment to this ADR or a later one. To keep those steps additive, version 1 already reserves these keywords, beside its own: `let`, `set`, `if`, `else`, `while`, `for`, `each`, `from`, `to`, `in`, `function`, `return`, `or`, `not`, `true`, `false`; and every statement that takes a value takes an expression, never free text. Unknown statements are refused.
+
+==== The checker
+
+*A stub that the checker accepts is correct in every pack.* Instructors write and convert their exercises with AI tools as well as by hand. An author, human or not, must be able to correct a stub from the checker's answers alone, without trying it in each language. The checker is therefore strict in the manner of Rust's borrow checker: what it accepts renders and runs correctly in every supported pack, and what it refuses comes with the reason and the fix.
+
+- *The strictest rule of all targets applies.* A variable read in a block does not exist after it, as in Java, even though Python would allow it. A name is defined once in a stub, never redefined or shadowed. Two names that become the same in a pack's case (`x_1` and `x1` in camelCase) are refused, as is a reserved word of any supported pack.
+- *Bounds are proven from the constraints.* The checker derives from the constraints the interval of every expression. `repeat n - 1` is refused unless `n >= 1` is guaranteed, `integer[n]` unless `n >= 0`, `n * m` unless the product is guaranteed to fit in 64 signed bits. A constraint that no value satisfies (`5 <= n <= 3`) is refused.
+- *No value is lost.* Every value read is used afterwards: in a constraint, a count, a length or a `write`, or followed by a hole in its block or a block nested in it, where the student can store it. A value skipped on purpose is read as `_` (a provisional spelling).
+- *Nothing is implicit.* A hole whose type the context does not give declares it; a `real` is written with its decimals; an unknown statement, type or keyword is refused, never ignored.
+- *There are no warnings.* A diagnostic is an error or nothing: what is suspicious enough to mention is refused, and there is an explicit way to say that it is meant, such as `_`.
+- *A stub has one canonical form.* The generator has a formatter; a stub that is not in canonical form (indentation, spacing, line breaks, order of `uses`) is refused, and the formatter fixes it. Two authors, or two runs of an AI tool, write the same stub the same way.
 
 ==== The generator
 
 *The generator is a project of its own, which knows nothing of the platform.* It is a Rust library, `packages/stub`, with an optional command line, under a permissive licence (MIT or Apache-2.0) from its first commit, unlike the platform (AGPL): its directory holds its own licence files, and its manifest declares it. It depends on no other crate of the workspace and nothing of the workspace depends on its internals, so that it can leave without a change to its code. It reads no file: the caller gives it the stub's text, the templates of one language, and the imports of each capability the stub `uses`, or the answer that the language lacks it.
 
 *It is built as a compiler.* The parser turns the text into a syntax tree, with the file, line and column of every error; the checker resolves names, types, constraints and holes and produces a typed intermediate representation; the renderer turns that representation into one language's code. Only the renderer knows a target language. The tree is the generator's own, independent of the platform's exercise model.
+
+*Its diagnostics are written for a reader who fixes them alone.* Each one has a stable code with a long explanation (`stub explain S0012`); the file, line and column, with the part of the stub it concerns and the lines that explain it; and, where possible, a `help` with the exact edit. An edit that is certainly right is applied by `--fix`. All the errors of a stub are reported at once, not only the first; `--format json` gives them to tools. A code, once published, never changes meaning: codes are versioned with the grammar.
+
+```
+error[S0012]: `repeat n - 1` may repeat a negative number of times
+ --> stub.txt:3:8
+  |
+1 | read n: integer
+  |      - n has no lower bound
+3 | repeat n - 1:
+  |        ^^^^^ may be below 0
+  |
+help: bound n, for example
+  |
+1 | read n: integer where 1 <= n
+  |                 ++++++++++++
+```
+
+*Its reference fits on one page.* Beside the full specification, the generator's documentation holds a one-page reference (the grammar in EBNF, the rules of the checker, examples, the diagnostic codes) written to be given whole to an AI tool as context.
 
 *It validates inputs as well as rendering them.* Given a stub and an input, the generator says whether the input matches the format and its constraints, and if not, where (line and column of the input, and the stub line that expected it). This reading of the input is the executable definition of what `read` means, against which every renderer is tested.
 
@@ -104,7 +134,7 @@ repeat t:
 
 *Generated code is proven.* The content proof compiles every generated starter in its pack's sandbox and runs it on the exercise's first visible case: it must read the whole input without error. A pack's conformance suite does the same on a stub that uses every statement, type and hole.
 
-*Out of scope.* Function signatures for unit-test exercises (#adr("0045")), whose starter files stay written by hand until the model has functions; running the model itself; generating test cases from the constraints, which the model makes possible later; reading until the end of the input; programs that play turn by turn, left to a later ADR on matches.
+*Out of scope.* Function signatures for unit-test exercises (#adr("0045")), whose starter files stay written by hand until the model has functions; running the model itself; generating test cases from the constraints, which the model makes possible later; reading until the end of the input; programs that play turn by turn, left to a later ADR on matches. Generating the "Input" section of the statement from the stub (its format, constraints and comments), which would remove the second copy of the format that an author keeps in step by hand, is left to a later decision.
 
 === Consequences
 
@@ -114,11 +144,13 @@ repeat t:
 - Starter code exists in every language, so `libraries = "starter"` holds the same rule in every language (#adr("0046")).
 - A student's draft does not change when a release changes the generated starter code: drafts already keep the student's copy (#adr("0041")).
 - The format is not CodinGame's: its stubs are rewritten, usually line for line, when an exercise is imported (#adr("0029")).
+- An author, or the AI tool they use, can write a stub by trial and error against the checker alone. The price is a checker that refuses more than a human might find necessary, such as a value read and never used, or a stub that is merely not in canonical form.
+- The diagnostic codes become part of the generator's public interface, versioned like its grammar.
 - The model can grow into complete programs without a second format, but each step costs a renderer change in every built-in language and a stricter semantics to preserve; until then, stubs stop at reading, writing and holes.
 - The generator can be used outside the platform, by its command line or another judge, once it has left the monorepo. Its permissive licence lets anyone do so; the platform stays under the AGPL, and the README names the exception.
 - Until it leaves, a change of the grammar is one commit; afterwards, it is a release of the generator, then an update of the workspace.
 - The built-in templates and a pack's overrides can drift apart; the conformance stub of each pack catches a broken result, not a merely different one.
 
 #validation(id: "V-0047")[
-  The stub above generates starter code for every P1 pack that compiles, reads the first visible case entirely and writes one line, under #ext("gvisor")[gVisor]; in Java, `n` and each `w` are `int`, and a bound of `10^12` gives a `long`. A stub that reads `x: real` and writes `x with 2 decimals` writes `0.12` for `0.125` and `0.38` for `0.375` in every P1 pack; a `real` written without decimals is refused. A stub with an unknown statement, a tab, a `repeat` count naming a variable not read before or not an `integer`, a constraint naming a variable not read before, a reserved keyword as a name, or a variable named `class` is refused with its file, line and column. A hidden case with a value outside its constraint, or one line short, is refused at publication with its line and column. A stub that uses `priority-queue` generates no C and no JavaScript starter, and `validate --resolved` says why. A hand-written `public/java/Main.java` replaces the generated Java starter only. An exercise without a stub gets each pack's default starter.
+  The stub above generates starter code for every P1 pack that compiles, reads the first visible case entirely and writes one line, under #ext("gvisor")[gVisor]; in Java, `n` and each `w` are `int`, and a bound of `10^12` gives a `long`. A stub that reads `x: real` and writes `x with 2 decimals` writes `0.12` for `0.125` and `0.38` for `0.375` in every P1 pack; a `real` written without decimals is refused. A stub with an unknown statement, a tab, a `repeat` count naming a variable not read before or not an `integer`, a constraint naming a variable not read before, a reserved keyword as a name, a variable named `class`, or both `x_1` and `x1` is refused with its file, line and column. `repeat n - 1` with `n` unbounded below is refused with a help that proposes `where 1 <= n`. A value read in a loop, never used and followed by no hole is refused; read as `_`, it is accepted. A stub with three errors reports all three, in text and in JSON, each with its code. A stub not in canonical form is refused, and the formatter's output is accepted and left unchanged by a second run. A hidden case with a value outside its constraint, or one line short, is refused at publication with its line and column. A stub that uses `priority-queue` generates no C and no JavaScript starter, and `validate --resolved` says why. A hand-written `public/java/Main.java` replaces the generated Java starter only. An exercise without a stub gets each pack's default starter.
 ]
