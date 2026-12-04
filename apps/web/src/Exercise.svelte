@@ -193,28 +193,39 @@
         <ul aria-labelledby="cases-title">
             {#each results as result (result.position)}
                 <li>
-                    {t("case.result", { number: result.position + 1, verdict: caseText(t, result.verdict) })}
-                    <!-- Text, never HTML: the cases come from untrusted content (ADR-0023), the output is the student's -->
-                    <dl>
-                        {#if visible[result.position]}
-                            {@const { input, expected } = visible[result.position]}
-                            <dt>{t("case.input")}</dt>
-                            <dd><pre>{input}</pre></dd>
-                            <dt>{t("case.expected")}</dt>
-                            <dd><pre>{expected}</pre></dd>
+                    {#if result.kind === "test"}
+                        {t("case.test", { name: result.name, verdict: caseText(t, result.verdict) })}
+                        {#if result.verdict === "failed"}
+                            <!-- Text, never HTML: the message quotes the student's values -->
+                            <dl>
+                                <dt>{t("case.message")}</dt>
+                                <dd><pre>{result.message}</pre></dd>
+                            </dl>
                         {/if}
-                        <dt>{t("case.actual")}</dt>
-                        <dd>
-                            {#if result.actual === ""}
-                                <p>{t("case.noOutput")}</p>
-                            {:else}
-                                <pre>{result.actual}</pre>
+                    {:else}
+                        {t("case.result", { number: result.position + 1, verdict: caseText(t, result.verdict) })}
+                        <!-- Text, never HTML: the cases come from untrusted content (ADR-0023), the output is the student's -->
+                        <dl>
+                            {#if visible[result.position]}
+                                {@const { input, expected } = visible[result.position]}
+                                <dt>{t("case.input")}</dt>
+                                <dd><pre>{input}</pre></dd>
+                                <dt>{t("case.expected")}</dt>
+                                <dd><pre>{expected}</pre></dd>
                             {/if}
-                            {#if result.truncated}
-                                <p>{t("case.truncated")}</p>
-                            {/if}
-                        </dd>
-                    </dl>
+                            <dt>{t("case.actual")}</dt>
+                            <dd>
+                                {#if result.actual === ""}
+                                    <p>{t("case.noOutput")}</p>
+                                {:else}
+                                    <pre>{result.actual}</pre>
+                                {/if}
+                                {#if result.truncated}
+                                    <p>{t("case.truncated")}</p>
+                                {/if}
+                            </dd>
+                        </dl>
+                    {/if}
                 </li>
             {/each}
         </ul>

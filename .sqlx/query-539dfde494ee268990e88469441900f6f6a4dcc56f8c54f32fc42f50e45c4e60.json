@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT job AS run, position, verdict AS \"verdict: Verdict\", actual, truncated\n            FROM job_cases WHERE job = ANY($1)\n            ORDER BY job, position\n        ",
+  "query": "\n            SELECT job_cases.job AS run, position, verdict AS \"verdict: Verdict\", actual, truncated, name, message\n            FROM job_cases JOIN runs ON runs.id = job_cases.job\n            WHERE job_cases.job = $1 AND position = $2 AND runs.author = $3\n        ",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,7 @@
               "Enum": [
                 "passed",
                 "wrong-answer",
+                "failed",
                 "crashed",
                 "timed-out",
                 "not-run"
@@ -70,20 +71,46 @@
             "name": "truncated"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job_cases",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "message",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job_cases",
+            "name": "message"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Uuid",
+        "Int4",
+        "Text"
       ]
     },
     "nullable": [
       false,
       false,
       false,
-      false,
-      false
+      true,
+      true,
+      true,
+      true
     ]
   },
-  "hash": "d641c6329a696204a4e6e669ba31bc26cc772ee0114089fbcfb2a9205de4d486"
+  "hash": "539dfde494ee268990e88469441900f6f6a4dcc56f8c54f32fc42f50e45c4e60"
 }

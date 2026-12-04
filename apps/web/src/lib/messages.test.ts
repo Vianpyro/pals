@@ -35,6 +35,7 @@ test("a state the API added after this page shows the fallback text", () => {
 test("each case verdict has its own text", () => {
     assert.equal(caseText(t, "passed"), "case.passed");
     assert.equal(caseText(t, "wrong-answer"), "case.wrongAnswer");
+    assert.equal(caseText(t, "failed"), "case.failed");
     assert.equal(caseText(t, "crashed"), "case.crashed");
     assert.equal(caseText(t, "timed-out"), "case.timedOut");
 });

@@ -35,7 +35,7 @@ export function createRuns(records: Records, runCase: RunCase, newId: () => stri
 
     // shortcut: cases are not stored, so a reload shows none; the API replays the latest run's (ADR-0030)
     function tell(run: string, report: Report) {
-        for (const follower of followers) follower.onCase({ run, ...report });
+        for (const follower of followers) follower.onCase({ run, kind: "output", ...report });
     }
 
     function advance(from: StoredRun, status: RunStatus): StoredRun {

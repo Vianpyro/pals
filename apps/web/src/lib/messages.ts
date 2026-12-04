@@ -1,5 +1,5 @@
 // What the student reads for each outcome: the decisions of the page, apart from its markup.
-import type { CaseVerdict } from "@log791/contracts/CaseVerdict";
+import type { CaseResult } from "@log791/contracts/CaseResult";
 import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
 import type { RunStatus } from "@log791/contracts/RunStatus";
 import type { Failure } from "@log791/ui/api";
@@ -34,13 +34,15 @@ export function runText(t: Translate, status: RunStatus): string {
     }
 }
 
-/** A visible case's verdict in words. A verdict added to the API after this page shows the fallback (spec D22). */
-export function caseText(t: Translate, verdict: CaseVerdict): string {
+/** A visible case's verdict in words, a program's or a unit test's. A verdict added to the API after this page shows the fallback (spec D22). */
+export function caseText(t: Translate, verdict: CaseResult["verdict"]): string {
     switch (verdict) {
         case "passed":
             return t("case.passed");
         case "wrong-answer":
             return t("case.wrongAnswer");
+        case "failed":
+            return t("case.failed");
         case "crashed":
             return t("case.crashed");
         case "timed-out":

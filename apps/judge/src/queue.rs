@@ -458,6 +458,43 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
+    async fn test_report_is_checked(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let report = async |name: &str, verdict: &str, message: Option<&str>| {
+            let mut transaction = begin_as(&pool, AS_JUDGE).await;
+            sqlx::query_scalar::<_, bool>("SELECT report_test($1, 0, $2, $3::case_verdict, $4)")
+                .bind(job)
+                .bind(name)
+                .bind(verdict)
+                .bind(message)
+                .fetch_one(&mut *transaction)
+                .await
+        };
+        let message = Some("Expected 7 Was 0");
+        assert!(report("test_add", "failed", message).await.unwrap());
+        for (name, verdict, message) in [
+            ("test_add", "wrong-answer", None),
+            ("test_add", "failed", None),
+            ("test_add", "passed", Some("x")),
+            ("a b", "passed", None),
+        ] {
+            let reported = report(name, verdict, message).await;
+            assert!(reported.is_err(), "{name} {verdict} {message:?}");
+        }
+        let failed = CaseReport {
+            verdict: Verdict::Failed,
+            ..passed_at(1)
+        };
+        let mut transaction = begin_as(&pool, AS_JUDGE).await;
+        assert!(report_case(&mut transaction, job, &failed).await.is_err());
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
     async fn case_not_run_is_never_reported(pool: PgPool) {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;

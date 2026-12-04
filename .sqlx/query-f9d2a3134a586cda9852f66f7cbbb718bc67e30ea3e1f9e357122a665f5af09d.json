@@ -21,6 +21,7 @@
               "Enum": [
                 "passed",
                 "wrong-answer",
+                "failed",
                 "crashed",
                 "timed-out",
                 "not-run"

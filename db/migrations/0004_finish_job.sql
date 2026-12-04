@@ -34,3 +34,22 @@ END;
 
 REVOKE EXECUTE ON FUNCTION report_case(uuid, integer, case_verdict, text, boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION report_case(uuid, integer, case_verdict, text, boolean) TO judge;
+
+CREATE FUNCTION report_test(job uuid, case_position integer, name text, verdict case_verdict, message text)
+RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+BEGIN ATOMIC
+    WITH reported AS (
+        INSERT INTO public.job_cases (job, position, verdict, name, message)
+        SELECT jobs.id, case_position, report_test.verdict, report_test.name, report_test.message
+        FROM public.jobs
+        WHERE jobs.id = report_test.job AND jobs.state = 'running'
+        ON CONFLICT ON CONSTRAINT job_cases_pkey DO UPDATE
+        SET verdict = EXCLUDED.verdict, name = EXCLUDED.name, message = EXCLUDED.message
+        RETURNING 1
+    )
+    SELECT count(*) = 1 FROM reported;
+END;
+
+REVOKE EXECUTE ON FUNCTION report_test(uuid, integer, text, case_verdict, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION report_test(uuid, integer, text, case_verdict, text) TO judge;

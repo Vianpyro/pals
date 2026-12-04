@@ -5,6 +5,7 @@
 pub enum Verdict {
     Passed,
     WrongAnswer,
+    Failed,
     Crashed,
     TimedOut,
     NotRun,

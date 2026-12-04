@@ -29,7 +29,7 @@ function open() {
 const ignore: Listeners = { onRun: () => {}, onCase: () => {}, onClosed: () => {} };
 
 const run = { id: "0193", state: "done", passed: true, enqueued_at: "2026-01-01T09:00:00Z" } as const;
-const result = { run: "0193", position: 0, verdict: "wrong-answer", actual: "3\n", truncated: false } as const;
+const result = { run: "0193", position: 0, kind: "output", verdict: "wrong-answer", actual: "3\n", truncated: false } as const;
 
 test("passes on every run the stream sends", () => {
     const { source, open: connect } = open();

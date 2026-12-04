@@ -13,7 +13,7 @@ mod session;
 mod submission;
 mod work;
 
-pub use case::{CaseResult, CaseVerdict, VisibleCase};
+pub use case::{CaseOutcome, CaseResult, CaseVerdict, TestOutcome, VisibleCase};
 pub use catalog::CatalogEntry;
 pub use draft::{Draft, DraftSaved, DraftWrite};
 pub use file::{File, FilePath, Files, InvalidFiles, InvalidPath, MAX_FILES, MAX_SOURCE};

@@ -565,6 +565,25 @@ mod tests {
         assert!(reported);
     }
 
+    async fn report_test(pool: &PgPool, job: Uuid, position: i32, name: &str, message: &str) {
+        let verdict = if message.is_empty() {
+            "passed"
+        } else {
+            "failed"
+        };
+        let reported: bool =
+            sqlx::query_scalar("SELECT report_test($1, $2, $3, $4::case_verdict, NULLIF($5, ''))")
+                .bind(job)
+                .bind(position)
+                .bind(name)
+                .bind(verdict)
+                .bind(message)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert!(reported);
+    }
+
     async fn judge(pool: &PgPool, job: Uuid, verdicts: &str) {
         claim(pool).await;
         let finished: bool = sqlx::query_scalar("SELECT finish_job($1, $2::case_verdict[])")
@@ -1739,7 +1758,7 @@ mod tests {
         assert_eq!(
             events.next_case().await,
             Some(format!(
-                r#"{{"run":"{mine}","position":0,"verdict":"wrong-answer","actual":"3\n","truncated":false}}"#
+                r#"{{"run":"{mine}","position":0,"kind":"output","verdict":"wrong-answer","actual":"3\n","truncated":false}}"#
             ))
         );
     }
@@ -1759,13 +1778,39 @@ mod tests {
         assert_eq!(
             events.next_case().await,
             Some(format!(
-                r#"{{"run":"{job}","position":0,"verdict":"passed","actual":"5\n","truncated":false}}"#
+                r#"{{"run":"{job}","position":0,"kind":"output","verdict":"passed","actual":"5\n","truncated":false}}"#
             ))
         );
         assert_eq!(
             events.next_case().await,
             Some(format!(
-                r#"{{"run":"{job}","position":1,"verdict":"timed-out","actual":"","truncated":false}}"#
+                r#"{{"run":"{job}","position":1,"kind":"output","verdict":"timed-out","actual":"","truncated":false}}"#
+            ))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn events_replay_tests(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim(&pool).await;
+        report_test(&pool, job, 0, "test_add", "Expected 7 Was 0").await;
+        report_test(&pool, job, 1, "test_sub", "").await;
+
+        let (_, mut events) = Events::open(&pool, &signed_in(&pool).await).await;
+        assert_eq!(
+            events.next_case().await,
+            Some(format!(
+                r#"{{"run":"{job}","position":0,"kind":"test","name":"test_add","verdict":"failed","message":"Expected 7 Was 0"}}"#
+            ))
+        );
+        assert_eq!(
+            events.next_case().await,
+            Some(format!(
+                r#"{{"run":"{job}","position":1,"kind":"test","name":"test_sub","verdict":"passed"}}"#
             ))
         );
     }

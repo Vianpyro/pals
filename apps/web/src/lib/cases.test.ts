@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CaseResult } from "@log791/contracts/CaseResult";
+import type { CaseVerdict } from "@log791/contracts/CaseVerdict";
 import type { Run } from "@log791/contracts/Run";
 import { withCase, withRun } from "./cases.ts";
 
-const result = (position: number, verdict: CaseResult["verdict"] = "passed", run = "a"): CaseResult => ({
+const result = (position: number, verdict: CaseVerdict = "passed", run = "a"): CaseResult => ({
     run,
     position,
+    kind: "output",
     verdict,
     actual: "",
     truncated: false,

@@ -17,6 +17,7 @@ CREATE TYPE job_kind AS ENUM (
 CREATE TYPE case_verdict AS ENUM (
     'passed',
     'wrong-answer',
+    'failed',
     'crashed',
     'timed-out',
     'not-run'
@@ -50,10 +51,16 @@ CREATE TABLE job_cases (
     job uuid NOT NULL REFERENCES jobs ON DELETE CASCADE,
     position integer NOT NULL CHECK (position >= 0),
     verdict case_verdict NOT NULL CHECK (verdict <> 'not-run'),
-    actual text NOT NULL CHECK (octet_length(actual) <= 64 * 1024), -- (ADR-0042)
-    truncated boolean NOT NULL,
+    -- A program's output (ADR-0045)
+    actual text CHECK (octet_length(actual) <= 64 * 1024), -- (ADR-0042)
+    truncated boolean,
+    name text CHECK (name ~ '^[A-Za-z_][A-Za-z0-9_]*$'),
+    message text CHECK (octet_length(message) <= 64 * 1024),
 
-    PRIMARY KEY (job, position)
+    PRIMARY KEY (job, position),
+    CONSTRAINT job_cases_output_or_test CHECK (num_nonnulls(actual, name) = 1 AND (actual IS NULL) = (truncated IS NULL)),
+    CONSTRAINT job_cases_verdict_of_kind CHECK (CASE WHEN name IS NULL THEN verdict <> 'failed' ELSE verdict <> 'wrong-answer' END),
+    CONSTRAINT job_cases_message_when_failed CHECK ((message IS NOT NULL) = (verdict = 'failed'))
 );
 
 CREATE INDEX jobs_waiting_idx ON jobs (enqueued_at, id) WHERE state = 'waiting';

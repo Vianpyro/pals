@@ -211,8 +211,8 @@ test("each visible case reaches the stream as it ends, before the verdict, and n
 
     assert.deepEqual(events, ["waiting", "running", "case 0", "case 1", "done"]);
     assert.deepEqual(cases, [
-        { run: id, position: 0, verdict: "passed", actual: "6\n", truncated: false },
-        { run: id, position: 1, verdict: "wrong-answer", actual: "6\n", truncated: false },
+        { run: id, position: 0, kind: "output", verdict: "passed", actual: "6\n", truncated: false },
+        { run: id, position: 1, kind: "output", verdict: "wrong-answer", actual: "6\n", truncated: false },
     ]);
 });
 
