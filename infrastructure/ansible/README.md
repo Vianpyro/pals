@@ -23,7 +23,7 @@ On the operator's machine, the `artifacts` role does two things:
 ## The operator's machine
 
 The dev container works. Otherwise, a Linux machine with:
-- the versions of `.devcontainer/requirements.txt`, then `ansible-galaxy collection install -r requirements.yml` from this directory;
+- `pip install --require-hashes -r .devcontainer/requirements.txt`, then `ansible-galaxy collection install -r requirements.yml` from this directory;
 - `docker` and `git`;
 - `gh`, signed in with `gh auth login`;
 - `docker login ghcr.io`, if the images are private.

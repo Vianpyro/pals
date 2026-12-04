@@ -1,0 +1,5 @@
+# The Python tools of the dev container and of the ansible job in ci.yml. requirements.txt is
+# compiled from this file with every hash, for pip install --require-hashes; Renovate compiles it
+# again on each update, with the command at its top.
+ansible-core==2.22.0
+ansible-lint==26.11.0

@@ -27,6 +27,14 @@
     schedule: ["at any time"],
   },
   osvVulnerabilityAlerts: true,
+  // requirements.txt is compiled from requirements.in, with its hashes: Renovate edits the .in and
+  // compiles again rather than editing the lock as a plain list
+  "pip-compile": {
+    managerFilePatterns: ["/^\\.devcontainer/requirements\\.txt$/"],
+  },
+  pip_requirements: {
+    enabled: false,
+  },
   lockFileMaintenance: {
     enabled: true,
     schedule: ["before 6am on monday"],
@@ -51,7 +59,7 @@
       groupName: "services",
     },
     {
-      matchManagers: ["pip_requirements"],
+      matchManagers: ["pip-compile"],
       groupName: "tools",
     },
     // One version of Rust: rust-toolchain.toml, Cargo.toml, the three Rust Dockerfiles, the dev container

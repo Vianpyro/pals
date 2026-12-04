@@ -420,7 +420,7 @@ jobs:
 
       - name: Install
         run: |
-          pip install -r ../../.devcontainer/requirements.txt
+          pip install --require-hashes -r ../../.devcontainer/requirements.txt
           ansible-galaxy collection install -r requirements.yml
 
       - name: Lint
