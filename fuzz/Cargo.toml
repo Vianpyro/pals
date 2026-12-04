@@ -1,0 +1,31 @@
+# The fuzz targets, run by ClusterFuzzLite (.clusterfuzzlite/, fuzz.yml). A workspace of their own:
+# libFuzzer and the sanitizers need cargo fuzz, which the workspace's builds never run.
+[package]
+name = "fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-or-later"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+judge = { path = "../apps/judge" }
+libfuzzer-sys = "0.4.13"
+
+[workspace]
+
+[[bin]]
+name = "run_output"
+path = "fuzz_targets/run_output.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "diagnostics"
+path = "fuzz_targets/diagnostics.rs"
+test = false
+doc = false
+bench = false

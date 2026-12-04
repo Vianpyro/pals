@@ -4,3 +4,8 @@ node_modules/
 apps/web/dist/
 apps/web/dist-demo/
 test-results/
+
+# cargo fuzz: what a run finds and keeps (fuzz/); its target/ is covered above
+fuzz/artifacts/
+fuzz/corpus/
+fuzz/coverage/

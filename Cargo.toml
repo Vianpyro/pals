@@ -33,6 +33,8 @@ sqlx = { version = "0.9.1", default-features = false, features = [
 dead_code_pub_in_binary = "warn"
 unreachable_pub = "warn"
 unsafe_code = "forbid"
+# Set by cargo fuzz: apps/judge/src/fuzzing.rs
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

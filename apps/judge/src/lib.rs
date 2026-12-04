@@ -2,6 +2,8 @@
 
 mod choice;
 mod errors;
+#[cfg(fuzzing)]
+pub mod fuzzing;
 mod judging;
 mod kind;
 mod pack;

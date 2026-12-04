@@ -1,0 +1,55 @@
+# ClusterFuzzLite runs the fuzz targets of fuzz/ on the judge's readers of what a student's code
+# prints: a few minutes on a pull request that touches them, longer every night, from the corpus
+# the nightly runs keep as artifacts. A crash fails the run and goes to the Security tab.
+name: Fuzz
+
+on:
+  pull_request:
+    paths:
+      - apps/judge/**
+      - packages/content/**
+      - packages/contracts/**
+      - packs/languages/c/pack.toml
+      - fuzz/**
+      - .clusterfuzzlite/**
+      - .github/workflows/fuzz.yml
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # The corpus of the previous nightly runs, kept as artifacts
+      actions: read
+      security-events: write
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          language: rust
+          sanitizer: address
+          github-token: ${{ github.token }}
+
+      - uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          mode: ${{ github.event_name == 'pull_request' && 'code-change' || 'batch' }}
+          fuzz-seconds: ${{ github.event_name == 'pull_request' && 300 || 1800 }}
+          sanitizer: address
+          output-sarif: true
+          github-token: ${{ github.token }}
