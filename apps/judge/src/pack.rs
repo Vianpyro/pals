@@ -4,9 +4,10 @@ use std::{
     collections::{BTreeMap, HashMap},
     ffi::OsStr,
     fs, io,
-    path::Path,
+    path::{Path, PathBuf},
 };
 
+use content::TestName;
 use contracts::{FilePath, Files, Id};
 use serde::Deserialize;
 
@@ -34,7 +35,7 @@ pub struct StdioRunner {
     pub(crate) run: Vec<String>,
 }
 
-/// The unit-test runner: the student's files compiles aline, the one program per test file (ADR-0045)
+/// The unit-test runner: the student's files compiled alone, then one program per test file (ADR-0045)
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnitRunner {
@@ -42,10 +43,13 @@ pub struct UnitRunner {
     pub(crate) compile: Vec<String>,
     pub(crate) link: Vec<String>,
     pub(crate) run: Vec<String>,
+    #[serde(skip)]
+    runner: PathBuf,
 }
 
-const SUITE: &str = "{suite}";
 const PROGRAM: &str = "{program}";
+const RUNNER: &str = "unit";
+const SUITE: &str = "{suite}";
 
 impl Pack {
     pub fn stdio(&self) -> &StdioRunner {
@@ -96,16 +100,20 @@ impl UnitRunner {
             .collect()
     }
 
-    pub(crate) fn run_command(&self, program: &str, tests: &[String]) -> Vec<String> {
+    pub(crate) fn run_command(&self, program: &str, tests: &[TestName]) -> Vec<String> {
         self.run
             .iter()
             .map(|arg| match arg.as_str() {
                 PROGRAM => program,
                 arg => arg,
             })
+            .chain(tests.iter().map(TestName::as_str))
             .map(String::from)
-            .chain(tests.iter().cloned())
             .collect()
+    }
+
+    pub(crate) fn runner(&self) -> &Path {
+        &self.runner
     }
 }
 
@@ -154,7 +162,15 @@ fn read_pack(dir: &Path) -> io::Result<(Id, Pack)> {
         .ok_or_else(|| invalid(dir, "name is not an identifier"))?;
     let file = dir.join("pack.toml");
     let text = fs::read_to_string(&file).map_err(|error| located(&file, error))?;
-    let pack: Pack = toml::from_str(&text).map_err(|error| invalid(&file, &error.to_string()))?;
+    let mut pack: Pack =
+        toml::from_str(&text).map_err(|error| invalid(&file, &error.to_string()))?;
+    if let Some(unit) = &mut pack.unit {
+        check_unit(&file, unit)?;
+        unit.runner = dir.join(RUNNER);
+        unit.runner
+            .is_dir()
+            .ok_or_else(|| invalid(&unit.runner, "not a directory"))?;
+    }
     let stdio = &pack.stdio;
     (!stdio.run.is_empty()).ok_or_else(|| invalid(&file, "`stdio.run` is empty"))?;
     (!stdio.source.as_str().contains('/'))
@@ -188,6 +204,7 @@ fn check_unit(file: &Path, unit: &UnitRunner) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use content::TestName;
     use contracts::File;
     use std::{assert_matches, path::PathBuf};
 
@@ -196,7 +213,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir); // left by a previous run
         fs::create_dir_all(&dir).unwrap();
         for (pack, text) in packs {
-            fs::create_dir(dir.join(pack)).unwrap();
+            fs::create_dir_all(dir.join(pack).join("unit")).unwrap();
             fs::write(dir.join(pack).join("pack.toml"), text).unwrap();
         }
         dir
@@ -252,7 +269,8 @@ mod tests {
         assert!(!packs[&id("python")].stdio().compiles());
         assert!(packs[&id("c")].stdio().compiles());
         assert!(packs[&id("python")].unit().is_none());
-        assert!(packs[&id("c")].unit().is_some());
+        let unit = packs[&id("c")].unit().unwrap();
+        assert_eq!(unit.runner(), dir.join("c").join("unit"));
     }
 
     #[test]
@@ -402,7 +420,9 @@ mod tests {
                 "/runner/main.c"
             ]
         );
-        let tests = ["test_a".to_string(), "test_b".to_string()];
+        let tests: Vec<TestName> = ["test_a", "test_b"]
+            .map(|name| name.parse().unwrap())
+            .into();
         assert_eq!(
             unit.run_command("/build/0", &tests),
             ["/build/0", "test_a", "test_b"]
@@ -414,6 +434,18 @@ mod tests {
         let text = unit(r#"["cc", "**/*.c"]"#, LINK, RUN);
         let packs = read_packs(&languages("unit-ok", &[("c", &text)])).unwrap();
         assert!(packs[&id("c")].unit().is_some());
+    }
+
+    #[test]
+    fn unit_needs_runner_dir() {
+        let dir = languages("no-runner", &[("c", CC)]);
+        fs::remove_dir(dir.join("c").join("unit")).unwrap();
+        let result = read_packs(&dir);
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
+
+        fs::write(dir.join("c").join("unit"), "").unwrap();
+        let result = read_packs(&dir);
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
     }
 
     #[test]

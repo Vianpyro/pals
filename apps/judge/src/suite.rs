@@ -4,8 +4,7 @@ use std::io;
 
 use content::{Suite, TestName};
 
-/// Where the compilation sandbox mounts the pack's tests of the exercise (ADR-0045)
-const TESTS: &str = "/tests";
+use crate::sandbox::TESTS;
 
 /// Starts each line of the tests' main, so that a line the student's code prints is not read (ADR-0045)
 pub(crate) struct Nonce(String);

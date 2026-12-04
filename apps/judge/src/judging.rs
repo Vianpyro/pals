@@ -4,7 +4,8 @@ use std::{io, time::Duration};
 
 use crate::{
     Build, BuildFailure, CaseReport, JobKind, Pack, Submission, Verdict, case_verdict,
-    run_in_sandbox, sandbox::compile_in_sandbox,
+    run_in_sandbox,
+    sandbox::{Step, build_in_sandbox},
 };
 use content::Case;
 use contracts::Files;
@@ -37,7 +38,16 @@ pub async fn judge_cases(
     let build = if stdio.compiles() {
         let container = format!("{name}-compile");
         let command = stdio.compile_command(files);
-        match compile_in_sandbox(&container, pack, &submission, &command, COMPILE_TIMEOUT).await? {
+        match build_in_sandbox(
+            &container,
+            pack,
+            &submission,
+            Step::Compile,
+            &command,
+            COMPILE_TIMEOUT,
+        )
+        .await?
+        {
             Ok(build) => Some(build),
             Err(failure) => return Ok(Judged::NotBuilt(failure)),
         }

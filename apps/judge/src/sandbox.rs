@@ -2,22 +2,29 @@
 
 use std::{
     io,
+    path::Path,
     process::{ExitStatus, Stdio},
     time::Duration,
 };
 
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWriteExt, copy, sink},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, copy, sink},
     process::{Child, Command},
-    time, try_join,
+    time::{self, Instant},
+    try_join,
 };
 
-use crate::{Pack, Submission};
+use crate::{
+    Pack, Submission,
+    suite::{End, Nonce},
+};
 
 /// gVisor, as registered with Docker
 const RUNTIME: &str = "runsc";
 const MOUNT: &str = "/submission";
 const BUILD: &str = "/build";
+const RUNNER: &str = "/runner";
+pub(crate) const TESTS: &str = "/tests";
 
 // Doesn't depend on the image's `/etc/passwd`
 const SANDBOX_USER: u32 = 65534;
@@ -61,11 +68,36 @@ pub enum BuildFailure {
     TimedOut,
 }
 
+/// What a build step mounts beside the submission and the build it writes
+#[derive(Clone, Copy)]
+pub(crate) enum Step<'a> {
+    Compile,
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the unit-test runner links with it (ADR-0045")
+    )]
+    Link {
+        runner: &'a Path,
+        tests: &'a Path,
+    },
+}
+
 /// Only the compilation writes the build; a run reads it (ADR-0033)
 #[derive(Clone, Copy)]
-enum Stage {
-    Compile,
+enum Stage<'a> {
+    Build(Step<'a>),
     Run,
+}
+
+/// Whether a line of a suite's run ended a test, which gives the next one its own time
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the unit-test runner links with it (ADR-0045")
+)]
+#[derive(Clone, Copy)]
+pub(crate) enum Progress {
+    TestEnded,
+    Unchanged,
 }
 
 pub async fn run_in_sandbox(
@@ -95,14 +127,15 @@ pub async fn run_in_sandbox(
     })
 }
 
-pub(crate) async fn compile_in_sandbox(
+pub(crate) async fn build_in_sandbox(
     name: &str,
     pack: &Pack,
     submission: &Submission,
+    step: Step<'_>,
     command: &[String],
     timeout: Duration,
 ) -> io::Result<Result<Build, BuildFailure>> {
-    let mut docker = container(name, pack, submission, Stage::Compile);
+    let mut docker = container(name, pack, submission, Stage::Build(step));
     docker
         .args(command)
         .stdout(Stdio::null())
@@ -120,6 +153,92 @@ pub(crate) async fn compile_in_sandbox(
         Some((_, diagnostics)) => Err(BuildFailure::Failed { diagnostics }),
         None => Err(BuildFailure::TimedOut),
     })
+}
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the unit-test runner reads its runs (ADR-0045)")
+)]
+pub(crate) async fn run_suite_in_sandbox(
+    name: &str,
+    pack: &Pack,
+    submission: &Submission,
+    command: &[String],
+    nonce: &Nonce,
+    timeout: Duration,
+    mut read: impl AsyncFnMut(&[u8]) -> io::Result<Progress>,
+) -> io::Result<End> {
+    remove(name).await?; // Left by a judge killed mid-run: its name would conflict
+    let mut docker = container(name, pack, submission, Stage::Run);
+    docker
+        .args(command)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let mut child = docker.spawn()?;
+    let end = match follow(&mut child, nonce, timeout, &mut read).await {
+        Ok(Some(status)) => ensure_started(name, status).await.map(|()| End::Exited),
+        Ok(None) => Ok(End::TimedOut),
+        Err(error) => Err(error),
+    };
+    remove(name).await?;
+    end
+}
+
+/// The exit, or `None` when a test ran out of time
+async fn follow(
+    child: &mut Child,
+    nonce: &Nonce,
+    timeout: Duration,
+    read: &mut impl AsyncFnMut(&[u8]) -> io::Result<Progress>,
+) -> io::Result<Option<ExitStatus>> {
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| io::Error::other("stdin is not piped"))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("stdout is not piped"))?;
+
+    // A nonce fits the pipe's buffer: written whole before any output us read
+    match stdin
+        .write_all(format!("{}\n", nonce.as_str()).as_bytes())
+        .await
+    {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {}
+        result => result?,
+    }
+    drop(stdin);
+
+    let mut output = BufReader::new(stdout.take(MAX_OUTPUT));
+    let mut deadline = Instant::now() + timeout;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let Ok(read_line) = time::timeout_at(deadline, output.read_until(b'\n', &mut line)).await
+        else {
+            return Ok(None);
+        };
+        read_line?;
+        if line.pop_if(|byte| *byte == b'\n').is_none() {
+            break;
+        }
+        if let Progress::TestEnded = read(&line).await? {
+            deadline = Instant::now() + timeout;
+        }
+    }
+
+    // Past the limit the output is read and dropped until the program exits
+    let exit = async {
+        copy(output.get_mut().get_mut(), &mut sink()).await?;
+        child.wait().await
+    };
+    match time::timeout_at(deadline, exit).await {
+        Ok(status) => status.map(Some),
+        Err(_) => Ok(None),
+    }
 }
 
 /// The exit and what `output` gave within `limit`, or `None` when time ran out
@@ -174,7 +293,7 @@ async fn sandboxed<R: AsyncRead + Unpin>(
     }
 }
 
-fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage) -> Command {
+fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>) -> Command {
     let memory = MEMORY.to_string();
     let mut docker = Command::new("docker");
     let build = submission.build().display();
@@ -199,15 +318,27 @@ fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage) -> 
 
     match stage {
         // The compiler writes the build and its temporary files, each file bounded
-        Stage::Compile => docker
-            .arg("--mount")
-            .arg(format!("type=bind,src={build},dst={BUILD}"))
-            .args(["--tmpfs", "/tmp"])
-            .arg("--ulimit")
-            .arg(format!("fsize={MAX_BUILD_FILE}")),
-        Stage::Run => docker
-            .arg("--mount")
-            .arg(format!("type=bind,src={build},dst={BUILD},readonly")),
+        Stage::Build(step) => {
+            docker
+                .arg("--mount")
+                .arg(format!("type=bind,src={build},dst={BUILD}"))
+                .args(["--tmpfs", "/tmp"])
+                .arg("--ulimit")
+                .arg(format!("fsize={MAX_BUILD_FILE}"));
+            if let Step::Link { runner, tests } = step {
+                for (src, dst) in [(runner, RUNNER), (tests, TESTS)] {
+                    docker.arg("--mount").arg(format!(
+                        "type=bind,src={},dst={dst},readonly",
+                        src.display()
+                    ));
+                }
+            }
+        }
+        Stage::Run => {
+            docker
+                .arg("--mount")
+                .arg(format!("type=bind,src={build},dst={BUILD},readonly"));
+        }
     };
 
     for (variable, value) in &pack.env {
@@ -265,7 +396,10 @@ mod tests {
     use super::*;
     use crate::read_packs;
     use contracts::{File, Files};
-    use std::{assert_matches, path::Path};
+    use std::{
+        assert_matches, env, fs,
+        path::{Path, PathBuf},
+    };
 
     fn entry(pack: &Pack, code: &str) -> Files {
         let file = File {
@@ -486,5 +620,161 @@ mod tests {
             python("unread", "pass", &input, START).await,
             Outcome::Exited { status, .. } if status.success()
         );
+    }
+
+    // The pack's runner and the exercise's tests, each holding one file
+    fn mounts(name: &str) -> (PathBuf, PathBuf) {
+        let root = env::temp_dir().join(format!("{}-mounts", test_container(name)));
+        let _ = fs::remove_dir_all(&root); // left by a previous run
+        let (runner, tests) = (root.join("runner"), root.join("tests"));
+        for (dir, text) in [(&runner, "r"), (&tests, "t")] {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("file"), text).unwrap();
+        }
+        (runner, tests)
+    }
+
+    async fn built(name: &str, step: Step<'_>, script: &str) -> Result<Build, BuildFailure> {
+        let name = test_container(name);
+        let pack = python_pack();
+        let submission = Submission::write(&name, &entry(&pack, "")).unwrap();
+        let command = ["sh", "-c", script].map(String::from);
+        build_in_sandbox(&name, &pack, &submission, step, &command, START)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn link_reads_runner_and_tests() {
+        let (runner, tests) = mounts("link-reads");
+        let step = Step::Link {
+            runner: &runner,
+            tests: &tests,
+        };
+        let script = "test \"$(cat /runner/file /tests/file)\" = rt && touch /build/program";
+        assert_matches!(built("link-reads", step, script).await, Ok(_));
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn link_cannot_write_mounts() {
+        let (runner, tests) = mounts("link-read-only");
+        let step = Step::Link {
+            runner: &runner,
+            tests: &tests,
+        };
+        for dir in ["/runner", "/tests"] {
+            let script = format!("touch {dir}/written");
+            assert_matches!(
+                built("link-read-only", step, &script).await,
+                Err(BuildFailure::Failed { .. })
+            );
+        }
+    }
+
+    // The student reads the compiler's diagnostics, which could quote an included hidden test
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn compile_mounts_no_tests() {
+        for dir in ["/runner", "/tests"] {
+            let script = format!("test -e {dir}");
+            assert_matches!(
+                built("compile-no-tests", Step::Compile, &script).await,
+                Err(BuildFailure::Failed { .. })
+            );
+        }
+    }
+
+    // A suite's run: each line it gave the reader, with its nonce shown as `<nonce>`
+    async fn followed(
+        name: &str,
+        code: &str,
+        timeout: Duration,
+        progress: Progress,
+    ) -> (Vec<String>, End) {
+        let container = test_container(name);
+        let pack = python_pack();
+        let submission = Submission::write(&container, &entry(&pack, code)).unwrap();
+        let nonce = Nonce::new().unwrap();
+        let mut lines = Vec::new();
+        let command = &pack.stdio().run;
+        let end = run_suite_in_sandbox(
+            &container,
+            &pack,
+            &submission,
+            command,
+            &nonce,
+            timeout,
+            async |line: &[u8]| {
+                let line = String::from_utf8_lossy(line);
+                lines.push(line.replace(nonce.as_str(), "<nonce>"));
+                Ok(progress)
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!exists(name).await, "the container is still there");
+        (lines, end)
+    }
+
+    const EVERY_SECOND: &str = "import time\n\
+                                for _ in range(6):\n    \
+                                    time.sleep(1)\n    \
+                                    print('a', flush=True)";
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn suite_reads_nonce_then_lines() {
+        let code = "import time\n\
+                    print(input(), flush=True)\n\
+                    print('a', flush=True)\n\
+                    time.sleep(60)";
+        let (lines, end) = followed("suite-lines", code, DEADLINE, Progress::TestEnded).await;
+        assert_eq!(lines, ["<nonce>", "a"]);
+        assert_matches!(end, End::TimedOut);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn test_end_resets_deadline() {
+        let timeout = Duration::from_secs(4);
+        let (lines, end) =
+            followed("suite-progress", EVERY_SECOND, timeout, Progress::TestEnded).await;
+        assert_eq!(lines.len(), 6);
+        assert_matches!(end, End::Exited);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn other_lines_keep_deadline() {
+        let timeout = Duration::from_secs(4);
+        let (lines, end) = followed(
+            "suite-no-progress",
+            EVERY_SECOND,
+            timeout,
+            Progress::Unchanged,
+        )
+        .await;
+        assert!(lines.len() < 6, "{lines:?}");
+        assert_matches!(end, End::TimedOut);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn cut_line_is_not_a_line() {
+        let code = "import sys; sys.stdout.write('a\\nb')";
+        let (lines, end) = followed("suite-cut", code, START, Progress::TestEnded).await;
+        assert_eq!(lines, ["a"]);
+        assert_matches!(end, End::Exited);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn suite_output_is_bounded() {
+        let flood = format!("import sys; sys.stdout.write('A' * {})", 2 * MAX_OUTPUT);
+        let (lines, end) = followed("suite-flood", &flood, START, Progress::TestEnded).await;
+        assert!(lines.is_empty());
+        assert_matches!(end, End::Exited);
     }
 }
