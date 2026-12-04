@@ -55,6 +55,8 @@
   [#adr("0043", body: "0043")], [Contest mode], [Superseded (#adr("0044", body: "0044"))],
   [#adr("0044", body: "0044")], [Activities], [Proposed],
   [#adr("0045", body: "0045")], [Unit-test runner], [Proposed],
+  [#adr("0046", body: "0046")], [Allowed languages and libraries], [Proposed],
+  [#adr("0047", body: "0047")], [Starter code generated from a stub], [Proposed],
 )
 
 Relations declared in the status of each ADR: a solid arrow refines, a thick arrow supersedes, a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown.
@@ -101,6 +103,8 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0043[0043 Contest mode]
     A0044[0044 Activities]
     A0045[0045 Unit-test runner]
+    A0046[0046 Allowed languages]
+    A0047[0047 Stub generator]
 
     A0006 ==> A0003
     A0010 --> A0001
@@ -183,6 +187,13 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0044 --> A0040
     A0045 -.->|extends| A0013
     A0045 -.->|applies| A0033
+    A0046 --> A0044
+    A0046 -.->|extends| A0013
+    A0046 -.->|extends| A0041
+    A0046 -.->|applies| A0023
+    A0047 -.->|extends| A0013
+    A0047 -.->|extends| A0041
+    A0047 -.->|feeds| A0046
   ",
   document-context: true,
   width: 100%,
@@ -233,3 +244,5 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
 #include "0043-contest-mode.typ"
 #include "0044-activities.typ"
 #include "0045-unit-test-runner.typ"
+#include "0046-allowed-languages-and-libraries.typ"
+#include "0047-stub-generator.typ"
