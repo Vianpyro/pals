@@ -26,10 +26,11 @@ function open() {
     };
 }
 
-const ignore: Listeners = { onRun: () => {}, onCase: () => {}, onClosed: () => {} };
+const ignore: Listeners = { onRun: () => {}, onBuild: () => {}, onCase: () => {}, onClosed: () => {} };
 
 const run = { id: "0193", state: "done", passed: true, enqueued_at: "2026-01-01T09:00:00Z" } as const;
 const result = { run: "0193", position: 0, kind: "output", verdict: "wrong-answer", actual: "3\n", truncated: false } as const;
+const build = { run: "0193", outcome: "failed", diagnostics: "main.c:3: error", truncated: false } as const;
 
 test("passes on every run the stream sends", () => {
     const { source, open: connect } = open();
@@ -48,6 +49,16 @@ test("passes on every visible case the stream sends, apart from the runs", () =>
     source.send("case", result);
     assert.deepEqual(cases, [result]);
     assert.deepEqual(runs, []);
+});
+
+test("passes on the build the stream sends, apart from the cases", () => {
+    const { source, open: connect } = open();
+    const builds: unknown[] = [];
+    const cases: unknown[] = [];
+    followRuns({ ...ignore, onBuild: (sent) => builds.push(sent), onCase: (sent) => cases.push(sent) }, connect);
+    source.send("build", build);
+    assert.deepEqual(builds, [build]);
+    assert.deepEqual(cases, []);
 });
 
 test("a dropped connection the browser retries is not the end", () => {

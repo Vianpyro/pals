@@ -64,5 +64,11 @@
   "case.actual": "Your program's output",
   "case.noOutput": "No output.",
   "case.truncated": "Output cut: it is longer than 64 KiB.",
-  "case.message": "Assertion message"
+  "case.message": "Assertion message",
+  "build.title": "Compilation of the latest submission",
+  "build.built": "succeeded",
+  "build.failed": "failed",
+  "build.timedOut": "time limit exceeded",
+  "build.unknown": "unknown result, reload the page",
+  "build.truncated": "Messages cut: they are longer than 64 KiB."
 }

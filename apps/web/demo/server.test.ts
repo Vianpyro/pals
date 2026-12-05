@@ -34,7 +34,7 @@ const refused = (status: number) => ({ ok: false, failure: { kind: "status", sta
 const code = (source: string): Work => ({ type: "code", language_pack: "python", files: [{ path: "main.py", source }] });
 const submission = { offering: OFFERING, exercise: "sum", work: code("print(3)") };
 
-const ignore: Listeners = { onRun: () => {}, onCase: () => {}, onClosed: () => {} };
+const ignore: Listeners = { onRun: () => {}, onBuild: () => {}, onCase: () => {}, onClosed: () => {} };
 
 // The states a run goes through and the cases it reports, until it is judged
 function follow(created: ReturnType<typeof server>) {

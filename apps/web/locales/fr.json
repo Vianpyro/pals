@@ -64,5 +64,11 @@
   "case.actual": "Sortie de votre programme",
   "case.noOutput": "Aucune sortie.",
   "case.truncated": "Sortie tronquée : elle dépasse 64 Kio.",
-  "case.message": "Message de l'assertion"
+  "case.message": "Message de l'assertion",
+  "build.title": "Compilation de la dernière soumission",
+  "build.built": "réussie",
+  "build.failed": "échouée",
+  "build.timedOut": "temps limite dépassé",
+  "build.unknown": "résultat inconnu, rechargez la page",
+  "build.truncated": "Messages tronqués : ils dépassent 64 Kio."
 }

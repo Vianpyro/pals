@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { BuildResult } from "@log791/contracts/BuildResult";
 import type { CaseResult } from "@log791/contracts/CaseResult";
 import type { CaseVerdict } from "@log791/contracts/CaseVerdict";
 import type { Run } from "@log791/contracts/Run";
-import { withCase, withRun } from "./cases.ts";
+import { withBuild, withCase, withRun } from "./cases.ts";
 
 const result = (position: number, verdict: CaseVerdict = "passed", run = "a"): CaseResult => ({
     run,
@@ -29,4 +30,17 @@ test("a run back to waiting loses its cases: the judge reports them again", () =
     const cases = withCase({}, result(0));
     assert.deepEqual(withRun(cases, run("waiting")), {});
     assert.equal(withRun(cases, run("running")), cases);
+});
+
+const built = (diagnostics: string, run = "a"): BuildResult => ({ run, outcome: "built", diagnostics, truncated: false });
+
+test("keeps each run's build, the last one received standing", () => {
+    const builds = withBuild(withBuild(withBuild({}, built("x")), built("")), built("y", "b"));
+    assert.deepEqual(builds, { a: built(""), b: built("y", "b") });
+});
+
+test("a run back to waiting loses its build: the judge reports it again", () => {
+    const builds = withBuild({}, built(""));
+    assert.deepEqual(withRun(builds, run("waiting")), {});
+    assert.equal(withRun(builds, run("running")), builds);
 });

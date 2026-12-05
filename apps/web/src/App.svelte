@@ -8,7 +8,7 @@
     import Catalog from "./Catalog.svelte";
     import Exercise from "./Exercise.svelte";
     import SignIn from "./SignIn.svelte";
-    import { withCase, withRun, type Cases } from "./lib/cases.ts";
+    import { withBuild, withCase, withRun, type Builds, type Cases } from "./lib/cases.ts";
     import type { Translate } from "./lib/i18n.ts";
     import { failureText, isSignedOut } from "./lib/messages.ts";
 
@@ -27,6 +27,7 @@
 
     // The student's runs as the event stream last told them, by id; one stream per tab (ADR-0008)
     let live: Record<string, Run> = $state({});
+    let builds: Builds = $state({});
     let cases: Cases = $state({});
     let streaming = $state(true);
     $effect(() => {
@@ -35,8 +36,10 @@
         const stream = followRuns({
             onRun: (run) => {
                 live[run.id] = run;
+                builds = withRun(builds, run);
                 cases = withRun(cases, run);
             },
+            onBuild: (build) => (builds = withBuild(builds, build)),
             onCase: (result) => (cases = withCase(cases, result)),
             onClosed: () => (streaming = false),
         });
@@ -104,6 +107,7 @@
                         {say}
                         {offering}
                         {live}
+                        {builds}
                         {cases}
                         {streaming}
                         id={exercise.id}

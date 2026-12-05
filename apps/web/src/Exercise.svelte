@@ -4,10 +4,10 @@
     import type { VisibleCase } from "@log791/contracts/VisibleCase";
     import { draft, history, progress, saveDraft, submit, visibleCases } from "@log791/ui/api";
     import { onMount } from "svelte";
-    import type { Cases } from "./lib/cases.ts";
+    import type { Builds, Cases } from "./lib/cases.ts";
     import { Autosave, type SaveState } from "./lib/draft.ts";
     import type { Translate } from "./lib/i18n.ts";
-    import { caseText, failureText, isSignedOut, runText, saveText } from "./lib/messages.ts";
+    import { buildText, caseText, failureText, isSignedOut, runText, saveText } from "./lib/messages.ts";
     import { codeWork, LANGUAGE, sourceOf } from "./lib/work.ts";
 
     let {
@@ -15,6 +15,7 @@
         say,
         offering,
         live,
+        builds,
         cases,
         streaming,
         id,
@@ -26,6 +27,8 @@
         offering: string;
         /** The runs as the event stream last told them, by id (App.svelte) */
         live: Record<string, Run>;
+        /** The build the event stream reported, by run (App.svelte) */
+        builds: Builds;
         /** The visible cases the event stream reported, by run (App.svelte) */
         cases: Cases;
         /** False once the stream stopped for good: then this page polls (ADR-0008) */
@@ -42,6 +45,7 @@
     const shown = $derived(runs.map((run) => live[run.id] ?? run));
     // The newest run's: the stream replays only the latest run of each exercise (ADR-0030)
     const results = $derived(shown.length > 0 ? (cases[shown[0].id] ?? []) : []);
+    const build = $derived(shown.length > 0 ? builds[shown[0].id] : undefined);
     // By position (ADR-0008); empty when they cannot be read, and each result then shows only its output
     let visible: VisibleCase[] = $state([]);
     // The run just submitted, whose progress the status line tells
@@ -186,6 +190,18 @@
             <button type="button" onclick={() => saver?.keepMine()}>{t("draft.keepMine")}</button>
             <button type="button" onclick={takeSaved}>{t("draft.takeSaved")}</button>
         </section>
+    {/if}
+
+    {#if build}
+        <h3 id="build-title">{t("build.title")}</h3>
+        <p>{buildText(t, build.outcome)}</p>
+        {#if build.outcome !== "timed-out" && build.diagnostics !== ""}
+            <!-- Text, never HTML: the compiler quotes the student's code -->
+            <pre aria-labelledby="build-title">{build.diagnostics}</pre>
+            {#if build.truncated}
+                <p>{t("build.truncated")}</p>
+            {/if}
+        {/if}
     {/if}
 
     {#if results.length > 0}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Translate } from "./i18n.ts";
-import { availabilityText, caseText, failureText, runText, saveText } from "./messages.ts";
+import { availabilityText, buildText, caseText, failureText, runText, saveText } from "./messages.ts";
 
 // Shows which key and values were asked for, so the tests check the decision, not the wording
 const t: Translate = (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key);
@@ -43,6 +43,17 @@ test("each case verdict has its own text", () => {
 test("a case verdict the API added after this page shows the fallback text", () => {
     const newer = "memory-exceeded" as unknown as Parameters<typeof caseText>[1];
     assert.equal(caseText(t, newer), "case.unknown");
+});
+
+test("each build outcome has its own text", () => {
+    assert.equal(buildText(t, "built"), "build.built");
+    assert.equal(buildText(t, "failed"), "build.failed");
+    assert.equal(buildText(t, "timed-out"), "build.timedOut");
+});
+
+test("a build outcome the API added after this page shows the fallback text", () => {
+    const newer = "out-of-memory" as unknown as Parameters<typeof buildText>[1];
+    assert.equal(buildText(t, newer), "build.unknown");
 });
 
 test("a draft is saved, being saved, or not saved whatever the reason", () => {

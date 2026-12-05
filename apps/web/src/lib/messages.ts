@@ -1,4 +1,5 @@
 // What the student reads for each outcome: the decisions of the page, apart from its markup.
+import type { BuildResult } from "@log791/contracts/BuildResult";
 import type { CaseResult } from "@log791/contracts/CaseResult";
 import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
 import type { RunStatus } from "@log791/contracts/RunStatus";
@@ -31,6 +32,20 @@ export function runText(t: Translate, status: RunStatus): string {
             return t("run.failed");
         default:
             return t("run.unknown");
+    }
+}
+
+/** A build's outcome in words. An outcome added to the API after this page shows the fallback (spec D22). */
+export function buildText(t: Translate, outcome: BuildResult["outcome"]): string {
+    switch (outcome) {
+        case "built":
+            return t("build.built");
+        case "failed":
+            return t("build.failed");
+        case "timed-out":
+            return t("build.timedOut");
+        default:
+            return t("build.unknown");
     }
 }
 
