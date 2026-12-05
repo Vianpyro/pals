@@ -22,7 +22,7 @@ pub use judging::{Judged, judge_cases};
 pub use kind::JobKind;
 pub use pack::{Pack, StdioRunner, UnitRunner, read_packs};
 pub use queue::{Job, claim, enqueue_finals, fail, finish, finish_choice, report_case};
-pub use report::CaseReport;
+pub use report::{CaseReport, TestReport};
 pub use sandbox::{Build, BuildFailure, Outcome, run_in_sandbox};
 pub use schedule::read_schedule;
 pub use stdio::case_verdict;

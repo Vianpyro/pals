@@ -2,11 +2,11 @@
 
 use std::{fs::File, io, io::Write, path::Path, time::Duration};
 
-use content::{Suite, TestName, Visibility};
+use content::{Suite, Suites, TestName, Visibility};
 use contracts::Files;
 
 use crate::{
-    Build, BuildFailure, JobKind, Pack, Submission, UnitRunner,
+    Build, BuildFailure, JobKind, Pack, Submission, TestReport, UnitRunner,
     judging::COMPILE_TIMEOUT,
     sandbox::{BUILD, Progress, Step, build_in_sandbox, run_suite_in_sandbox},
     suite::{Nonce, RunReader, TestResult, suite_source},
@@ -16,7 +16,7 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct Tests<'a> {
     pub dir: &'a Path,
-    pub suites: &'a [Suite],
+    pub suites: &'a Suites,
 }
 
 #[derive(Debug)]
@@ -24,7 +24,7 @@ pub enum Tested {
     /// Every test judged, in published order
     Ran {
         build: Build,
-        results: Vec<TestResult>,
+        reports: Vec<TestReport>,
     },
     /// No test ran: a failed compilation or link passes none (ADR-0045)
     NotBuilt(BuildFailure),
@@ -37,7 +37,7 @@ pub async fn judge_tests(
     files: &Files,
     tests: Tests<'_>,
     timeout: Duration,
-    report: impl AsyncFnMut(i32, &TestResult) -> io::Result<()>,
+    report: impl AsyncFnMut(i32, &TestReport) -> io::Result<()>,
 ) -> io::Result<Tested> {
     let unit = pack.unit().ok_or_else(|| {
         io::Error::new(
@@ -74,15 +74,15 @@ pub async fn judge_tests(
         unit,
         submission: &submission,
         timeout,
-        results: Vec::new(),
+        reports: Vec::new(),
         report,
     };
-    for (suite, program) in tests.suites.iter().zip(&programs) {
+    for (suite, program) in tests.suites.as_slice().iter().zip(&programs) {
         runs.suite(suite, program).await?;
     }
     Ok(Tested::Ran {
         build,
-        results: runs.results,
+        reports: runs.reports,
     })
 }
 
@@ -98,16 +98,14 @@ async fn link(
         runner: unit.runner(),
         tests: tests.dir,
     };
-    let mut programs = Vec::with_capacity(tests.suites.len());
-    for (index, suite) in tests.suites.iter().enumerate() {
+    let mut programs = Vec::with_capacity(tests.suites.as_slice().len());
+    for (index, suite) in tests.suites.as_slice().iter().enumerate() {
         let source = format!("suite-{index}.c");
-        // Never through a file the sandbox left in the build
         File::create_new(submission.build().join(&source))?
             .write_all(suite_source(suite).as_bytes())?;
         let program = format!("{BUILD}/suite-{index}");
         let command = unit.link_command(&format!("{BUILD}/{source}"), &program);
         let container = format!("{name}-link-{index}");
-        // Whatever the linker says beyond the shown errors quotes the tests
         match build_in_sandbox(
             &container,
             pack,
@@ -137,18 +135,22 @@ struct Runs<'a, R> {
     unit: &'a UnitRunner,
     submission: &'a Submission,
     timeout: Duration,
-    results: Vec<TestResult>,
+    reports: Vec<TestReport>,
     report: R,
 }
 
-impl<R: AsyncFnMut(i32, &TestResult) -> io::Result<()>> Runs<'_, R> {
+impl<R: AsyncFnMut(i32, &TestReport) -> io::Result<()>> Runs<'_, R> {
     /// A suite's tests, run again without those done after a crash or a timeout (ADR-0033)
     async fn suite(&mut self, suite: &Suite, program: &str) -> io::Result<()> {
         let visibility = suite.visibility();
         let mut left = suite.tests();
         while !left.is_empty() {
             if self.stops(visibility) {
-                self.results.extend(left.iter().map(|_| TestResult::NotRun));
+                let not_run = left.iter().map(|name| TestReport {
+                    name: name.clone(),
+                    result: TestResult::NotRun,
+                });
+                self.reports.extend(not_run);
                 break;
             }
             let judged = self.run(visibility, program, left).await?;
@@ -161,9 +163,9 @@ impl<R: AsyncFnMut(i32, &TestResult) -> io::Result<()>> Runs<'_, R> {
     fn stops(&self, visibility: Visibility) -> bool {
         !self.kind.runs_after_failure(visibility)
             && self
-                .results
+                .reports
                 .iter()
-                .any(|result| *result != TestResult::Passed)
+                .any(|report| report.result != TestResult::Passed)
     }
 
     /// How many of `tests` one run judged: at least the first
@@ -178,7 +180,7 @@ impl<R: AsyncFnMut(i32, &TestResult) -> io::Result<()>> Runs<'_, R> {
         let container = format!("{}-run", self.name);
         let command = self.unit.run_command(program, tests);
         let (pack, submission, timeout) = (self.pack, self.submission, self.timeout);
-        let before = self.results.len();
+        let before = self.reports.len();
         let end = run_suite_in_sandbox(
             &container,
             pack,
@@ -187,10 +189,10 @@ impl<R: AsyncFnMut(i32, &TestResult) -> io::Result<()>> Runs<'_, R> {
             &nonce,
             timeout,
             async |line: &[u8]| {
-                let Some(result) = reader.line(line) else {
+                let Some((name, result)) = reader.line(line) else {
                     return Ok(Progress::Unchanged);
                 };
-                self.record(visibility, result).await?;
+                self.record(visibility, name, result).await?;
                 Ok(if self.stops(visibility) {
                     Progress::Enough
                 } else {
@@ -199,19 +201,28 @@ impl<R: AsyncFnMut(i32, &TestResult) -> io::Result<()>> Runs<'_, R> {
             },
         )
         .await?;
-        if let Some(result) = reader.end(end) {
-            self.record(visibility, result).await?;
+        if let Some((name, result)) = reader.end(end) {
+            self.record(visibility, name, result).await?;
         }
-        Ok(self.results.len() - before)
+        Ok(self.reports.len() - before)
     }
 
-    /// A visible test is reported as soon as it ends (ADR-0030)
-    async fn record(&mut self, visibility: Visibility, result: TestResult) -> io::Result<()> {
+    /// A visible tet is reported as soon as it ends (ADR-0030)
+    async fn record(
+        &mut self,
+        visibility: Visibility,
+        name: &TestName,
+        result: TestResult,
+    ) -> io::Result<()> {
+        let report = TestReport {
+            name: name.clone(),
+            result,
+        };
         if self.kind.reports(visibility) {
-            let position = i32::try_from(self.results.len()).map_err(io::Error::other)?;
-            (self.report)(position, &result).await?;
-        }
-        self.results.push(result);
+            let position = i32::try_from(self.reports.len()).map_err(io::Error::other)?;
+            (self.report)(position, &report).await?;
+        };
+        self.reports.push(report);
         Ok(())
     }
 }
@@ -232,9 +243,12 @@ mod tests {
             path: "main.py".parse().unwrap(),
             source: String::new(),
         }];
+        let test = "test_a".parse().unwrap();
+        let suite = Suite::new(Visibility::Visible, "test_a.c".parse().unwrap(), vec![test]);
+        let suites = Suites::new(vec![suite.unwrap()]).unwrap();
         let tests = Tests {
             dir: &root,
-            suites: &[],
+            suites: &suites,
         };
         let judged = judge_tests(
             "judge-test-no-unit",
@@ -243,7 +257,7 @@ mod tests {
             &files.try_into().unwrap(),
             tests,
             Duration::from_secs(1),
-            async |_, _: &TestResult| Ok(()),
+            async |_, _: &TestReport| Ok(()),
         )
         .await;
         assert_matches!(judged, Err(error) if error.kind() == io::ErrorKind::InvalidData);

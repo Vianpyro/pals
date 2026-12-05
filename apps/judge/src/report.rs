@@ -1,6 +1,8 @@
 //! What a student is told about a visible case as soon as it ends (ADR-0030, ADR-0042)
 
-use crate::{Outcome, Verdict};
+use content::TestName;
+
+use crate::{Outcome, TestResult, Verdict};
 
 const MAX_SHOWN: usize = 64 * 1024;
 
@@ -25,6 +27,12 @@ impl CaseReport {
             truncated,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestReport {
+    pub name: TestName,
+    pub result: TestResult,
 }
 
 // PostgreSQL `text` refuses NULL and invalid UTF-8 and a database error stops the judge:

@@ -2,9 +2,11 @@
 
 use std::{assert_matches, fmt::Display, fs, io, path::Path, time::Duration};
 
-use content::{Suite, Visibility};
+use content::{Suite, Suites, Visibility};
 use contracts::{File, Files, Id};
-use judge::{BuildFailure, JobKind, TestResult, Tested, Tests, judge_tests, read_packs};
+use judge::{
+    BuildFailure, JobKind, TestReport, TestResult, Tested, Tests, judge_tests, read_packs,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -33,8 +35,8 @@ fn file_names(dir: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
-fn suites(assessment: &Path) -> io::Result<Vec<Suite>> {
-    SUITES
+fn suites(assessment: &Path) -> io::Result<Suites> {
+    let suites = SUITES
         .iter()
         .map(|&(visibility, names)| {
             let dir = assessment.join(visibility.dir());
@@ -47,7 +49,8 @@ fn suites(assessment: &Path) -> io::Result<Vec<Suite>> {
                 .collect::<io::Result<_>>()?;
             Suite::new(visibility, file.parse().map_err(invalid)?, tests).map_err(invalid)
         })
-        .collect()
+        .collect::<io::Result<_>>()?;
+    Suites::new(suites).map_err(invalid)
 }
 
 fn submission(dir: &Path) -> io::Result<Files> {
@@ -87,7 +90,7 @@ async fn tested(folder: &str, kind: JobKind) -> io::Result<Judged> {
             &submission(&unit.join(folder))?,
             tests,
             TIMEOUT,
-            async |position: i32, _: &TestResult| {
+            async |position: i32, _: &TestReport| {
                 reported.push(position);
                 Ok(())
             },
@@ -99,17 +102,17 @@ async fn tested(folder: &str, kind: JobKind) -> io::Result<Judged> {
     Ok(all)
 }
 
-fn results(tested: &Tested) -> &[TestResult] {
-    let Tested::Ran { results, .. } = tested else {
+fn reports(tested: &Tested) -> &[TestReport] {
+    let Tested::Ran { reports, .. } = tested else {
         panic!("{tested:?}");
     };
-    results
+    reports
 }
 
 fn verdicts(tested: &Tested) -> Vec<&'static str> {
-    results(tested)
+    reports(tested)
         .iter()
-        .map(|result| match result {
+        .map(|report| match report.result {
             TestResult::Passed => "passed",
             TestResult::Failed(_) => "failed",
             TestResult::Crashed => "crashed",
@@ -138,6 +141,11 @@ fn diagnostics(id: &Id, tested: &Tested) -> String {
 async fn passing_tests_pass() {
     let all = tested("passed", JobKind::Final).await.unwrap();
     assert_verdicts(&all, ["passed"; 5]);
+    let published = SUITES.iter().flat_map(|(_, names)| names.iter().copied());
+    for (id, tested, _) in &all {
+        let names = reports(tested).iter().map(|report| report.name.as_str());
+        assert!(names.eq(published.clone()), "{}", id.as_str());
+    }
 }
 
 #[tokio::test]
@@ -147,7 +155,7 @@ async fn failure_keeps_its_message() {
     assert_verdicts(&all, ["passed", "failed", "passed", "failed", "passed"]);
     for (id, tested, _) in &all {
         assert_matches!(
-            &results(tested)[1],
+            &reports(tested)[1].result,
             TestResult::Failed(message) if message.contains('8') && message.contains("12"),
             "{}",
             id.as_str()

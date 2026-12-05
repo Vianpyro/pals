@@ -76,25 +76,25 @@ impl<'a> RunReader<'a> {
     }
 
     /// The result of a complete line, without its `\n`, gives the running test
-    pub(crate) fn line(&mut self, line: &[u8]) -> Option<TestResult> {
+    pub(crate) fn line(&mut self, line: &[u8]) -> Option<(&'a TestName, TestResult)> {
         let running = self.asked.get(self.done)?;
         let said = line
             .strip_prefix(self.nonce.as_str().as_bytes())?
             .strip_prefix(b" ")?;
         let result = result_of(&String::from_utf8_lossy(said), running)?;
         self.done += 1;
-        Some(result)
+        Some((running, result))
     }
 
     /// What the run's end charges to the running test, if one is left:
     /// the tests after it are left for the next run
-    pub(crate) fn end(self, end: End) -> Option<TestResult> {
+    pub(crate) fn end(self, end: End) -> Option<(&'a TestName, TestResult)> {
         let charged = match end {
             End::Exited => TestResult::Crashed,
             End::TimedOut => TestResult::TimedOut,
             End::Stopped => return None,
         };
-        (self.done < self.asked.len()).then_some(charged)
+        self.asked.get(self.done).map(|running| (running, charged))
     }
 }
 
@@ -156,8 +156,9 @@ mod tests {
             .split_inclusive(|&byte| byte == b'\n')
             .filter_map(|line| line.strip_suffix(b"\n"))
             .filter_map(|line| reader.line(line))
+            .map(|(_, result)| result)
             .collect();
-        results.extend(reader.end(end));
+        results.extend(reader.end(end).map(|(_, result)| result));
         results
     }
 
@@ -329,9 +330,15 @@ mod tests {
         let mut reader = RunReader::new(&nonce, &tests);
         assert_eq!(reader.line(b"hello"), None);
         let line = format!("{} passed test_a", nonce.as_str());
-        assert_eq!(reader.line(line.as_bytes()), Some(TestResult::Passed));
+        assert_eq!(
+            reader.line(line.as_bytes()),
+            Some((&tests[0], TestResult::Passed))
+        );
         assert_eq!(reader.line(line.as_bytes()), None);
-        assert_eq!(reader.end(End::TimedOut), Some(TestResult::TimedOut));
+        assert_eq!(
+            reader.end(End::TimedOut),
+            Some((&tests[1], TestResult::TimedOut))
+        );
     }
 
     #[test]

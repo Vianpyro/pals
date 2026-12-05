@@ -45,13 +45,12 @@ pub fn read_run(tests: u8, printed: &[(u8, Vec<u8>)], end: u8) {
         .split_inclusive(|&byte| byte == b'\n')
         .filter_map(|line| line.strip_suffix(b"\n"));
     for line in lines {
-        let Some(result) = reader.line(line) else {
+        let Some((name, result)) = reader.line(line) else {
             continue;
         };
-        let Some(name) = asked.get(done) else {
-            panic!("{result:?} past the last of {} tests", asked.len());
-        };
-        let said = String::from_utf8_lossy(line);
+        assert_eq!(Some(name), asked.get(done), "{result:?}");
+        // A NUL cannot be stored in a case's row
+        let said = String::from_utf8_lossy(line).replace('\0', "\u{FFFD}");
         let written = format!("{} {}", nonce.as_str(), verdict(&result, name.as_str()));
         assert!(
             said == written || said == format!("{written} "),
