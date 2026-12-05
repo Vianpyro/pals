@@ -180,6 +180,13 @@ impl Suites {
         Ok(Self(suites))
     }
 
+    /// The suites `keep` keeps: keeping none leaves no pack, as `new` refuses one
+    pub fn retain(mut self, keep: impl FnMut(&Suite) -> bool) -> Result<Self, InvalidSuites> {
+        self.0.retain(keep);
+        (!self.0.is_empty()).ok_or(InvalidSuites::NoSuite)?;
+        Ok(self)
+    }
+
     pub fn as_slice(&self) -> &[Suite] {
         &self.0
     }
@@ -312,5 +319,19 @@ mod tests {
                 "{refused}"
             );
         }
+    }
+
+    #[test]
+    fn retained_pack_keeps_a_suite() {
+        let pack = || {
+            let visible = suite(Visible, "test_a.c", &["test_a"]);
+            Suites::new(vec![visible, suite(Hidden, "test_b.c", &["test_b"])]).unwrap()
+        };
+        let visible = pack().retain(|suite| suite.visibility() == Visible);
+        assert_eq!(
+            visible.unwrap().as_slice(),
+            [suite(Visible, "test_a.c", &["test_a"])]
+        );
+        assert_matches!(pack().retain(|_| false), Err(InvalidSuites::NoSuite));
     }
 }

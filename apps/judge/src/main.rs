@@ -9,12 +9,12 @@ use std::{
     time::Duration,
 };
 
-use content::{Case, Schedule, accessible_exercise, read_cases};
+use content::{Case, Schedule, Suite, Suites, accessible_exercise, published_suites, read_cases};
 use contracts::{Files, Id, Work};
 use judge::{
-    CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Verdict, claim, enqueue_finals, fail,
-    finish, finish_choice, grade, judge_cases, read_choice_key, read_packs, read_schedule,
-    report_case,
+    CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, TestReport, TestResult, Tested, Tests,
+    Verdict, claim, enqueue_finals, fail, finish, finish_choice, finish_tests, grade, judge_cases,
+    judge_tests, read_choice_key, read_packs, read_schedule, report_case, report_test,
 };
 use sqlx::{Connection, PgConnection, types::Uuid};
 use tokio::time;
@@ -51,8 +51,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             read_schedule(&mut connection, &job.offering, &job.exercise, &job.author).await?;
 
         // Job cannot be judged: failed so it is never reclaimed
-        let assessment = match assessment(content.as_ref(), courses.as_ref(), &job, &schedule) {
-            Ok(path) => path,
+        let exercise = match exercise(content.as_ref(), courses.as_ref(), &job, &schedule) {
+            Ok(exercise) => exercise,
             Err(error) => {
                 reject(&mut connection, job.id, error).await?;
                 continue;
@@ -67,7 +67,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         };
 
-        match read_choice_key(&assessment) {
+        match read_choice_key(&exercise.assessment) {
             Ok(key) => {
                 match choice_score(&key, &work) {
                     Ok(score) => {
@@ -87,7 +87,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         }
 
-        let (pack, files, cases) = match prepare(&packs, &assessment, job.kind, &work) {
+        let (pack, files, plan) = match prepare(&packs, &exercise, job.kind, &work) {
             Ok(prepared) => prepared,
             Err(error) => {
                 reject(&mut connection, job.id, error).await?;
@@ -96,14 +96,33 @@ async fn main() -> Result<(), Box<dyn Error>> {
         };
 
         // A sandbox failure stops the judge rather than failing every job it claims
-        let verdicts = judge(&job, pack, files, &cases, async |report| {
-            report_case(&mut connection, job.id, &report)
-                .await
-                .map_err(io::Error::other)?;
-            Ok(())
-        })
-        .await?;
-        if !finish(&mut connection, job.id, &verdicts).await? {
+        let finished = match plan {
+            Plan::Cases(cases) => {
+                let verdicts = judge(&job, pack, files, &cases, async |report| {
+                    report_case(&mut connection, job.id, &report)
+                        .await
+                        .map_err(io::Error::other)?;
+                    Ok(())
+                })
+                .await?;
+                finish(&mut connection, job.id, &verdicts).await?
+            }
+            Plan::Tests { dir, suites } => {
+                let tests = Tests {
+                    dir: &dir,
+                    suites: &suites,
+                };
+                let reports = unit_tests(&job, pack, files, tests, async |position, report| {
+                    report_test(&mut connection, job.id, position, report)
+                        .await
+                        .map_err(io::Error::other)?;
+                    Ok(())
+                })
+                .await?;
+                finish_tests(&mut connection, job.id, &reports).await?
+            }
+        };
+        if !finished {
             eprintln!("judge: job {} was no longer running", job.id);
         }
     }
@@ -125,12 +144,20 @@ fn read_work(job: &Job) -> io::Result<Work> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
+/// How a job is judged: on the unit tests of the work's pack if the release has some, else on the
+/// standard I/O cases (ADR-0045)
+#[derive(Debug)]
+enum Plan {
+    Cases(Vec<Case>),
+    Tests { dir: PathBuf, suites: Suites },
+}
+
 fn prepare<'p, 'w>(
     packs: &'p HashMap<Id, Pack>,
-    assessment: &Path,
+    exercise: &Exercise,
     kind: JobKind,
     work: &'w Work,
-) -> io::Result<(&'p Pack, &'w Files, Vec<Case>)> {
+) -> io::Result<(&'p Pack, &'w Files, Plan)> {
     let Work::Code {
         language_pack,
         files,
@@ -149,6 +176,38 @@ fn prepare<'p, 'w>(
         )
     })?;
 
+    let plan = match published_suites(&exercise.released)?.remove(language_pack) {
+        Some(suites) => {
+            pack.unit().ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    format!("unit tests in language pack {}", language_pack.as_str()),
+                )
+            })?;
+            let suites = suites
+                .retain(|suite| kind.runs(suite.visibility()))
+                .map_err(|_| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("no test for a {kind:?} job"),
+                    )
+                })?;
+            Plan::Tests {
+                dir: exercise.assessment.join(language_pack.as_str()),
+                suites,
+            }
+        }
+        None => Plan::Cases(stdio_cases(pack, files, &exercise.assessment, kind)?),
+    };
+    Ok((pack, files, plan))
+}
+
+fn stdio_cases(
+    pack: &Pack,
+    files: &Files,
+    assessment: &Path,
+    kind: JobKind,
+) -> io::Result<Vec<Case>> {
     // The standard I/O runner starts the pack's source (ADR-0041)
     files
         .iter()
@@ -168,8 +227,7 @@ fn prepare<'p, 'w>(
             format!("no case for a {kind:?} job"),
         )
     })?;
-
-    Ok((pack, files, cases))
+    Ok(cases)
 }
 
 fn choice_score(key: &ChoiceKey, work: &Work) -> io::Result<u8> {
@@ -183,27 +241,37 @@ fn choice_score(key: &ChoiceKey, work: &Work) -> io::Result<u8> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("{error:?}")))
 }
 
-fn assessment(
+/// An exercise open to the job: its active release, and its assessment in the course's content
+#[derive(Debug)]
+struct Exercise {
+    released: PathBuf,
+    assessment: PathBuf,
+}
+
+fn exercise(
     content: &Path,
     courses: &Path,
     job: &Job,
     schedule: &Schedule,
-) -> io::Result<PathBuf> {
+) -> io::Result<Exercise> {
     let course = id(&job.course)?;
     let exercise = id(&job.exercise)?;
 
-    accessible_exercise(
+    let released = accessible_exercise(
         &courses.join(course.as_str()),
         &exercise,
         schedule,
         job.enqueued_at.into(),
     )?;
 
-    Ok(content
-        .join(course.as_str())
-        .join("exercises")
-        .join(exercise.as_str())
-        .join("assessment"))
+    Ok(Exercise {
+        released,
+        assessment: content
+            .join(course.as_str())
+            .join("exercises")
+            .join(exercise.as_str())
+            .join("assessment"),
+    })
 }
 
 fn id(value: &str) -> io::Result<Id> {
@@ -229,6 +297,32 @@ async fn judge(
     )
 }
 
+async fn unit_tests(
+    job: &Job,
+    pack: &Pack,
+    files: &Files,
+    tests: Tests<'_>,
+    report: impl AsyncFnMut(i32, &TestReport) -> io::Result<()>,
+) -> io::Result<Vec<TestReport>> {
+    let name = format!("judge-{}", job.id);
+    Ok(
+        match judge_tests(&name, job.kind, pack, files, tests, TIMEOUT, report).await? {
+            Tested::Ran { reports, .. } => reports,
+            // A failed compilation or link passes no test (ADR-0045)
+            Tested::NotBuilt(_) => tests
+                .suites
+                .as_slice()
+                .iter()
+                .flat_map(Suite::tests)
+                .map(|name| TestReport {
+                    name: name.clone(),
+                    result: TestResult::NotRun,
+                })
+                .collect(),
+        },
+    )
+}
+
 async fn reject(connection: &mut PgConnection, job: Uuid, error: io::Error) -> sqlx::Result<()> {
     eprintln!("judge: job {job}: {error}");
     if !fail(connection, job).await? {
@@ -240,7 +334,7 @@ async fn reject(connection: &mut PgConnection, job: Uuid, error: io::Error) -> s
 #[cfg(test)]
 mod tests {
     use super::*;
-    use content::{Visibility, Window};
+    use content::{Suite, Visibility, Window};
     use judge::Selection;
     use serde_json::{Value, json};
     use sqlx::types::time::OffsetDateTime;
@@ -317,11 +411,99 @@ mod tests {
         courses: &Path,
         job: &Job,
         schedule: &Schedule,
-    ) -> io::Result<Vec<Case>> {
-        let assessment = assessment(content, courses, job, schedule)?;
+    ) -> io::Result<Plan> {
+        let exercise = exercise(content, courses, job, schedule)?;
         let work = read_work(job)?;
-        let (_, _, cases) = prepare(packs, &assessment, job.kind, &work)?;
-        Ok(cases)
+        let (_, _, plan) = prepare(packs, &exercise, job.kind, &work)?;
+        Ok(plan)
+    }
+
+    fn cases(plan: Plan) -> Vec<Case> {
+        let Plan::Cases(cases) = plan else {
+            panic!("{plan:?}");
+        };
+        cases
+    }
+
+    const C_TESTS: &str = r#"{"c":[
+        {"visibility":"visible","file":"test_a.c","tests":["test_a"]},
+        {"visibility":"hidden","file":"test_b.c","tests":["test_b"]}
+    ]}"#;
+
+    fn publish_tests(courses: &Path, suites: &str) {
+        let exercise = courses.join("log200/releases/abc123/exercises/sum");
+        fs::write(exercise.join(content::SUITES), suites).unwrap();
+    }
+
+    // No `main.c`: a student writes only the functions the tests call
+    fn c_job(kind: JobKind) -> Job {
+        let files = json!([{"path": "strutils.c", "source": ""}]);
+        let work = json!({"type": "code", "language_pack": "c", "files": files});
+        Job {
+            kind,
+            ..queued("sum", work)
+        }
+    }
+
+    fn tested(plan: Plan) -> (PathBuf, Vec<String>) {
+        let Plan::Tests { dir, suites } = plan else {
+            panic!("{plan:?}");
+        };
+        (dir, suites.as_slice().iter().map(Suite::path).collect())
+    }
+
+    #[test]
+    fn published_tests_are_judged() {
+        let (content, courses) = log200("tests-judged");
+        publish_tests(&courses, C_TESTS);
+        let job = c_job(JobKind::Check);
+        let plan = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        assert_eq!(
+            tested(plan.unwrap()),
+            (
+                content.join("log200/exercises/sum/assessment/c"),
+                vec!["visible/test_a.c".to_owned(), "hidden/test_b.c".to_owned()]
+            )
+        );
+    }
+
+    #[test]
+    fn precheck_runs_visible_tests() {
+        let (content, courses) = log200("tests-precheck");
+        publish_tests(&courses, C_TESTS);
+        let job = c_job(JobKind::Precheck);
+        let plan = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        assert_eq!(tested(plan.unwrap()).1, ["visible/test_a.c"]);
+    }
+
+    #[test]
+    fn precheck_needs_a_visible_test() {
+        let (content, courses) = log200("tests-hidden-only");
+        let hidden = r#"{"c":[{"visibility":"hidden","file":"test_b.c","tests":["test_b"]}]}"#;
+        publish_tests(&courses, hidden);
+        let job = c_job(JobKind::Precheck);
+        let result = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn other_pack_runs_cases() {
+        let (content, courses) = log200("tests-other-pack");
+        publish_tests(&courses, C_TESTS);
+        let job = job("python", "sum", "");
+        let plan = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        assert_eq!(cases(plan.unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn tests_need_unit_runner() {
+        let (content, courses) = log200("tests-no-runner");
+        let python =
+            r#"{"python":[{"visibility":"visible","file":"test_a.py","tests":["test_a"]}]}"#;
+        publish_tests(&courses, python);
+        let job = job("python", "sum", "");
+        let result = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::Unsupported);
     }
 
     fn choice(selection: Selection, weights: &[i32]) -> ChoiceKey {
@@ -413,7 +595,7 @@ mod tests {
     #[test]
     fn closed_choice_item_is_denied() {
         let (content, courses) = log200("choice-after-closing");
-        let result = assessment(&content, &courses, &final_answer(), &closing_after(10));
+        let result = exercise(&content, &courses, &final_answer(), &closing_after(10));
         assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::PermissionDenied);
     }
 
@@ -421,7 +603,7 @@ mod tests {
     fn submitted_before_close_is_judged() {
         let (content, courses) = log200("submitted-before-closing");
         let packs = packs();
-        let cases = prepare_job(
+        let plan = prepare_job(
             &packs,
             &content,
             &courses,
@@ -429,7 +611,7 @@ mod tests {
             &closing_after(60),
         )
         .unwrap();
-        assert_eq!(cases.len(), 1);
+        assert_eq!(cases(plan).len(), 1);
     }
 
     #[test]
@@ -442,8 +624,8 @@ mod tests {
         let mut job = job("python", "sum", "");
         job.kind = JobKind::Precheck;
         let packs = packs();
-        let cases = prepare_job(&packs, &content, &courses, &job, &closing_after(60)).unwrap();
-        let kinds: Vec<Visibility> = cases.iter().map(|case| case.visibility).collect();
+        let plan = prepare_job(&packs, &content, &courses, &job, &closing_after(60)).unwrap();
+        let kinds: Vec<Visibility> = cases(plan).iter().map(|case| case.visibility).collect();
         assert_eq!(kinds, [Visibility::Visible]);
     }
 
@@ -516,9 +698,13 @@ mod tests {
         let job = job("python", "sum", sum);
         let work = read_work(&job).unwrap();
         let packs = packs();
-        let assessment = examples().join("exercises/sum/assessment");
-        let (pack, files, cases) = prepare(&packs, &assessment, job.kind, &work).unwrap();
-        let verdicts = judge(&job, pack, files, &cases, async |_| Ok(()))
+        let example = examples().join("exercises/sum");
+        let exercise = Exercise {
+            assessment: example.join("assessment"),
+            released: example,
+        };
+        let (pack, files, plan) = prepare(&packs, &exercise, job.kind, &work).unwrap();
+        let verdicts = judge(&job, pack, files, &cases(plan), async |_| Ok(()))
             .await
             .unwrap();
         assert_eq!(verdicts, [Verdict::Passed; 5]);
