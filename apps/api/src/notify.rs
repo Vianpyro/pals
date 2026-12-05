@@ -14,6 +14,10 @@ pub(super) enum Changed {
         id: Uuid,
         author: String,
     },
+    Build {
+        id: Uuid,
+        author: String,
+    },
     Case {
         id: Uuid,
         position: u32,
@@ -24,7 +28,9 @@ pub(super) enum Changed {
 impl Changed {
     pub(super) fn author(&self) -> &str {
         match self {
-            Self::Run { author, .. } | Self::Case { author, .. } => author,
+            Self::Run { author, .. } | Self::Build { author, .. } | Self::Case { author, .. } => {
+                author
+            }
         }
     }
 }
@@ -48,7 +54,7 @@ pub(super) async fn forward(pool: PgPool, changes: broadcast::Sender<Changed>) {
 
 async fn listen(pool: &PgPool, changes: &broadcast::Sender<Changed>) -> sqlx::Result<()> {
     let mut listener = PgListener::connect_with(pool).await?;
-    listener.listen_all(["runs", "cases"]).await?;
+    listener.listen_all(["runs", "builds", "cases"]).await?;
 
     loop {
         let notification = listener.recv().await?;
@@ -64,18 +70,16 @@ async fn listen(pool: &PgPool, changes: &broadcast::Sender<Changed>) -> sqlx::Re
 // as `db/migrations/0009_run_events.sql` writes them
 fn parse(channel: &str, payload: &str) -> Option<Changed> {
     match channel {
-        "runs" => parse_run(payload),
+        "runs" => parse_run(payload).map(|(id, author)| Changed::Run { id, author }),
+        "builds" => parse_run(payload).map(|(id, author)| Changed::Build { id, author }),
         "cases" => parse_case(payload),
         _ => None,
     }
 }
 
-fn parse_run(payload: &str) -> Option<Changed> {
+fn parse_run(payload: &str) -> Option<(Uuid, String)> {
     let (id, author) = payload.split_once(' ')?;
-    Some(Changed::Run {
-        id: id.parse().ok()?,
-        author: author.to_owned(),
-    })
+    Some((id.parse().ok()?, author.to_owned()))
 }
 
 fn parse_case(payload: &str) -> Option<Changed> {
@@ -105,6 +109,17 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_build() {
+        assert_eq!(
+            parse("builds", &format!("{ID} etudiant1")),
+            Some(Changed::Build {
+                id: ID.parse().unwrap(),
+                author: "etudiant1".to_owned()
+            })
+        );
+    }
+
+    #[test]
     fn reads_a_case() {
         assert_eq!(
             parse("cases", &format!("{ID} 3 etudiant1")),
@@ -120,6 +135,7 @@ mod tests {
     fn an_unreadable_payload_is_none() {
         assert_eq!(parse("runs", "not-a-uuid etudiant1"), None);
         assert_eq!(parse("runs", ID), None);
+        assert_eq!(parse("builds", ID), None);
         assert_eq!(parse("cases", &format!("{ID} -1 etudiant1")), None);
         assert_eq!(parse("cases", &format!("{ID} 3")), None);
         assert_eq!(parse("elsewhere", &format!("{ID} etudiant1")), None);

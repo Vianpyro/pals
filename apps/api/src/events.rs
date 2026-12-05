@@ -1,4 +1,4 @@
-//! The student's runs and their visible cases as they change, over Server-Sent Events (ADR-0008, ADR-0030)
+//! The student's runs, their builds and their visible cases as they change, over Server-Sent Events (ADR-0008, ADR-0030)
 
 use std::{future, time::Duration};
 
@@ -7,12 +7,12 @@ use axum::{
     http::{HeaderName, StatusCode},
     response::sse::{Event, KeepAlive, Sse},
 };
-use contracts::{CaseResult, Run};
+use contracts::{BuildResult, CaseResult, Run};
 use futures_util::{Stream, StreamExt, stream};
 use sqlx::PgPool;
 use tokio::{sync::broadcast, time};
 
-use super::{cases, notify::Changed, runs, session::Account};
+use super::{builds, cases, notify::Changed, runs, session::Account};
 
 const LIFETIME: Duration = Duration::from_secs(5 * 60);
 // Nginx would hold the events back to fill its buffer (ADR-0008)
@@ -56,10 +56,12 @@ async fn snapshot(
 ) -> Result<Vec<Result<Event, axum::Error>>, StatusCode> {
     let runs = runs::latest(pool, author).await?;
     let ids: Vec<_> = runs.iter().map(|run| run.id).collect();
+    let builds = builds::of(pool, &ids).await?;
     let cases = cases::of(pool, &ids).await?;
     Ok(runs
         .into_iter()
         .map(run_event)
+        .chain(builds.into_iter().map(build_event))
         .chain(cases.into_iter().map(case_event))
         .collect())
 }
@@ -67,6 +69,9 @@ async fn snapshot(
 async fn update(pool: &PgPool, change: Changed) -> Option<Result<Event, axum::Error>> {
     match change {
         Changed::Run { id, author } => runs::one(pool, id, &author).await.ok()?.map(run_event),
+        Changed::Build { id, author } => {
+            builds::one(pool, id, &author).await.ok()?.map(build_event)
+        }
         Changed::Case {
             id,
             position,
@@ -80,6 +85,10 @@ async fn update(pool: &PgPool, change: Changed) -> Option<Result<Event, axum::Er
 
 fn run_event(run: Run) -> Result<Event, axum::Error> {
     Event::default().event("run").json_data(run)
+}
+
+fn build_event(build: BuildResult) -> Result<Event, axum::Error> {
+    Event::default().event("build").json_data(build)
 }
 
 fn case_event(case: CaseResult) -> Result<Event, axum::Error> {

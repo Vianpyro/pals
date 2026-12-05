@@ -18,7 +18,7 @@
             "name": "build_outcome",
             "kind": {
               "Enum": [
-                "build",
+                "built",
                 "failed",
                 "timed-out"
               ]

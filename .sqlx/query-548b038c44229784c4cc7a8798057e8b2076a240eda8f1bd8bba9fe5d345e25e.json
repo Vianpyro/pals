@@ -1,0 +1,75 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT job AS run, outcome AS \"outcome: Outcome\", diagnostics, truncated\n            FROM job_builds WHERE job = ANY($1)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "job_builds",
+            "name": "job"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "outcome: Outcome",
+        "type_info": {
+          "Custom": {
+            "name": "build_outcome",
+            "kind": {
+              "Enum": [
+                "built",
+                "failed",
+                "timed-out"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "job_builds",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "diagnostics",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job_builds",
+            "name": "diagnostics"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "truncated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "job_builds",
+            "name": "truncated"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "548b038c44229784c4cc7a8798057e8b2076a240eda8f1bd8bba9fe5d345e25e"
+}

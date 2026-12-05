@@ -23,6 +23,7 @@ use sqlx::{PgPool, migrate::Migrator};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
+mod builds;
 mod cases;
 mod catalog;
 mod directory;
@@ -356,10 +357,10 @@ mod tests {
             self.next_event().await.map(|(_, data)| data)
         }
 
-        async fn next_case(&mut self) -> Option<String> {
+        async fn next_of(&mut self, wanted: &str) -> Option<String> {
             loop {
                 let (name, data) = self.next_event().await?;
-                if name == "case" {
+                if name == wanted {
                     return Some(data);
                 }
             }
@@ -1756,7 +1757,7 @@ mod tests {
         report(&pool, mine, 0, "wrong-answer", "3\n").await;
 
         assert_eq!(
-            events.next_case().await,
+            events.next_of("case").await,
             Some(format!(
                 r#"{{"run":"{mine}","position":0,"kind":"output","verdict":"wrong-answer","actual":"3\n","truncated":false}}"#
             ))
@@ -1776,13 +1777,13 @@ mod tests {
 
         let (_, mut events) = Events::open(&pool, &signed_in(&pool).await).await;
         assert_eq!(
-            events.next_case().await,
+            events.next_of("case").await,
             Some(format!(
                 r#"{{"run":"{job}","position":0,"kind":"output","verdict":"passed","actual":"5\n","truncated":false}}"#
             ))
         );
         assert_eq!(
-            events.next_case().await,
+            events.next_of("case").await,
             Some(format!(
                 r#"{{"run":"{job}","position":1,"kind":"output","verdict":"timed-out","actual":"","truncated":false}}"#
             ))
@@ -1802,16 +1803,89 @@ mod tests {
 
         let (_, mut events) = Events::open(&pool, &signed_in(&pool).await).await;
         assert_eq!(
-            events.next_case().await,
+            events.next_of("case").await,
             Some(format!(
                 r#"{{"run":"{job}","position":0,"kind":"test","name":"test_add","verdict":"failed","message":"Expected 7 Was 0"}}"#
             ))
         );
         assert_eq!(
-            events.next_case().await,
+            events.next_of("case").await,
             Some(format!(
                 r#"{{"run":"{job}","position":1,"kind":"test","name":"test_sub","verdict":"passed"}}"#
             ))
+        );
+    }
+
+    async fn report_build(pool: &PgPool, job: Uuid, outcome: &str, diagnostics: Option<&str>) {
+        let reported: bool =
+            sqlx::query_scalar("SELECT report_build($1, $2::build_outcome, $3, $4)")
+                .bind(job)
+                .bind(outcome)
+                .bind(diagnostics)
+                .bind(diagnostics.map(|_| false))
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert!(reported);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn events_send_own_build(pool: PgPool) {
+        let (_, mut events) = Events::open(&pool, &signed_in(&pool).await).await;
+        listening(&pool).await;
+
+        let theirs = enqueue_at(&pool, "etudiant2", "sum", "2026-01-01T08:00:00Z").await;
+        let mine = enqueue_at(&pool, "etudiant1", "sum", "2026-01-01T09:00:00Z").await;
+        claim(&pool).await;
+        claim(&pool).await;
+        report_build(&pool, theirs, "built", Some("")).await;
+        report_build(&pool, mine, "failed", Some("main.c:3: error")).await;
+
+        assert_eq!(
+            events.next_of("build").await,
+            Some(format!(
+                r#"{{"run":"{mine}","outcome":"failed","diagnostics":"main.c:3: error","truncated":false}}"#
+            ))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn events_replay_build(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim(&pool).await;
+        report_build(&pool, job, "timed-out", None).await;
+
+        let (_, mut events) = Events::open(&pool, &signed_in(&pool).await).await;
+        assert_eq!(
+            events.next_of("build").await,
+            Some(format!(r#"{{"run":"{job}","outcome":"timed-out"}}"#))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn others_build_is_not_found(pool: PgPool) {
+        let theirs = enqueue_at(&pool, "etudiant2", "sum", "2026-01-01T08:00:00Z").await;
+        claim(&pool).await;
+        report_build(&pool, theirs, "built", Some("")).await;
+
+        assert_eq!(builds::one(&pool, theirs, "etudiant1").await, Ok(None));
+        assert!(
+            builds::one(&pool, theirs, "etudiant2")
+                .await
+                .unwrap()
+                .is_some()
         );
     }
 

@@ -8,3 +8,4 @@ WHERE kind <> 'final';
 
 GRANT SELECT ON runs TO api;
 GRANT SELECT ON job_cases TO api;
+GRANT SELECT ON job_builds TO api;

@@ -30,3 +30,17 @@ $$;
 CREATE TRIGGER case_ended
 AFTER INSERT OR UPDATE ON job_cases
 FOR EACH ROW EXECUTE FUNCTION notify_case_ended();
+
+CREATE FUNCTION notify_build_ended()
+RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    PERFORM pg_notify('builds', NEW.job::text || ' ' || (SELECT author FROM public.jobs WHERE id = NEW.job));
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER build_ended
+AFTER INSERT OR UPDATE ON job_builds
+FOR EACH ROW EXECUTE FUNCTION notify_build_ended();
