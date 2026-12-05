@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT report_test($1, $2, $3, $4, $5) AS \"reported!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "reported!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text",
+        {
+          "Custom": {
+            "name": "case_verdict",
+            "kind": {
+              "Enum": [
+                "passed",
+                "wrong-answer",
+                "failed",
+                "crashed",
+                "timed-out",
+                "not-run"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3cb96ac4f277b04a5f1efe2dc6650b41a06365d9d5ec16fea696e2aac04df059"
+}

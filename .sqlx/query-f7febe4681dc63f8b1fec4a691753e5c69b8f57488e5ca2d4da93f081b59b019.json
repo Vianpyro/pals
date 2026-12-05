@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT finish_tests($1, $2, $3, $4) AS \"finished!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "finished!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        {
+          "Custom": {
+            "name": "case_verdict[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "case_verdict",
+                  "kind": {
+                    "Enum": [
+                      "passed",
+                      "wrong-answer",
+                      "failed",
+                      "crashed",
+                      "timed-out",
+                      "not-run"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f7febe4681dc63f8b1fec4a691753e5c69b8f57488e5ca2d4da93f081b59b019"
+}

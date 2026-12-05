@@ -7,7 +7,7 @@ use sqlx::{
     types::{Uuid, time::OffsetDateTime},
 };
 
-use crate::{CaseReport, JobKind, Verdict, read_schedule};
+use crate::{CaseReport, JobKind, TestReport, Verdict, read_schedule};
 
 #[derive(Debug)]
 pub struct Job {
@@ -90,6 +90,49 @@ pub async fn report_case(
     .await
 }
 
+pub async fn report_test(
+    connection: &mut PgConnection,
+    job: Uuid,
+    position: i32,
+    report: &TestReport,
+) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT report_test($1, $2, $3, $4, $5) AS "reported!""#,
+        job,
+        position,
+        report.name.as_str(),
+        report.result.verdict() as Verdict,
+        report.result.message()
+    )
+    .fetch_one(connection)
+    .await
+}
+
+pub async fn finish_tests(
+    connection: &mut PgConnection,
+    job: Uuid,
+    reports: &[TestReport],
+) -> sqlx::Result<bool> {
+    let names: Vec<&str> = reports.iter().map(|report| report.name.as_str()).collect();
+    let verdicts: Vec<Verdict> = reports
+        .iter()
+        .map(|report| report.result.verdict())
+        .collect();
+    let messages: Vec<Option<&str>> = reports
+        .iter()
+        .map(|report| report.result.message())
+        .collect();
+    sqlx::query_scalar!(
+        r#"SELECT finish_tests($1, $2, $3, $4) AS "finished!""#,
+        job,
+        &names as &[&str],
+        &verdicts as &[Verdict],
+        &messages as &[Option<&str>]
+    )
+    .fetch_one(connection)
+    .await
+}
+
 pub async fn fail(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<bool> {
     sqlx::query_scalar!(r#"SELECT fail_job($1) AS "failed!""#, job)
         .fetch_one(connection)
@@ -133,6 +176,7 @@ pub async fn enqueue_finals(connection: &mut PgConnection) -> sqlx::Result<i32> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::TestResult;
     use serde_json::{Value, json};
     use sqlx::{PgPool, Postgres, Transaction};
     use std::time::Duration;
@@ -209,6 +253,13 @@ mod tests {
             verdict: Verdict::Passed,
             actual: "3\n".to_string(),
             truncated: false,
+        }
+    }
+
+    fn tested(name: &str, result: TestResult) -> TestReport {
+        TestReport {
+            name: name.parse().unwrap(),
+            result,
         }
     }
 
@@ -488,6 +539,90 @@ mod tests {
         };
         let mut transaction = begin_as(&pool, AS_JUDGE).await;
         assert!(report_case(&mut transaction, job, &failed).await.is_err());
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn test_report_keeps_name(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let message = "Expected 7 Was 0".to_string();
+        let failed = tested("test_add", TestResult::Failed(message));
+        let passed = tested("test_sub", TestResult::Passed);
+        let mut transaction = begin_as(&pool, AS_JUDGE).await;
+        for (position, report) in [(0, &failed), (1, &passed)] {
+            let reported = report_test(&mut transaction, job, position, report).await;
+            assert!(reported.unwrap());
+        }
+        transaction.commit().await.unwrap();
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT name, verdict::text, message FROM job_cases WHERE job = $1 ORDER BY position",
+        )
+        .bind(job)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "test_add".to_string(),
+                    "failed".to_string(),
+                    Some("Expected 7 Was 0".to_string())
+                ),
+                ("test_sub".to_string(), "passed".to_string(), None),
+            ]
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn result_keeps_each_test(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let reports = [
+            tested("test_a", TestResult::Passed),
+            tested("test_b", TestResult::Failed("Expected 7 Was 0".to_string())),
+            tested("test_c", TestResult::NotRun),
+        ];
+        let mut transaction = begin_as(&pool, AS_JUDGE).await;
+        assert!(finish_tests(&mut transaction, job, &reports).await.unwrap());
+        transaction.commit().await.unwrap();
+        let (state, result) = state_and_result(&pool, job).await;
+        assert_eq!(state, "done");
+        assert_eq!(
+            serde_json::from_str::<Value>(&result.unwrap()).unwrap(),
+            json!({
+                "cases": ["passed", "failed", "not-run"],
+                "tests": [
+                    {"name": "test_a", "verdict": "passed"},
+                    {"name": "test_b", "verdict": "failed", "message": "Expected 7 Was 0"},
+                    {"name": "test_c", "verdict": "not-run"}
+                ]
+            })
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn only_the_judge_finishes_tests(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let mut transaction = begin_as(&pool, AS_API).await;
+        let reports = [tested("test_a", TestResult::Passed)];
+        let error = finish_tests(&mut transaction, job, &reports)
+            .await
+            .unwrap_err();
+        assert_denied(&error);
     }
 
     #[sqlx::test(

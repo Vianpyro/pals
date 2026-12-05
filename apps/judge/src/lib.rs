@@ -21,7 +21,9 @@ pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_choice_key};
 pub use judging::{Judged, judge_cases};
 pub use kind::JobKind;
 pub use pack::{Pack, StdioRunner, UnitRunner, read_packs};
-pub use queue::{Job, claim, enqueue_finals, fail, finish, finish_choice, report_case};
+pub use queue::{
+    Job, claim, enqueue_finals, fail, finish, finish_choice, finish_tests, report_case, report_test,
+};
 pub use report::{CaseReport, TestReport};
 pub use sandbox::{Build, BuildFailure, Outcome, run_in_sandbox};
 pub use schedule::read_schedule;
