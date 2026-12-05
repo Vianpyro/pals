@@ -29,6 +29,13 @@ impl CaseReport {
     }
 }
 
+/// What a job reports as it goes: its build, then each visible case as it ends (ADR-0030)
+#[derive(Debug)]
+pub enum Reported<T> {
+    Build(BuildReport),
+    Case(T),
+}
+
 /// What a student is told of the job's compilation before its first case (ADR-0030)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildReport {

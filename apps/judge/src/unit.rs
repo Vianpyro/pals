@@ -6,7 +6,7 @@ use content::{Suite, Suites, TestName, Visibility};
 use contracts::Files;
 
 use crate::{
-    Build, BuildFailure, JobKind, Pack, Submission, TestReport, UnitRunner,
+    Build, BuildFailure, BuildReport, JobKind, Pack, Reported, Submission, TestReport, UnitRunner,
     judging::COMPILE_TIMEOUT,
     sandbox::{BUILD, Progress, Step, build_in_sandbox, run_suite_in_sandbox},
     suite::{Nonce, RunReader, TestResult, suite_source},
@@ -37,7 +37,7 @@ pub async fn judge_tests(
     files: &Files,
     tests: Tests<'_>,
     timeout: Duration,
-    report: impl AsyncFnMut(i32, &TestReport) -> io::Result<()>,
+    mut report: impl AsyncFnMut(Reported<(i32, &TestReport)>) -> io::Result<()>,
 ) -> io::Result<Tested> {
     let unit = pack.unit().ok_or_else(|| {
         io::Error::new(
@@ -49,7 +49,7 @@ pub async fn judge_tests(
     let container = format!("{name}-compile");
     let command = unit.compile_command(files);
     let step = Step::Compile;
-    let build = match build_in_sandbox(
+    let built = match build_in_sandbox(
         &container,
         pack,
         &submission,
@@ -59,11 +59,18 @@ pub async fn judge_tests(
     )
     .await?
     {
-        Ok(build) => build,
-        Err(failure) => return Ok(Tested::NotBuilt(failure)),
+        Ok(build) => link(name, pack, unit, &submission, tests)
+            .await?
+            .map(|programs| (build, programs)),
+        Err(failure) => Err(failure),
     };
-    let programs = match link(name, pack, unit, &submission, tests).await? {
-        Ok(programs) => programs,
+    // The compiler's warnings, or what failed: the linker's messages are shown only when it fails
+    if kind.reports(Visibility::Visible) {
+        let shown = BuildReport::new(built.as_ref().map(|(build, _)| build));
+        report(Reported::Build(shown)).await?;
+    }
+    let (build, programs) = match built {
+        Ok(built) => built,
         Err(failure) => return Ok(Tested::NotBuilt(failure)),
     };
 
@@ -139,7 +146,7 @@ struct Runs<'a, R> {
     report: R,
 }
 
-impl<R: AsyncFnMut(i32, &TestReport) -> io::Result<()>> Runs<'_, R> {
+impl<R: AsyncFnMut(Reported<(i32, &TestReport)>) -> io::Result<()>> Runs<'_, R> {
     /// A suite's tests, run again without those done after a crash or a timeout (ADR-0033)
     async fn suite(&mut self, suite: &Suite, program: &str) -> io::Result<()> {
         let visibility = suite.visibility();
@@ -220,7 +227,7 @@ impl<R: AsyncFnMut(i32, &TestReport) -> io::Result<()>> Runs<'_, R> {
         };
         if self.kind.reports(visibility) {
             let position = i32::try_from(self.reports.len()).map_err(io::Error::other)?;
-            (self.report)(position, &report).await?;
+            (self.report)(Reported::Case((position, &report))).await?;
         };
         self.reports.push(report);
         Ok(())
@@ -257,7 +264,7 @@ mod tests {
             &files.try_into().unwrap(),
             tests,
             Duration::from_secs(1),
-            async |_, _: &TestReport| Ok(()),
+            async |_| Ok(()),
         )
         .await;
         assert_matches!(judged, Err(error) if error.kind() == io::ErrorKind::InvalidData);

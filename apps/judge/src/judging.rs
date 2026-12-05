@@ -3,11 +3,11 @@
 use std::{io, time::Duration};
 
 use crate::{
-    Build, BuildFailure, CaseReport, JobKind, Pack, Submission, Verdict, case_verdict,
-    run_in_sandbox,
+    Build, BuildFailure, BuildReport, CaseReport, JobKind, Pack, Reported, Submission, Verdict,
+    case_verdict, run_in_sandbox,
     sandbox::{Step, build_in_sandbox},
 };
-use content::Case;
+use content::{Case, Visibility};
 use contracts::Files;
 
 pub(crate) const COMPILE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -31,14 +31,14 @@ pub async fn judge_cases(
     files: &Files,
     cases: &[Case],
     timeout: Duration,
-    mut report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
+    mut report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
 ) -> io::Result<Judged> {
     let submission = Submission::write(name, files)?;
     let stdio = pack.stdio();
     let build = if stdio.compiles() {
         let container = format!("{name}-compile");
         let command = stdio.compile_command(files);
-        match build_in_sandbox(
+        let built = build_in_sandbox(
             &container,
             pack,
             &submission,
@@ -46,8 +46,11 @@ pub async fn judge_cases(
             &command,
             COMPILE_TIMEOUT,
         )
-        .await?
-        {
+        .await?;
+        if kind.reports(Visibility::Visible) {
+            report(Reported::Build(BuildReport::new(built.as_ref()))).await?;
+        }
+        match built {
             Ok(build) => Some(build),
             Err(failure) => return Ok(Judged::NotBuilt(failure)),
         }
@@ -75,7 +78,7 @@ pub async fn judge_cases(
         .await?;
         let verdict = case_verdict(&outcome, &case.expected);
         if kind.reports(case.visibility) {
-            report(CaseReport::new(position, verdict, &outcome)).await?;
+            report(Reported::Case(CaseReport::new(position, verdict, &outcome))).await?;
         }
 
         failed |= verdict != Verdict::Passed;
@@ -111,7 +114,7 @@ mod tests {
         name: &str,
         kind: JobKind,
         code: &str,
-        report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
+        report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
     ) -> Vec<Verdict> {
         set_on_sum(name, kind, &files(&[("main.py", code)]), report).await
     }
@@ -120,7 +123,7 @@ mod tests {
         name: &str,
         kind: JobKind,
         files: &Files,
-        report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
+        report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
     ) -> Vec<Verdict> {
         match judged_on_sum(name, "python", kind, files, report).await {
             Judged::Ran { verdicts, .. } => verdicts,
@@ -133,7 +136,7 @@ mod tests {
         language: &str,
         kind: JobKind,
         files: &Files,
-        report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
+        report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
     ) -> Judged {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let cases = read_cases(&root.join("examples/content/exercises/sum/assessment")).unwrap();
@@ -157,7 +160,10 @@ mod tests {
     async fn check_reports_only_visible() {
         let mut reported = Vec::new();
         let verdicts = on_sum("reports-visible", JobKind::Check, SUM, async |report| {
-            reported.push(report);
+            match report {
+                Reported::Case(report) => reported.push(report),
+                Reported::Build(build) => panic!("{build:?}"),
+            }
             Ok(())
         })
         .await;
@@ -312,5 +318,47 @@ mod tests {
         };
         assert_eq!(verdicts, [Verdict::Passed; 5]);
         assert!(String::from_utf8_lossy(&diagnostics).contains("unused"));
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn check_reports_build_first() {
+        let main = C_SUM.replace("int main(void) {", "int main(void) { int unused;");
+        let set = files(&[
+            ("main.c", main.as_str()),
+            ("lib/add.h", "long long add(long long a, long long b);"),
+            (
+                "lib/add.c",
+                "long long add(long long a, long long b) { return a + b; }",
+            ),
+        ]);
+        let mut reported = Vec::new();
+        judged_on_sum("c-build", "c", JobKind::Check, &set, async |report| {
+            reported.push(report);
+            Ok(())
+        })
+        .await;
+        assert_matches!(
+            &reported[..],
+            [Reported::Build(BuildReport::Built { diagnostics, .. }), Reported::Case(_), Reported::Case(_)]
+                if diagnostics.contains("unused")
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn failed_build_is_reported() {
+        let set = files(&[("main.c", "int main(void) { return x; }")]);
+        let mut reported = Vec::new();
+        let judged = judged_on_sum("c-error", "c", JobKind::Precheck, &set, async |report| {
+            reported.push(report);
+            Ok(())
+        })
+        .await;
+        assert_matches!(judged, Judged::NotBuilt(BuildFailure::Failed { .. }));
+        assert_matches!(
+            &reported[..],
+            [Reported::Build(BuildReport::Failed { diagnostics, .. })] if diagnostics.contains("main.c")
+        );
     }
 }

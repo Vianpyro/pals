@@ -5,7 +5,8 @@ use std::{assert_matches, fmt::Display, fs, io, path::Path, time::Duration};
 use content::{Suite, Suites, Visibility};
 use contracts::{File, Files, Id};
 use judge::{
-    BuildFailure, JobKind, TestReport, TestResult, Tested, Tests, judge_tests, read_packs,
+    BuildFailure, BuildReport, JobKind, Reported, TestReport, TestResult, Tested, Tests,
+    judge_tests, read_packs,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(3);
@@ -18,7 +19,7 @@ const SUITES: [(Visibility, &[&str]); 2] = [
     (Visibility::Hidden, &["test_double", "test_negative"]),
 ];
 
-type Judged = Vec<(Id, Tested, Vec<i32>)>;
+type Judged = Vec<(Id, Tested, Vec<Reported<i32>>)>;
 
 fn invalid(error: impl Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
@@ -66,7 +67,8 @@ fn submission(dir: &Path) -> io::Result<Files> {
     Files::try_from(files).map_err(invalid)
 }
 
-// Each unit-test runner's judgement of its `conformance/unit/<folder>/`, and the positions it reported
+// Each unit-test runner's judgement of its `conformance/unit/<folder>/`, and its build and the
+// positions it reported
 async fn tested(folder: &str, kind: JobKind) -> io::Result<Judged> {
     let languages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/languages");
     let mut all = Vec::new();
@@ -90,8 +92,11 @@ async fn tested(folder: &str, kind: JobKind) -> io::Result<Judged> {
             &submission(&unit.join(folder))?,
             tests,
             TIMEOUT,
-            async |position: i32, _: &TestReport| {
-                reported.push(position);
+            async |report| {
+                reported.push(match report {
+                    Reported::Build(build) => Reported::Build(build),
+                    Reported::Case((position, _)) => Reported::Case(position),
+                });
                 Ok(())
             },
         )
@@ -210,7 +215,17 @@ async fn check_stops_at_hidden_failure() {
     let all = tested("negative", JobKind::Check).await.unwrap();
     assert_verdicts(&all, ["passed", "passed", "passed", "failed", "not-run"]);
     for (id, _, reported) in &all {
-        assert_eq!(reported, &[0, 1, 2], "{}", id.as_str());
+        assert_matches!(
+            &reported[..],
+            [
+                Reported::Build(BuildReport::Built { .. }),
+                Reported::Case(0),
+                Reported::Case(1),
+                Reported::Case(2)
+            ],
+            "{}",
+            id.as_str()
+        );
     }
 }
 
@@ -229,6 +244,20 @@ async fn missing_function_is_named() {
         assert!(
             diagnostics.contains("twice") && !diagnostics.contains("test"),
             "{}: {diagnostics}",
+            id.as_str()
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Docker with runsc"]
+async fn failed_link_is_reported() {
+    for (id, _, reported) in tested("missing", JobKind::Precheck).await.unwrap() {
+        assert_matches!(
+            &reported[..],
+            [Reported::Build(BuildReport::Failed { diagnostics, .. })]
+                if diagnostics.contains("twice") && !diagnostics.contains("test"),
+            "{}",
             id.as_str()
         );
     }

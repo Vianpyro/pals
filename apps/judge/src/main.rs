@@ -12,9 +12,10 @@ use std::{
 use content::{Case, Schedule, Suite, Suites, accessible_exercise, published_suites, read_cases};
 use contracts::{Files, Id, Work};
 use judge::{
-    CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, TestReport, TestResult, Tested, Tests,
-    Verdict, claim, enqueue_finals, fail, finish, finish_choice, finish_tests, grade, judge_cases,
-    judge_tests, read_choice_key, read_packs, read_schedule, report_case, report_test,
+    CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, TestReport, TestResult, Tested,
+    Tests, Verdict, claim, enqueue_finals, fail, finish, finish_choice, finish_tests, grade,
+    judge_cases, judge_tests, read_choice_key, read_packs, read_schedule, report_build,
+    report_case, report_test,
 };
 use sqlx::{Connection, PgConnection, types::Uuid};
 use tokio::time;
@@ -98,10 +99,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         // A sandbox failure stops the judge rather than failing every job it claims
         let finished = match plan {
             Plan::Cases(cases) => {
-                let verdicts = judge(&job, pack, files, &cases, async |report| {
-                    report_case(&mut connection, job.id, &report)
-                        .await
-                        .map_err(io::Error::other)?;
+                let verdicts = judge(&job, pack, files, &cases, async |reported| {
+                    match reported {
+                        Reported::Build(build) => {
+                            report_build(&mut connection, job.id, &build).await
+                        }
+                        Reported::Case(case) => report_case(&mut connection, job.id, &case).await,
+                    }
+                    .map_err(io::Error::other)?;
                     Ok(())
                 })
                 .await?;
@@ -112,10 +117,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     dir: &dir,
                     suites: &suites,
                 };
-                let reports = unit_tests(&job, pack, files, tests, async |position, report| {
-                    report_test(&mut connection, job.id, position, report)
-                        .await
-                        .map_err(io::Error::other)?;
+                let reports = unit_tests(&job, pack, files, tests, async |reported| {
+                    match reported {
+                        Reported::Build(build) => {
+                            report_build(&mut connection, job.id, &build).await
+                        }
+                        Reported::Case((position, test)) => {
+                            report_test(&mut connection, job.id, position, test).await
+                        }
+                    }
+                    .map_err(io::Error::other)?;
                     Ok(())
                 })
                 .await?;
@@ -285,7 +296,7 @@ async fn judge(
     pack: &Pack,
     files: &Files,
     cases: &[Case],
-    report: impl AsyncFnMut(CaseReport) -> io::Result<()>,
+    report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
 ) -> io::Result<Vec<Verdict>> {
     let name = format!("judge-{}", job.id);
     Ok(
@@ -302,7 +313,7 @@ async fn unit_tests(
     pack: &Pack,
     files: &Files,
     tests: Tests<'_>,
-    report: impl AsyncFnMut(i32, &TestReport) -> io::Result<()>,
+    report: impl AsyncFnMut(Reported<(i32, &TestReport)>) -> io::Result<()>,
 ) -> io::Result<Vec<TestReport>> {
     let name = format!("judge-{}", job.id);
     Ok(

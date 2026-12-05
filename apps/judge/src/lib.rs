@@ -25,7 +25,7 @@ pub use queue::{
     Job, claim, enqueue_finals, fail, finish, finish_choice, finish_tests, report_build,
     report_case, report_test,
 };
-pub use report::{BuildReport, CaseReport, TestReport};
+pub use report::{BuildReport, CaseReport, Reported, TestReport};
 pub use sandbox::{Build, BuildFailure, Outcome, run_in_sandbox};
 pub use schedule::read_schedule;
 pub use stdio::case_verdict;
