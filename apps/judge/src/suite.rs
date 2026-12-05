@@ -4,7 +4,7 @@ use std::io;
 
 use content::{Suite, TestName};
 
-use crate::sandbox::TESTS;
+use crate::{Verdict, report::shown, sandbox::TESTS};
 
 /// Starts each line of the tests' main, so that a line the student's code prints is not read (ADR-0045)
 pub(crate) struct Nonce(String);
@@ -25,12 +25,31 @@ impl Nonce {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TestResult {
     Passed,
-    /// The assertion's message, as the framework wrote it
+    /// The assertion's message, as the framework wrote it, cut to fit a case's row (ADR-0042)
     Failed(String),
     Crashed,
     TimedOut,
     /// Left out: past a failure, a check runs no more hidden test (ADR-0040)
     NotRun,
+}
+
+impl TestResult {
+    pub fn verdict(&self) -> Verdict {
+        match self {
+            Self::Passed => Verdict::Passed,
+            Self::Failed(_) => Verdict::Failed,
+            Self::Crashed => Verdict::Crashed,
+            Self::TimedOut => Verdict::TimedOut,
+            Self::NotRun => Verdict::NotRun,
+        }
+    }
+
+    pub fn message(&self) -> Option<&str> {
+        match self {
+            Self::Failed(message) => Some(message),
+            _ => None,
+        }
+    }
 }
 
 /// How a run of the tests' program ended
@@ -88,7 +107,7 @@ fn result_of(line: &str, name: &TestName) -> Option<TestResult> {
     }
     match verdict {
         "passed" if message.is_empty() => Some(TestResult::Passed),
-        "failed" => Some(TestResult::Failed(message.to_string())),
+        "failed" => Some(TestResult::Failed(shown(message.as_bytes()).0)),
         _ => None,
     }
 }
@@ -253,6 +272,37 @@ mod tests {
             read(&nonce, &asked(&["test_a"]), &output, End::Exited),
             [TestResult::Failed("Expected 'a\u{fffd}b'".to_string())]
         );
+    }
+
+    #[test]
+    fn message_fits_a_case_row() {
+        let nonce = Nonce::new().unwrap();
+        let mut output = format!("{} failed test_a a\0b", nonce.as_str()).into_bytes();
+        output.extend(vec![b'x'; 1024 * 1024]);
+        output.push(b'\n');
+        let [TestResult::Failed(message)] =
+            &read(&nonce, &asked(&["test_a"]), &output, End::Exited)[..]
+        else {
+            panic!("not one failure");
+        };
+        assert!(message.starts_with("a\u{fffd}b"), "{}", &message[..8]);
+        assert_eq!(message.len(), 64 * 1024);
+    }
+
+    #[test]
+    fn result_gives_verdict_and_message() {
+        let failed = TestResult::Failed("Expected 7 Was 0".to_string());
+        assert_eq!(failed.verdict(), Verdict::Failed);
+        assert_eq!(failed.message(), Some("Expected 7 Was 0"));
+        for (result, verdict) in [
+            (TestResult::Passed, Verdict::Passed),
+            (TestResult::Crashed, Verdict::Crashed),
+            (TestResult::TimedOut, Verdict::TimedOut),
+            (TestResult::NotRun, Verdict::NotRun),
+        ] {
+            assert_eq!(result.verdict(), verdict);
+            assert_eq!(result.message(), None);
+        }
     }
 
     #[test]

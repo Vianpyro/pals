@@ -29,7 +29,7 @@ impl CaseReport {
 
 // PostgreSQL `text` refuses NULL and invalid UTF-8 and a database error stops the judge:
 // Without this, a program printing `\0` could stop it
-fn shown(output: &[u8]) -> (String, bool) {
+pub(crate) fn shown(output: &[u8]) -> (String, bool) {
     let kept = &output[..output.len().min(MAX_SHOWN)];
     let mut text = String::from_utf8_lossy(kept).replace('\0', "\u{FFFD}");
     let end = text.floor_char_boundary(MAX_SHOWN);
