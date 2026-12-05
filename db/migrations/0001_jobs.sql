@@ -23,6 +23,12 @@ CREATE TYPE case_verdict AS ENUM (
     'not-run'
 );
 
+CREATE TYPE build_outcome AS ENUM (
+    'built',
+    'failed',
+    'timed-out'
+);
+
 CREATE TABLE jobs (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     contract integer NOT NULL CHECK (contract > 0),
@@ -61,6 +67,16 @@ CREATE TABLE job_cases (
     CONSTRAINT job_cases_output_or_test CHECK (num_nonnulls(actual, name) = 1 AND (actual IS NULL) = (truncated IS NULL)),
     CONSTRAINT job_cases_verdict_of_kind CHECK (CASE WHEN name IS NULL THEN verdict <> 'failed' ELSE verdict <> 'wrong-answer' END),
     CONSTRAINT job_cases_message_when_failed CHECK ((message IS NOT NULL) = (verdict = 'failed'))
+);
+
+-- A job's compilation, reported before its first case; a pack without one reports none (ADR-0030)
+CREATE TABLE job_builds (
+    job uuid PRIMARY KEY REFERENCES jobs ON DELETE CASCADE,
+    outcome build_outcome NOT NULL,
+    diagnostics text CHECK (octet_length(diagnostics) <= 64 * 1024), -- (ADR-0042)
+    truncated boolean,
+
+    CONSTRAINT job_builds_diagnostics_unless_timed_out CHECK ((diagnostics IS NULL) = (outcome = 'timed-out') AND (diagnostics IS NULL) = (truncated IS NULL))
 );
 
 CREATE INDEX jobs_waiting_idx ON jobs (enqueued_at, id) WHERE state = 'waiting';

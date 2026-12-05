@@ -2,7 +2,7 @@
 
 use content::TestName;
 
-use crate::{Outcome, TestResult, Verdict};
+use crate::{Build, BuildFailure, Outcome, TestResult, Verdict};
 
 const MAX_SHOWN: usize = 64 * 1024;
 
@@ -29,6 +29,42 @@ impl CaseReport {
     }
 }
 
+/// What a student is told of the job's compilation before its first case (ADR-0030)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BuildReport {
+    Built {
+        diagnostics: String,
+        truncated: bool,
+    },
+    Failed {
+        diagnostics: String,
+        truncated: bool,
+    },
+    TimedOut,
+}
+
+impl BuildReport {
+    pub fn new(build: Result<&Build, &BuildFailure>) -> Self {
+        match build {
+            Ok(Build { diagnostics }) => {
+                let (diagnostics, truncated) = shown(diagnostics);
+                Self::Built {
+                    diagnostics,
+                    truncated,
+                }
+            }
+            Err(BuildFailure::Failed { diagnostics }) => {
+                let (diagnostics, truncated) = shown(diagnostics);
+                Self::Failed {
+                    diagnostics,
+                    truncated,
+                }
+            }
+            Err(BuildFailure::TimedOut) => Self::TimedOut,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestReport {
     pub name: TestName,
@@ -49,6 +85,7 @@ pub(crate) fn shown(output: &[u8]) -> (String, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn a_short_output_is_kept_as_it_is() {
@@ -99,5 +136,30 @@ mod tests {
         let report = CaseReport::new(0, Verdict::TimedOut, &Outcome::TimedOut);
         assert_eq!(report.actual, "");
         assert!(!report.truncated);
+    }
+
+    #[test]
+    fn build_report_is_shown() {
+        let build = Build {
+            diagnostics: b"main.c:3: warning\0".to_vec(),
+        };
+        assert_eq!(
+            BuildReport::new(Ok(&build)),
+            BuildReport::Built {
+                diagnostics: "main.c:3: warning\u{FFFD}".to_owned(),
+                truncated: false
+            }
+        );
+        let failed = BuildFailure::Failed {
+            diagnostics: vec![b'a'; MAX_SHOWN + 1],
+        };
+        assert_matches!(
+            BuildReport::new(Err(&failed)),
+            BuildReport::Failed { diagnostics, truncated: true } if diagnostics.len() == MAX_SHOWN
+        );
+        assert_eq!(
+            BuildReport::new(Err(&BuildFailure::TimedOut)),
+            BuildReport::TimedOut
+        );
     }
 }

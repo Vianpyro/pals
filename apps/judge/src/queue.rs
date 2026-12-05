@@ -7,7 +7,7 @@ use sqlx::{
     types::{Uuid, time::OffsetDateTime},
 };
 
-use crate::{CaseReport, JobKind, TestReport, Verdict, read_schedule};
+use crate::{BuildReport, CaseReport, JobKind, TestReport, Verdict, read_schedule};
 
 #[derive(Debug)]
 pub struct Job {
@@ -68,6 +68,41 @@ pub async fn finish_choice(
         r#"SELECT finish_choice($1, $2) AS "finished!""#,
         job,
         i16::from(score),
+    )
+    .fetch_one(connection)
+    .await
+}
+
+#[derive(sqlx::Type, Clone, Copy)]
+#[sqlx(type_name = "build_outcome", rename_all = "kebab-case")]
+enum BuildOutcome {
+    Built,
+    Failed,
+    TimedOut,
+}
+
+pub async fn report_build(
+    connection: &mut PgConnection,
+    job: Uuid,
+    report: &BuildReport,
+) -> sqlx::Result<bool> {
+    let (outcome, diagnostics, truncated) = match report {
+        BuildReport::Built {
+            diagnostics,
+            truncated,
+        } => (BuildOutcome::Built, Some(diagnostics), Some(*truncated)),
+        BuildReport::Failed {
+            diagnostics,
+            truncated,
+        } => (BuildOutcome::Failed, Some(diagnostics), Some(*truncated)),
+        BuildReport::TimedOut => (BuildOutcome::TimedOut, None, None),
+    };
+    sqlx::query_scalar!(
+        r#"SELECT report_build($1, $2, $3, $4) AS "reported!""#,
+        job,
+        outcome as BuildOutcome,
+        diagnostics,
+        truncated
     )
     .fetch_one(connection)
     .await
@@ -1148,5 +1183,129 @@ mod tests {
         save_draft(&pool, "etudiant2", "print(2)").await;
         enqueue_finals_as_judge(&pool).await;
         assert_eq!(final_authors(&pool).await, ["etudiant1"]);
+    }
+
+    fn failed_build() -> BuildReport {
+        BuildReport::Failed {
+            diagnostics: "main.c:3: error".to_owned(),
+            truncated: false,
+        }
+    }
+
+    async fn report_build_as_judge(pool: &PgPool, job: Uuid, report: &BuildReport) -> bool {
+        let mut transaction = begin_as(pool, AS_JUDGE).await;
+        let reported = report_build(&mut transaction, job, report).await.unwrap();
+        transaction.commit().await.unwrap();
+        reported
+    }
+
+    async fn reported_build(pool: &PgPool, job: Uuid) -> Option<(String, Option<String>)> {
+        sqlx::query_as("SELECT outcome::text, diagnostics FROM job_builds WHERE job = $1")
+            .bind(job)
+            .fetch_optional(pool)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn running_job_reports_build(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        assert!(report_build_as_judge(&pool, job, &BuildReport::TimedOut).await);
+        assert!(report_build_as_judge(&pool, job, &failed_build()).await);
+        assert_eq!(
+            reported_build(&pool, job).await,
+            Some(("failed".into(), Some("main.c:3: error".into())))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn timed_out_build_says_nothing(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        assert!(report_build_as_judge(&pool, job, &BuildReport::TimedOut).await);
+        assert_eq!(
+            reported_build(&pool, job).await,
+            Some(("timed-out".into(), None))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn build_row_is_checked(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        for (outcome, diagnostics, truncated) in [
+            ("timed-out", Some("x"), Some(false)),
+            ("failed", None, None),
+            ("built", Some("x"), None),
+        ] {
+            let error =
+                sqlx::query("INSERT INTO job_builds VALUES ($1, $2::build_outcome, $3, $4)")
+                    .bind(job)
+                    .bind(outcome)
+                    .bind(diagnostics)
+                    .bind(truncated)
+                    .execute(&pool)
+                    .await
+                    .unwrap_err();
+            let code = error.as_database_error().and_then(|error| error.code());
+            assert_eq!(code.as_deref(), Some("23514"), "{outcome}");
+        }
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn only_running_job_builds(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        assert!(!report_build_as_judge(&pool, job, &failed_build()).await);
+
+        claim_as_judge(&pool).await;
+        assert!(finish_as_judge(&pool, job, &[Verdict::Passed]).await);
+        assert!(!report_build_as_judge(&pool, job, &failed_build()).await);
+
+        assert_eq!(reported_build(&pool, job).await, None);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn only_the_judge_reports_build(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let mut transaction = begin_as(&pool, AS_API).await;
+        let error = report_build(&mut transaction, job, &failed_build())
+            .await
+            .unwrap_err();
+        assert_denied(&error);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn reclaimed_job_loses_build(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        report_build_as_judge(&pool, job, &failed_build()).await;
+        expire(&pool, job).await;
+        assert_eq!(claim_as_judge(&pool).await, Some(job));
+        assert_eq!(reported_build(&pool, job).await, None);
     }
 }
