@@ -1,6 +1,6 @@
 //! An exercise's manifest, `exercise.toml` (ADR-0048)
 
-use std::{fs, num::NonZeroU32, path::Path};
+use std::{fs, path::Path};
 
 use contracts::Id;
 use serde::Deserialize;
@@ -31,9 +31,6 @@ pub enum Family {
 pub struct Code {
     pub compare: Compare,
     pub visible_cases: VisibleCases,
-    /// Absent: the judge's own limit
-    pub time_ms: Option<NonZeroU32>,
-    pub memory_mib: Option<NonZeroU32>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -86,8 +83,8 @@ struct RawCode {
     compare: Compare,
     #[serde(default)]
     visible_cases: VisibleCases,
-    time_ms: Option<NonZeroU32>,
-    memory_mib: Option<NonZeroU32>,
+    time_ms: Option<Unsupported>,
+    memory_mib: Option<Unsupported>,
     languages: Option<Unsupported>,
     libraries: Option<Unsupported>,
     files: Option<Unsupported>,
@@ -101,8 +98,6 @@ impl From<RawCode> for Code {
         Self {
             compare: raw.compare,
             visible_cases: raw.visible_cases,
-            time_ms: raw.time_ms,
-            memory_mib: raw.memory_mib,
         }
     }
 }
@@ -157,8 +152,6 @@ mod tests {
                 family: Family::Code(Code {
                     compare: Compare::Lines,
                     visible_cases: VisibleCases::Examples,
-                    time_ms: None,
-                    memory_mib: None,
                 }),
             }
         );
@@ -173,8 +166,6 @@ tags = ["arrays-2d", "loops"]
 [code]
 compare = "lines"
 visible_cases = "graded"
-time_ms = 1000
-memory_mib = 256
 "#;
         let manifest = read_manifest(&exercise_with("manifest-full", text)).unwrap();
         assert_eq!(
@@ -183,8 +174,6 @@ memory_mib = 256
         );
         let Family::Code(code) = manifest.family;
         assert_eq!(code.visible_cases, VisibleCases::Graded);
-        assert_eq!(code.time_ms, NonZeroU32::new(1000));
-        assert_eq!(code.memory_mib, NonZeroU32::new(256));
     }
 
     #[test]
@@ -243,8 +232,15 @@ memory_mib = 256
     }
 
     #[test]
-    fn zero_limit_is_refused() {
-        refusal("manifest-zero", "title = \"Sum\"\n[code]\ntime_ms = 0\n");
+    fn limits_not_yet_supported() {
+        for limit in ["time_ms = 1000", "memory_mib = 256"] {
+            let found = refusal(
+                "manifest-limit",
+                &format!("title = \"Sum\"\n[code]\n{limit}\n"),
+            );
+            assert!(found.message.contains("not yet supported"), "{limit}");
+            assert_eq!(line(&found), Some(3));
+        }
     }
 
     #[test]
