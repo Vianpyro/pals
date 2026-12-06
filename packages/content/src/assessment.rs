@@ -137,10 +137,17 @@ mod tests {
     type Files<'a> = &'a [(&'a str, &'a str)];
 
     const SIMPLEST: &str = "[[case]]\nname = \"simplest\"\ntitle = \"Simplest\"\n";
+    const VALIDATOR: &str =
+        "[[case]]\nname = \"validator\"\ntitle = \"Validator\"\nvalidates = \"simplest\"\n";
     const VISIBLE: Files = &[
         ("visible/cases.toml", SIMPLEST),
         ("visible/simplest.in", "1 2\n"),
         ("visible/simplest.out", "3\n"),
+    ];
+    const HIDDEN: Files = &[
+        ("hidden/cases.toml", VALIDATOR),
+        ("hidden/validator.in", "5 6\n"),
+        ("hidden/validator.out", "11\n"),
     ];
 
     fn exercise(name: &str, parts: &[Files]) -> PathBuf {
@@ -346,6 +353,26 @@ mod tests {
     }
 
     #[test]
+    fn undeclared_file_refused() {
+        let exercise = exercise("undeclared", &[VISIBLE, &[("visible/extra.in", "")]]);
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("visible/extra.in", None, "not declared")],
+        );
+    }
+
+    #[test]
+    fn translation_not_yet_supported() {
+        let exercise = exercise("translation", &[VISIBLE, &[("visible/cases.en.toml", "")]]);
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("visible/cases.en.toml", None, "not yet supported")],
+        );
+    }
+
+    #[test]
     fn empty_list_refused() {
         let exercise = exercise("empty-list", &[&[("visible/cases.toml", "")]]);
         assert_refused(
@@ -422,6 +449,29 @@ mod tests {
             &exercise,
             Graded,
             &[("visible/cases.toml", Some(3), "one line")],
+        );
+    }
+
+    #[test]
+    fn file_errors_reported_together() {
+        let exercise = exercise(
+            "together",
+            &[
+                &[
+                    ("visible/cases.toml", SIMPLEST),
+                    ("visible/simplest.in", "1 2\n"),
+                ],
+                HIDDEN,
+                &[("hidden/stray.out", "")],
+            ],
+        );
+        assert_refused(
+            &exercise,
+            Examples,
+            &[
+                ("hidden/stray.out", None, "not declared"),
+                ("visible/cases.toml", Some(2), "simplest.out"),
+            ],
         );
     }
 }

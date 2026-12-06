@@ -1,6 +1,8 @@
-//! One visibility's `cases.toml` and the data files beside it (ADR-0048)
+//! One visibility's `cases.toml` and the data files beside it, checked both ways (ADR-0048)
 
 use std::{
+    collections::BTreeSet,
+    ffi::{OsStr, OsString},
     fs, io,
     num::NonZeroU32,
     ops::Range,
@@ -80,6 +82,7 @@ impl CaseList {
         if raw.cases.is_empty() {
             found.push(Diagnostic::file(&list.file, "declares no case"));
         }
+        undeclared(dir, &data_files(&raw.cases), found);
         list.groups = raw.groups;
         list.cases = raw
             .cases
@@ -140,5 +143,40 @@ fn exists(dir: &Path, found: &mut Vec<Diagnostic>) -> bool {
             found.push(Diagnostic::file(dir, error.to_string()));
             false
         }
+    }
+}
+
+fn data_files(cases: &[RawCase]) -> BTreeSet<OsString> {
+    let data = cases.iter().flat_map(|case| {
+        let name = case.name.get_ref().as_str();
+        [format!("{name}.in"), format!("{name}.out")]
+    });
+    data.chain([LIST.to_owned()]).map(OsString::from).collect()
+}
+
+fn undeclared(dir: &Path, declared: &BTreeSet<OsString>, found: &mut Vec<Diagnostic>) {
+    let names = fs::read_dir(dir).and_then(|entries| {
+        entries
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<io::Result<BTreeSet<_>>>()
+    });
+    match names {
+        Ok(names) => {
+            for name in names.difference(declared) {
+                found.push(Diagnostic::file(&dir.join(name), refusal(name)));
+            }
+        }
+        Err(error) => found.push(Diagnostic::file(dir, error.to_string())),
+    }
+}
+
+fn refusal(name: &OsStr) -> &'static str {
+    let translation = name
+        .to_str()
+        .is_some_and(|name| name.starts_with("cases.") && name.ends_with(".toml"));
+    if translation {
+        "a translation: not yet supported"
+    } else {
+        "not declared in `cases.toml`"
     }
 }
