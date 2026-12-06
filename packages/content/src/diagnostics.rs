@@ -78,6 +78,14 @@ impl Diagnostics {
     pub fn as_slice(&self) -> &[Diagnostic] {
         &self.0
     }
+
+    pub(crate) fn check(found: Vec<Diagnostic>) -> Result<(), Self> {
+        if found.is_empty() {
+            Ok(())
+        } else {
+            Err(Self(found))
+        }
+    }
 }
 
 impl From<Diagnostic> for Diagnostics {
@@ -129,5 +137,12 @@ mod tests {
         let found = Diagnostic::toml(Path::new("x.toml"), text, &error);
         assert_eq!(found.at.map(|at| at.line.get()), Some(2));
         assert_eq!(found.message, error.message());
+    }
+
+    #[test]
+    fn check_fails_on_any_finding() {
+        assert_eq!(Diagnostics::check(Vec::new()), Ok(()));
+        let found = Diagnostics::check(vec![diagnostic(None)]).unwrap_err();
+        assert_eq!(found.as_slice(), [diagnostic(None)]);
     }
 }

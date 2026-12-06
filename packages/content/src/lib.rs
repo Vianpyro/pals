@@ -1,5 +1,6 @@
 //! Active release reader and the single opening rule.
 
+pub mod assessment;
 mod cases;
 mod catalog;
 mod contest;

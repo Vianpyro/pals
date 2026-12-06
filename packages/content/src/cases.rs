@@ -86,7 +86,7 @@ fn inputs(dir: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 // Untrusted content
-fn read_case_file(path: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn read_case_file(path: &Path) -> io::Result<Vec<u8>> {
     let metadata = fs::symlink_metadata(path).map_err(|error| located(path, error))?;
     (metadata.is_file() && metadata.len() <= MAX_CASE_FILE).ok_or_else(|| {
         invalid(
