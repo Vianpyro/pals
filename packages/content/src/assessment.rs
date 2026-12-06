@@ -64,6 +64,27 @@ pub struct Group {
     pub weight: NonZeroU32,
 }
 
+impl Assessment {
+    pub fn into_cases(self) -> Vec<(Visibility, Case)> {
+        let (visible, hidden) = match self {
+            Self::Examples { examples, hidden } => (examples, hidden),
+            Self::Graded { visible, hidden } => (visible.into_cases(), hidden),
+        };
+        let visible = visible.into_iter().map(|case| (Visibility::Visible, case));
+        let hidden = hidden
+            .into_cases()
+            .into_iter()
+            .map(|case| (Visibility::Hidden, case));
+        visible.chain(hidden).collect()
+    }
+}
+
+impl Scored {
+    fn into_cases(self) -> Vec<Case> {
+        self.cases.into_iter().map(|scored| scored.case).collect()
+    }
+}
+
 pub fn read_assessment(exercise: &Path, mode: VisibleCases) -> Result<Assessment, Diagnostics> {
     let dir = exercise.join("assessment");
     let mut found = Vec::new();

@@ -1,7 +1,8 @@
 //! What an author must fix in a content file, each with its place, all at once (ADR-0048)
 
 use std::{
-    fmt,
+    error::Error,
+    fmt, io,
     num::NonZeroUsize,
     ops::Range,
     path::{Path, PathBuf},
@@ -91,6 +92,26 @@ impl Diagnostics {
 impl From<Diagnostic> for Diagnostics {
     fn from(diagnostic: Diagnostic) -> Self {
         Self(vec![diagnostic])
+    }
+}
+
+impl fmt::Display for Diagnostics {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (index, diagnostic) in self.0.iter().enumerate() {
+            if index > 0 {
+                writeln!(f)?;
+            }
+            write!(f, "{diagnostic}")?;
+        }
+        Ok(())
+    }
+}
+
+impl Error for Diagnostics {}
+
+impl From<Diagnostics> for io::Error {
+    fn from(diagnostics: Diagnostics) -> Self {
+        Self::new(io::ErrorKind::InvalidData, diagnostics)
     }
 }
 
