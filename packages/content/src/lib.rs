@@ -1,7 +1,6 @@
 //! Active release reader and the single opening rule.
 
 pub mod assessment;
-mod cases;
 mod catalog;
 mod contest;
 mod diagnostics;
@@ -15,8 +14,8 @@ mod reserved;
 mod schedule;
 mod suites;
 mod title;
+mod visibility;
 
-pub use cases::{Case, MAX_CASE_FILE, Visibility, read_cases, visible_cases};
 pub use catalog::exercises;
 pub use contest::{Contest, Sitting, Slot, contest};
 pub use diagnostics::{Diagnostic, Diagnostics, Position};
@@ -30,6 +29,7 @@ pub use schedule::{
 };
 pub use suites::{InvalidSuite, InvalidSuites, InvalidTestName, Suite, Suites, TestName};
 pub use title::Title;
+pub use visibility::Visibility;
 
 #[cfg(test)]
 mod fixtures;

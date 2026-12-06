@@ -38,7 +38,7 @@ const PIDS: &str = "64";
 pub(super) const MAX_OUTPUT: u64 = 16 * 1024 * 1024;
 
 // An expected output the sandbox cuts could never match
-const _: () = assert!(content::MAX_CASE_FILE <= MAX_OUTPUT);
+const _: () = assert!(content::assessment::MAX_CASE_FILE <= MAX_OUTPUT);
 
 // What a student reads of the compiler, and the largest file it may write
 const MAX_DIAGNOSTICS: u64 = 64 * 1024;

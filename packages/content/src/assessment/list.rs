@@ -13,7 +13,8 @@ use contracts::Id;
 use serde::Deserialize;
 use toml::Spanned;
 
-use crate::{cases::read_case_file, diagnostics::Diagnostic, reserved::Unsupported, title::Title};
+use super::MAX_CASE_FILE;
+use crate::{diagnostics::Diagnostic, reserved::Unsupported, title::Title};
 
 const LIST: &str = "cases.toml";
 
@@ -97,7 +98,7 @@ impl CaseList {
     }
 
     fn parse(&mut self, found: &mut Vec<Diagnostic>) -> Option<RawList> {
-        let text = match read_case_file(&self.file).map(String::from_utf8) {
+        let text = match read_file(&self.file).map(String::from_utf8) {
             Ok(Ok(text)) => text,
             Ok(Err(_)) => {
                 found.push(Diagnostic::file(&self.file, "not UTF-8"));
@@ -117,8 +118,11 @@ impl CaseList {
     fn data(&self, dir: &Path, declared: RawCase, found: &mut Vec<Diagnostic>) -> Option<Listed> {
         let name = declared.name.get_ref().as_str();
         let mut read = |extension: &str| {
-            read_case_file(&dir.join(format!("{name}.{extension}")))
-                .map_err(|error| found.push(self.at(declared.name.span(), error.to_string())))
+            let file = format!("{name}.{extension}");
+            read_file(&dir.join(&file))
+                .map_err(|error| {
+                    found.push(self.at(declared.name.span(), format!("{file}: {error}")))
+                })
                 .ok()
         };
         let input = read("in");
@@ -154,13 +158,14 @@ fn data_files(cases: &[RawCase]) -> BTreeSet<OsString> {
     data.chain([LIST.to_owned()]).map(OsString::from).collect()
 }
 
+fn names(dir: &Path) -> io::Result<BTreeSet<OsString>> {
+    fs::read_dir(dir)?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect()
+}
+
 fn undeclared(dir: &Path, declared: &BTreeSet<OsString>, found: &mut Vec<Diagnostic>) {
-    let names = fs::read_dir(dir).and_then(|entries| {
-        entries
-            .map(|entry| entry.map(|entry| entry.file_name()))
-            .collect::<io::Result<BTreeSet<_>>>()
-    });
-    match names {
+    match names(dir) {
         Ok(names) => {
             for name in names.difference(declared) {
                 found.push(Diagnostic::file(&dir.join(name), refusal(name)));
@@ -179,4 +184,38 @@ fn refusal(name: &OsStr) -> &'static str {
     } else {
         "not declared in `cases.toml`"
     }
+}
+
+/// Data beside `visible/` and `hidden/` would never run
+pub(super) fn misplaced(assessment: &Path, found: &mut Vec<Diagnostic>) {
+    match names(assessment) {
+        Ok(names) => {
+            for name in names.iter().filter(|name| is_data(name)) {
+                found.push(Diagnostic::file(
+                    &assessment.join(name),
+                    "belongs in `visible/` or `hidden/`",
+                ));
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => found.push(Diagnostic::file(assessment, error.to_string())),
+    }
+}
+
+fn is_data(name: &OsStr) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|extension| extension == "in" || extension == "out")
+}
+
+// Untrusted content
+fn read_file(path: &Path) -> io::Result<Vec<u8>> {
+    let metadata = fs::symlink_metadata(path)?;
+    (metadata.is_file() && metadata.len() <= MAX_CASE_FILE).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("not a regular file of at most {MAX_CASE_FILE} bytes"),
+        )
+    })?;
+    fs::read(path)
 }

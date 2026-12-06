@@ -16,7 +16,10 @@ use crate::{
     diagnostics::{Diagnostic, Diagnostics},
     title::Title,
 };
-use list::{CaseList, Listed};
+use list::{CaseList, Listed, misplaced};
+
+// The judge keeps at least this much output, so any expected output can match
+pub const MAX_CASE_FILE: u64 = 16 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Assessment {
@@ -88,6 +91,7 @@ impl Scored {
 pub fn read_assessment(exercise: &Path, mode: VisibleCases) -> Result<Assessment, Diagnostics> {
     let dir = exercise.join("assessment");
     let mut found = Vec::new();
+    misplaced(&dir, &mut found);
     let visible = CaseList::read(&dir.join(Visibility::Visible.dir()), &mut found);
     let hidden = CaseList::read(&dir.join(Visibility::Hidden.dir()), &mut found);
     Diagnostics::check(found)?;
@@ -584,6 +588,47 @@ mod tests {
             Graded,
             &[("visible/cases.toml", Some(2), "not a regular file")],
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_directory_refused() {
+        let exercise = exercise("linked-dir", &[VISIBLE]);
+        let assessment = exercise.join("assessment");
+        fs::rename(assessment.join("visible"), exercise.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink("../elsewhere", assessment.join("visible")).unwrap();
+        assert_refused(&exercise, Graded, &[("visible", None, "directory")]);
+    }
+
+    #[test]
+    fn oversized_data_refused() {
+        let exercise = exercise("oversized", &[VISIBLE]);
+        fs::File::create(exercise.join("assessment/visible/simplest.in"))
+            .unwrap()
+            .set_len(MAX_CASE_FILE + 1)
+            .unwrap();
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("visible/cases.toml", Some(2), "simplest.in: not a regular")],
+        );
+    }
+
+    #[test]
+    fn misplaced_data_refused() {
+        let exercise = exercise("misplaced", &[VISIBLE, &[("1.in", ""), ("1.out", "")]]);
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("1.in", None, "belongs in"), ("1.out", None, "belongs in")],
+        );
+    }
+
+    #[test]
+    fn path_is_said_once() {
+        let exercise = exercise("said-once", &[&VISIBLE[1..]]);
+        let diagnostics = read_assessment(&exercise, Graded).unwrap_err();
+        assert_eq!(diagnostics.to_string().matches("cases.toml").count(), 1);
     }
 
     #[test]

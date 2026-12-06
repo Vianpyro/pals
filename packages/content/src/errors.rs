@@ -2,10 +2,6 @@
 
 use std::{io, path::Path};
 
-pub(crate) fn located(path: &Path, error: io::Error) -> io::Error {
-    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
-}
-
 pub(crate) fn invalid(path: &Path, reason: &str) -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
