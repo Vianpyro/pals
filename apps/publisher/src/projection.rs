@@ -22,9 +22,9 @@ pub fn projection(content: &Path) -> io::Result<Projection> {
         files.insert(published.to_path_buf(), fs::read(&file)?);
 
         let dir = exercise.strip_prefix(content).map_err(io::Error::other)?;
-        files.insert(dir.join(CASES), visible_cases_json(&exercise)?);
-
         let suites = unit_suites(&exercise)?;
+        files.insert(dir.join(CASES), visible_cases_json(&exercise, &suites)?);
+
         if !suites.is_empty() {
             let json = serde_json::to_vec(&suites).map_err(io::Error::other)?;
             files.insert(dir.join(SUITES), json);
@@ -37,6 +37,7 @@ pub fn projection(content: &Path) -> io::Result<Projection> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use content::MANIFEST;
 
     fn example_content() -> &'static Path {
         Path::new(concat!(
@@ -72,6 +73,7 @@ mod tests {
         let exercise = content.join("exercises/calc");
         fs::create_dir_all(exercise.join("assessment/c/hidden")).unwrap();
         fs::write(exercise.join("statement.md"), "# Calc").unwrap();
+        fs::write(exercise.join(MANIFEST), "title = \"Calc\"\n[code]\n").unwrap();
         fs::write(
             exercise.join("assessment/c/hidden/test_calc.c"),
             "void test_add(void) {}\n",
