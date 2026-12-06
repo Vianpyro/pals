@@ -2,9 +2,10 @@
 
 mod list;
 
-use std::{num::NonZeroU32, path::Path};
+use std::{collections::BTreeSet, num::NonZeroU32, path::Path};
 
 use contracts::Id;
+use toml::Spanned;
 
 use crate::{
     Visibility, VisibleCases,
@@ -73,6 +74,7 @@ pub fn read_assessment(exercise: &Path, mode: VisibleCases) -> Result<Assessment
             "no case: expected `visible/` or `hidden/`",
         ));
     }
+    unique(&visible, &hidden, &mut found);
     let assessment = match mode {
         VisibleCases::Examples => Assessment::Examples {
             examples: visible.cases.into_iter().map(Listed::into_case).collect(),
@@ -85,6 +87,44 @@ pub fn read_assessment(exercise: &Path, mode: VisibleCases) -> Result<Assessment
     };
     Diagnostics::check(found)?;
     Ok(assessment)
+}
+
+fn unique(visible: &CaseList, hidden: &CaseList, found: &mut Vec<Diagnostic>) {
+    let lists = [visible, hidden];
+    let cases = || {
+        lists.into_iter().flat_map(|list| {
+            list.cases
+                .iter()
+                .map(move |listed| (list, &listed.declared))
+        })
+    };
+    once_each(
+        "case name",
+        cases().map(|(list, case)| (list, &case.name)),
+        found,
+    );
+    once_each(
+        "title",
+        cases().map(|(list, case)| (list, &case.title)),
+        found,
+    );
+    let groups = lists
+        .into_iter()
+        .flat_map(|list| list.groups.iter().map(move |group| (list, &group.name)));
+    once_each("group name", groups, found);
+}
+
+fn once_each<'a, T: Ord + 'a>(
+    what: &str,
+    entries: impl Iterator<Item = (&'a CaseList, &'a Spanned<T>)>,
+    found: &mut Vec<Diagnostic>,
+) {
+    let mut seen = BTreeSet::new();
+    for (list, entry) in entries {
+        if !seen.insert(entry.get_ref()) {
+            found.push(list.at(entry.span(), format!("{what} already used")));
+        }
+    }
 }
 
 fn scored(list: CaseList) -> Scored {
@@ -472,6 +512,65 @@ mod tests {
                 ("hidden/stray.out", None, "not declared"),
                 ("visible/cases.toml", Some(2), "simplest.out"),
             ],
+        );
+    }
+
+    #[test]
+    fn duplicate_name_refused() {
+        let hidden = SIMPLEST.replace("Simplest", "Again");
+        let exercise = exercise(
+            "same-name",
+            &[
+                VISIBLE,
+                &[
+                    ("hidden/cases.toml", &hidden),
+                    ("hidden/simplest.in", "1"),
+                    ("hidden/simplest.out", "1"),
+                ],
+            ],
+        );
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("hidden/cases.toml", Some(2), "case name already used")],
+        );
+    }
+
+    #[test]
+    fn duplicate_title_refused() {
+        let hidden = VALIDATOR
+            .replace("\"Validator\"", "\"Simplest\"")
+            .replace("validates = \"simplest\"\n", "");
+        let exercise = exercise(
+            "same-title",
+            &[VISIBLE, HIDDEN, &[("hidden/cases.toml", &hidden)]],
+        );
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("hidden/cases.toml", Some(3), "title already used")],
+        );
+    }
+
+    #[test]
+    fn duplicate_group_refused() {
+        let visible = format!("[[group]]\nname = \"g\"\n{SIMPLEST}group = \"g\"\n");
+        let hidden = "[[group]]\nname = \"g\"\n[[case]]\nname = \"validator\"\ntitle = \"Validator\"\ngroup = \"g\"\n";
+        let exercise = exercise(
+            "same-group",
+            &[
+                VISIBLE,
+                HIDDEN,
+                &[
+                    ("visible/cases.toml", &visible),
+                    ("hidden/cases.toml", hidden),
+                ],
+            ],
+        );
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("hidden/cases.toml", Some(2), "group name already used")],
         );
     }
 }
