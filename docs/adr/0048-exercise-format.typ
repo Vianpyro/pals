@@ -239,6 +239,12 @@ The generator receives the seed, chosen at measurement time (#adr("0007")), then
   [D27], [Tags], [Vocabulary declared in `course.toml`], [Catches typing mistakes of agents], [Interview], [2026-12-05],
   [D28], [Two references], [References in two packs that disagree on a case are refused], [The expected output must not depend on a pack], [Red Team], [2026-12-05],
   [D29], [Translations], [A translation holds only keys of its source and inherits its directory's visibility], [A hidden title stays hidden in every language], [Red Team], [2026-12-05],
+  [D30], [Unit tests], [`visible_cases` applies to unit tests as to cases; only the same-input check does not], [One model of visible cases for every runner], [Interview], [2026-12-06],
+  [D31], [Titles], [A title is one line without surrounding spaces, unique in the exercise, visible and hidden together], [Catches an agent's copies; staff read both lists without ambiguity], [Interview], [2026-12-06],
+  [D32], [Diagnostics], [Syntax and schema errors one per file, as the parser stops; every rule's error at once, as `file:line:column`], [What a parser can and cannot go on from], [Interview], [2026-12-06],
+  [D33], [Groups], [Weight 1 by default; a grouped case has no weight; a group holds a case; group names unique in the exercise], [Only a group's weight counts (#adr("0033"))], [Interview], [2026-12-06],
+  [D34], [Empty visibility], [An absent directory; a `cases.toml` without a case is refused], [One canonical form], [Interview], [2026-12-06],
+  [D35], [Early translations], [`cases.<locale>.toml` refused as "not yet supported" until translations exist], [Reserved, never "undeclared"], [Interview], [2026-12-06],
 )
 
 === Dependency Graph & Implementation Order

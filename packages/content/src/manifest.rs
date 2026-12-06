@@ -3,9 +3,12 @@
 use std::{fs, io, num::NonZeroU32, path::Path};
 
 use contracts::Id;
-use serde::{Deserialize, Deserializer, de::Error as _};
+use serde::Deserialize;
 
-use crate::errors::{invalid, located};
+use crate::{
+    errors::{invalid, located},
+    reserved::Unsupported,
+};
 
 pub const MANIFEST: &str = "exercise.toml";
 
@@ -100,15 +103,6 @@ impl From<RawCode> for Code {
             time_ms: raw.time_ms,
             memory_mib: raw.memory_mib,
         }
-    }
-}
-
-// A name reserved by ADR-0048: refused at its line as "not yet supported", never as unknown
-enum Unsupported {}
-
-impl<'de> Deserialize<'de> for Unsupported {
-    fn deserialize<D: Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
-        Err(D::Error::custom("not yet supported"))
     }
 }
 

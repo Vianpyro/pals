@@ -9,6 +9,7 @@ mod gate;
 mod grade;
 mod manifest;
 mod release;
+mod reserved;
 mod schedule;
 mod suites;
 
