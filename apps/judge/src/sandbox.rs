@@ -751,11 +751,14 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn enough_stops_run_at_once() {
+        let code = "import time\n\
+                    print('a', flush=True)\n\
+                    time.sleep(120)";
         let start = Instant::now();
-        let (lines, end) = followed("suite-enough", EVERY_SECOND, DEADLINE, Progress::Enough).await;
-        assert_eq!(lines.len(), 1, "{lines:?}");
+        let (lines, end) = followed("suite-enough", code, START, Progress::Enough).await;
+        assert_eq!(lines, ["a"]);
         assert_matches!(end, End::Stopped);
-        assert!(start.elapsed() < DEADLINE, "{:?}", start.elapsed());
+        assert!(start.elapsed() < START, "{:?}", start.elapsed());
     }
 
     #[tokio::test]
