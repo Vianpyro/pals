@@ -10,7 +10,7 @@ pub enum Visibility {
 }
 
 impl Visibility {
-    /// Its directory is an exercise's `assessment/`
+    /// Its directory in an exercise's `assessment/`
     pub fn dir(self) -> &'static str {
         match self {
             Self::Visible => "visible",

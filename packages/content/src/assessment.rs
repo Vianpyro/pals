@@ -37,7 +37,7 @@ pub enum Assessment {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Case {
     pub name: Id,
-    pub title: Title,
+    pub title: Option<Title>,
     pub input: Vec<u8>,
     pub expected: Vec<u8>,
 }
@@ -129,7 +129,7 @@ fn unique(visible: &CaseList, hidden: &CaseList, found: &mut Vec<Diagnostic>) {
     );
     once_each(
         "title",
-        cases().map(|(list, case)| (list, &case.title)),
+        cases().filter_map(|(list, case)| Some((list, case.title.as_ref()?))),
         found,
     );
     let groups = lists
@@ -290,7 +290,7 @@ impl Listed {
     fn into_case(self) -> Case {
         Case {
             name: self.declared.name.into_inner(),
-            title: self.declared.title.into_inner(),
+            title: self.declared.title.map(Spanned::into_inner),
             input: self.input,
             expected: self.expected,
         }
@@ -334,7 +334,7 @@ mod tests {
     fn case(name: &str, title: &str, input: &str, expected: &str) -> Case {
         Case {
             name: name.parse().unwrap(),
-            title: Title::try_from(title.to_owned()).unwrap(),
+            title: Some(Title::try_from(title.to_owned()).unwrap()),
             input: input.into(),
             expected: expected.into(),
         }
@@ -500,6 +500,24 @@ mod tests {
                 },
             }
         );
+    }
+
+    #[test]
+    fn titles_are_optional() {
+        let visible = "[[case]]\nname = \"a\"\n[[case]]\nname = \"b\"\n";
+        let exercise = exercise(
+            "untitled",
+            &[&[
+                ("visible/cases.toml", visible),
+                ("visible/a.in", "1"),
+                ("visible/a.out", "1"),
+                ("visible/b.in", "2"),
+                ("visible/b.out", "2"),
+            ]],
+        );
+        let cases = read_assessment(&exercise, Graded).unwrap().into_cases();
+        assert_eq!(cases.len(), 2);
+        assert!(cases.iter().all(|(_, case)| case.title.is_none()));
     }
 
     #[test]

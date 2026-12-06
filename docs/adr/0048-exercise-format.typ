@@ -100,7 +100,7 @@ generate = { by = "big", args = ["100000"], seed = 7 }
 ```
 
 - *Names.* A `name` is an identifier (`Id`), unique in the exercise, visible and hidden together; for unit tests, unique in the pack. Verdicts are kept by name (#adr("0033")).
-- *Titles.* `title` is required: it is the text shown for the case, chosen by the instructor, in place of a file or function name. A hidden title is shown to staff only.
+- *Titles.* `title` is optional: it is the text shown for the case, chosen by the instructor. Without one, a case is shown by its number, "Test 2", and a unit test by its function name. A hidden title is shown to staff only.
 - *Data.* A literal case's data are `<name>.in` and `<name>.out` beside its `cases.toml`, in bytes, so any input fits. A generated case has no file.
 - *Order.* The list's order is the order of the run and of the display; nothing depends on file names.
 - *Both directions are checked.* Every data file is declared and every declaration has its data. A file left over, a `.in` without `.out`, or a name used twice is refused with its file and line.
@@ -190,7 +190,7 @@ The generator receives the seed, chosen at measurement time (#adr("0007")), then
 === Consequences
 
 - Every item has one shape, one manifest schema and one validator; agents learn one format.
-- A case has a stable name and an instructor's title, in stdio and in unit tests alike; numbered files disappear.
+- A case has a stable name and, if the instructor wants one, a title, in stdio and in unit tests alike; numbered files disappear.
 - The projection publishes directories whole; no field of a published file needs filtering.
 - An exercise without a reference can no longer be published; existing exercises gain a `solution/` before migration.
 - Tolerances and unordered outputs no longer need author code.
@@ -245,6 +245,7 @@ The generator receives the seed, chosen at measurement time (#adr("0007")), then
   [D33], [Groups], [Weight 1 by default; a grouped case has no weight; a group holds a case; group names unique in the exercise], [Only a group's weight counts (#adr("0033"))], [Interview], [2026-12-06],
   [D34], [Empty visibility], [An absent directory; a `cases.toml` without a case is refused], [One canonical form], [Interview], [2026-12-06],
   [D35], [Early translations], [`cases.<locale>.toml` refused as "not yet supported" until translations exist], [Reserved, never "undeclared"], [Interview], [2026-12-06],
+  [D36], [Optional titles], [`title` is optional, amending D5: without one, the case is shown by its number and a unit test by its function name], [A number is enough for most cases; a title is for those worth naming], [Interview], [2026-12-06],
 )
 
 === Dependency Graph & Implementation Order

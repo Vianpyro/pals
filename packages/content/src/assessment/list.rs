@@ -45,7 +45,7 @@ struct RawList {
 #[serde(deny_unknown_fields)]
 pub(super) struct RawCase {
     pub(super) name: Spanned<Id>,
-    pub(super) title: Spanned<Title>,
+    pub(super) title: Option<Spanned<Title>>,
     pub(super) validates: Option<Spanned<Id>>,
     pub(super) weight: Option<Spanned<NonZeroU32>>,
     pub(super) group: Option<Spanned<Id>>,
