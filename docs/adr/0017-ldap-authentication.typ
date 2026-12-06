@@ -2,7 +2,7 @@
 
 == ADR-0017 — Authentication against the ÉTS directory over LDAP <adr-0017>
 
-*Status:* proposed; to validate with the ÉTS IT service. \
+*Status:* proposed; to validate with the ÉTS IT service. Refined by #adr("0049"). \
 *See also:* #arch("purpose-of-the-document")[architecture], sections #arch("cache")[Cache] and #arch("safe-exam-browser")[Safe Exam Browser]; #adr("0009"), #adr("0012").
 
 === Context

@@ -2,7 +2,7 @@
 
 == ADR-0012 — Courses, offerings and per-course roles <adr-0012>
 
-*Status:* proposed. Applies #adr("0014"). Refined by #adr("0020"). \
+*Status:* proposed. Applies #adr("0014"). Refined by #adr("0020") and #adr("0049"). \
 *See also:* #arch("purpose-of-the-document")[architecture], section #arch("courses-and-roles")[Courses and roles].
 
 === Context

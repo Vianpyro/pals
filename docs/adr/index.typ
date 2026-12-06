@@ -58,6 +58,12 @@
   [#adr("0046", body: "0046")], [Allowed languages and libraries], [Proposed],
   [#adr("0047", body: "0047")], [Starter code generated from a stub], [Proposed],
   [#adr("0048", body: "0048")], [Exercise format], [Proposed],
+  [#adr("0049", body: "0049")], [Spaces, capabilities and membership], [Proposed],
+  [#adr("0050", body: "0050")], [Content sources and the public catalog], [Proposed],
+  [#adr("0051", body: "0051")], [Community contributions, approval and ratings], [Proposed],
+  [#adr("0052", body: "0052")], [Leaderboards], [Proposed],
+  [#adr("0053", body: "0053")], [Teams], [Proposed],
+  [#adr("0054", body: "0054")], [Game activities: matches, ladders and tournaments], [Proposed],
 )
 
 Relations declared in the status of each ADR: a solid arrow refines, a thick arrow supersedes, a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown. One graph exceeds the diagram renderer's layout ceiling, so each graph holds the relations declared by a range of ADRs; a new ADR goes into the last one.
@@ -166,6 +172,15 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0046[0046 Allowed languages]
     A0047[0047 Stub generator]
     A0048[0048 Exercise format]
+    A0005[0005 Immutable releases]
+    A0012[0012 Offerings and roles]
+    A0017[0017 LDAP authentication]
+    A0049[0049 Spaces and capabilities]
+    A0050[0050 Sources and commons]
+    A0051[0051 Contributions and ratings]
+    A0052[0052 Leaderboards]
+    A0053[0053 Teams]
+    A0054[0054 Game activities]
 
     A0030 --> A0001
     A0030 -.->|extends| A0008
@@ -229,6 +244,31 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0048 --> A0033
     A0048 --> A0045
     A0048 --> A0047
+    A0049 --> A0012
+    A0049 --> A0017
+    A0049 -.->|applies| A0023
+    A0050 --> A0005
+    A0050 --> A0023
+    A0050 --> A0044
+    A0050 --> A0049
+    A0051 --> A0038
+    A0051 --> A0048
+    A0051 --> A0050
+    A0052 --> A0044
+    A0052 -.->|applies| A0007
+    A0052 -.->|applies| A0046
+    A0052 -.->|applies| A0049
+    A0052 -.->|applies| A0053
+    A0053 --> A0020
+    A0053 --> A0044
+    A0053 --> A0049
+    A0054 --> A0014
+    A0054 --> A0044
+    A0054 --> A0048
+    A0054 --> A0052
+    A0054 -.->|applies| A0021
+    A0054 -.->|applies| A0022
+    A0054 -.->|applies| A0053
   ",
   document-context: true,
   width: 100%,
@@ -284,3 +324,9 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
 #include "0046-allowed-languages-and-libraries.typ"
 #include "0047-stub-generator.typ"
 #include "0048-exercise-format.typ"
+#include "0049-spaces-and-capabilities.typ"
+#include "0050-sources-and-commons.typ"
+#include "0051-contributions-and-ratings.typ"
+#include "0052-leaderboards.typ"
+#include "0053-teams.typ"
+#include "0054-game-activities.typ"

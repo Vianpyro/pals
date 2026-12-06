@@ -2,7 +2,7 @@
 
 == ADR-0048 — Exercise format <adr-0048>
 
-*Status:* proposed. Refines #adr("0007"), #adr("0014"), #adr("0015"), #adr("0029"), #adr("0032"), #adr("0033"), #adr("0045") and #adr("0047"). \
+*Status:* proposed. Refines #adr("0007"), #adr("0014"), #adr("0015"), #adr("0029"), #adr("0032"), #adr("0033"), #adr("0045") and #adr("0047"). Refined by #adr("0051") and #adr("0054"). \
 *See also:* #adr("0005"), #adr("0013"), #adr("0023"), #adr("0036"), #adr("0040"), #adr("0041"), #adr("0044"), #adr("0046"); #arch("content-proof")[Content proof].
 
 === Context
@@ -66,7 +66,7 @@ time_ms = 1000
 memory_mib = 256
 ```
 
-*The family is exactly one table*: `[code]`, and later `[choice]`, `[numerical]`, `[math]`, `[essay]`… Each table accepts only its family's fields, so a choice item with a time limit cannot be written. Only `[code]` is implemented; the other families of #adr("0015") are reserved names that `validate` refuses as "not yet supported". Their private parts will live in `assessment/`, with their family's schema.
+*The family is exactly one table*: `[code]`, and later `[choice]`, `[numerical]`, `[math]`, `[essay]`… Each table accepts only its family's fields, so a choice item with a time limit cannot be written. Only `[code]` is implemented, and `[game]` is defined by #adr("0054"); the other families of #adr("0015") are reserved names that `validate` refuses as "not yet supported". Their private parts will live in `assessment/`, with their family's schema.
 
 *The `[code]` table* holds the existing exercise settings: `compare`, `visible_cases`, `time_ms`, `memory_mib`, `languages` and `libraries` (#adr("0046")), `files` (#adr("0041")), `cpus` and `runs` (#adr("0036")), and `network = "none" | "loopback"` (#adr("0013")), where `loopback` is reserved. Limits stay capped by the pack. The runner is still inferred from the files (#adr("0045")); no field names it.
 

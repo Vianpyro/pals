@@ -2,7 +2,7 @@
 
 == ADR-0014 — Stable core and extension points <adr-0014>
 
-*Status:* proposed. #adr("0012") and #adr("0013") apply it. Refined by #adr("0048"). \
+*Status:* proposed. #adr("0012") and #adr("0013") apply it. Refined by #adr("0048") and #adr("0054"). \
 *See also:* #arch("purpose-of-the-document")[architecture], section #arch("stable-core-and-extension-points")[Stable core and extension points].
 
 === Context
@@ -35,6 +35,7 @@ Three rules:
   [Enrollment source], [Produces (offering, user, role) triples (#adr("0012"))], [#ext("lti")[LTI 1.3] #ext("nrps")[Names and Roles], CSV import],
   [Isolation backend], [Starts a container with limits], [#ext("gvisor")[gVisor], #ext("firecracker")[Firecracker] (#adr("0002"))],
   [Statement renderer], [Already defined (#adr("0005"), #adr("0016"))], [Markdown, #ext("typst")[Typst], with Mermaid in both],
+  [Game pack], [Referee run in the sandbox (seats, event lines, one result object), option and record schemas, baseline bot, viewer component (#adr("0054"))], [Isolation and the second #course("LOG200") game],
 )
 
 An exam or an assignment is a list of items of any type combined with a mode. A new exam format is a new mode or a new question type, never both at once. A course is an offering and a content repository: there is no per-course code.

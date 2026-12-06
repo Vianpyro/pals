@@ -2,7 +2,7 @@
 
 == ADR-0023 — Course content as untrusted input <adr-0023>
 
-*Status:* proposed. Refines #adr("0005"), #adr("0008"), #adr("0012"), #adr("0013"), #adr("0015"), #adr("0016"), #adr("0021") and #adr("0022"). \
+*Status:* proposed. Refines #adr("0005"), #adr("0008"), #adr("0012"), #adr("0013"), #adr("0015"), #adr("0016"), #adr("0021") and #adr("0022"). Refined by #adr("0050"). \
 *See also:* #arch("purpose-of-the-document")[architecture], sections #arch("zero-trust-principle")[Zero-trust principle] and #arch("hostile-content-author")[Hostile content author].
 
 === Context

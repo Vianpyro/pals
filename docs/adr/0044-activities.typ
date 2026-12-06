@@ -2,7 +2,7 @@
 
 == ADR-0044 — Activities <adr-0044>
 
-*Status:* proposed. Supersedes #adr("0043"); refines #adr("0014"), #adr("0015"), #adr("0020") and #adr("0040"). \
+*Status:* proposed. Supersedes #adr("0043"); refines #adr("0014"), #adr("0015"), #adr("0020") and #adr("0040"). Refined by #adr("0050"), #adr("0052"), #adr("0053") and #adr("0054"). \
 *See also:* #adr("0005"), #adr("0012"), #adr("0023"), #adr("0033"), #adr("0038").
 
 === Context
@@ -31,7 +31,7 @@ Instructors will maintain these definitions through a web interface that only cr
 
 *Structure.* An ordered list of slots, each a pool of exercise identifiers; a pool of one is a fixed item. `draw = "sitting" | "student"` (default `sitting`) and `order = "shuffled" | "fixed"` (default `shuffled`), with the SHA-256 seeds of #adr("0043"). The sitting is the row that seats the student: their subgroup's, group's or offering's. An extension moves the window only and keeps its sitting's draw; only a student with no other row has a sitting of their own.
 
-*Policy is plain settings, not a mode.* The file sets `minutes` (a timed session from its start), whether a check is allowed (#adr("0040")), the feedback shown, whether #ext("seb")[Safe Exam Browser] is required, whether accommodations apply, when grades are released, and `after_close = "hidden" | "read-only" | "open"`. Read-only shows the statement and the student's own drafts and results, and refuses any run or submission. This replaces the "activity mode" extension point of #adr("0014").
+*Policy is plain settings, not a mode.* The file sets `minutes` (a timed session from its start), whether a check is allowed (#adr("0040")), the feedback shown, whether #ext("seb")[Safe Exam Browser] is required, whether accommodations apply, when grades are released, and `after_close = "hidden" | "read-only" | "open"`. Read-only shows the statement and the student's own drafts and results, and refuses any run or submission. It also sets `competitor` (#adr("0053")) and, for a game, a `[ladder]` or a `[tournament]` table (#adr("0054")). This replaces the "activity mode" extension point of #adr("0014").
 
 *Templates.* `extends = "<name>"` names a file of `templates/`, one level deep: a template does not extend. The activity overrides it field by field. The publisher resolves and validates every activity and publishes the resolved file; the API and the judge never read a template. `validate --resolved` prints what will be published.
 
@@ -46,13 +46,13 @@ Instructors will maintain these definitions through a web interface that only cr
 
 *One window rule, in Rust.* A student's window needs settings of the file (`minutes`, whether accommodations apply, whether the activity has a final submission) that the database does not hold, so `Schedule::window` is the only rule: extension, else subgroup, else group, else offering; then the closing is the row's start plus `minutes` for a timed activity, otherwise the row's `closes_at`; then the accommodation. A timed activity's row carries no `closes_at`: the schedule import refuses one. The judge creates final submissions with this rule, from the rows and the pinned release, and skips activities without a final submission; a group row, an extension or an accommodation thus gets its final submission at its own close. No SQL function repeats the rule.
 
-*Audience.* A group may have one parent group: a subgroup (`g01-a`, `g01-b`) splits a group for labs. A student is in one group and at most one of its subgroups. Labs where A and B alternate are just different rows per activity. Exercises open to every student live in an offering open to every signed-in account, with its own content repository: same gate, no special case. Teams will be a schedule target of their own ADR.
+*Audience.* A group may have one parent group: a subgroup (`g01-a`, `g01-b`) splits a group for labs. A student is in one group and at most one of its subgroups. Labs where A and B alternate are just different rows per activity. Exercises open to every student live in an offering open to every signed-in account, with its own content repository: same gate, no special case. A team activity's rows bind a team set (#adr("0053")).
 
 *Files for agents.* Activity and template files are TOML with a published JSON Schema; unknown fields are refused; `validate` runs offline and reports the file and line of every error.
 
 *Migration.* A tool writes `activities/<exercise>.toml` (one fixed slot, no grade) for every exercise of a content repository; instructors review and publish them, then the catalog lists activities. Existing schedule rows, drafts and jobs keep their identifiers, now those of the generated activities. `contests/` and the contest-only code are removed.
 
-*Out of scope.* Teams; the web editor, which only edits these files; a live ranking; penalties on time.
+*Out of scope.* The web editor, which only edits these files; penalties on time. Teams (#adr("0053")) and live rankings (#adr("0052"), #adr("0054")) left this list on 2026-12-06.
 
 === Consequences
 
@@ -82,7 +82,7 @@ Instructors will maintain these definitions through a web interface that only cr
   [D7], [Grading], [Catalog of rules (points, scale, partial credit) plus a formula fallback], [Several known rules; the formula covers the rest], [Interview], [2026-12-02],
   [D8], [Penalties], [Negative marking inside an item, and per failed attempt, opt-in per activity], [Instructors use both; #adr("0040")'s free clicks stay the default], [Interview], [2026-12-02],
   [D9], [Templates], [`extends`, one level, field-by-field override, resolved view], [Shared settings in one place without unreadable chains], [Interview], [2026-12-02],
-  [D10], [Teams], [Separate ADR; the schedule target stays open], [Shared drafts and hand-ins double the scope], [Interview], [2026-12-02],
+  [D10], [Teams], [Superseded by D27], [Shared drafts and hand-ins double the scope], [Interview], [2026-12-02],
   [D11], [Policy], [Plain settings replace the activity mode], [A mode is a fixed category again], [Interview], [2026-12-02],
   [D12], [Delivery], [This ADR and the generic model for code exercises first], [Unblocks #course("LOG200") without a second refactor], [Interview], [2026-12-02],
   [D13], [Release], [A sitting pins the release active at its opening; jobs record theirs], [A publication must not change open draws or past grades], [Red Team], [2026-12-02],
@@ -99,6 +99,8 @@ Instructors will maintain these definitions through a web interface that only cr
   [D24], [Agents], [TOML, published JSON Schema, offline `validate` with file and line], [Instructors will generate files with AI agents], [Interview], [2026-12-02],
   [D25], [Window rule], [`Schedule::window` in Rust is the only rule; the judge creates final submissions with it; no SQL copy], [The window needs file settings the database does not hold (D11)], [Interview], [2026-12-02],
   [D26], [Timed closing], [A timed activity closes at its row's start plus `minutes`; its row carries no `closes_at`], [One source for the end of a session], [Interview], [2026-12-02],
+  [D27], [Teams], [Supersedes D10: `competitor` in the file, team sets bound by schedule rows (#adr("0053"))], [#course("LOG200")'s game labs rank teams], [Interview], [2026-12-06],
+  [D28], [Live ranking], [Brought back into scope as leaderboard files (#adr("0052")) and game activities with `[ladder]` or `[tournament]` (#adr("0054"))], [#course("LOG200") ranks a lab during the term], [Interview], [2026-12-06],
 )
 
 === Dependency Graph & Implementation Order
