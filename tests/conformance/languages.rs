@@ -6,7 +6,11 @@ use std::{
     time::Duration,
 };
 
-use content::{Case, read_cases};
+use content::{
+    Family, Visibility,
+    assessment::{Case, read_assessment},
+    read_manifest,
+};
 use contracts::{File, Files};
 use judge::{BuildFailure, JobKind, Judged, Pack, Verdict, judge_cases, read_packs};
 
@@ -23,7 +27,12 @@ fn programs(dir: &Path) -> io::Result<Vec<PathBuf>> {
     fs::read_dir(dir)?.map(|entry| Ok(entry?.path())).collect()
 }
 
-async fn judged(name: &str, pack: &Pack, program: &Path, cases: &[Case]) -> io::Result<Judged> {
+async fn judged(
+    name: &str,
+    pack: &Pack,
+    program: &Path,
+    cases: &[(Visibility, Case)],
+) -> io::Result<Judged> {
     let entry = File {
         path: pack.stdio().source().clone(),
         source: fs::read_to_string(program)?,
@@ -47,7 +56,11 @@ async fn judged(name: &str, pack: &Pack, program: &Path, cases: &[Case]) -> io::
 async fn every_pack_gives_its_verdict() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let languages = root.join("packs/languages");
-    let all = read_cases(&root.join("examples/content/exercises/sum/assessment")).unwrap();
+    let sum = root.join("examples/content/exercises/sum");
+    let Family::Code(code) = read_manifest(&sum).unwrap().family;
+    let all = read_assessment(&sum, code.visible_cases)
+        .unwrap()
+        .into_cases();
 
     for (id, pack) in read_packs(&languages).unwrap() {
         let conformance = languages.join(id.as_str()).join("conformance");

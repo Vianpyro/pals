@@ -7,7 +7,7 @@ use crate::{
     case_verdict, run_in_sandbox,
     sandbox::{Step, build_in_sandbox},
 };
-use content::{Case, Visibility};
+use content::{Visibility, assessment::Case};
 use contracts::Files;
 
 pub(crate) const COMPILE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -29,7 +29,7 @@ pub async fn judge_cases(
     kind: JobKind,
     pack: &Pack,
     files: &Files,
-    cases: &[Case],
+    cases: &[(Visibility, Case)],
     timeout: Duration,
     mut report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
 ) -> io::Result<Judged> {
@@ -61,8 +61,8 @@ pub async fn judge_cases(
     let mut verdicts = Vec::with_capacity(cases.len());
     let mut failed = false;
 
-    for (position, case) in (0..).zip(cases) {
-        if failed && !kind.runs_after_failure(case.visibility) {
+    for (position, (visibility, case)) in (0..).zip(cases) {
+        if failed && !kind.runs_after_failure(*visibility) {
             verdicts.push(Verdict::NotRun);
             continue;
         }
@@ -77,7 +77,7 @@ pub async fn judge_cases(
         )
         .await?;
         let verdict = case_verdict(&outcome, &case.expected);
-        if kind.reports(case.visibility) {
+        if kind.reports(*visibility) {
             report(Reported::Case(CaseReport::new(position, verdict, &outcome))).await?;
         }
 
@@ -92,7 +92,7 @@ pub async fn judge_cases(
 mod tests {
     use super::*;
     use crate::read_packs;
-    use content::read_cases;
+    use content::{Family, assessment::read_assessment, read_manifest};
     use contracts::File;
     use std::{assert_matches, env, path::Path, time::Instant};
 
@@ -139,7 +139,11 @@ mod tests {
         report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
     ) -> Judged {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let cases = read_cases(&root.join("examples/content/exercises/sum/assessment")).unwrap();
+        let sum = root.join("examples/content/exercises/sum");
+        let Family::Code(code) = read_manifest(&sum).unwrap().family;
+        let cases = read_assessment(&sum, code.visible_cases)
+            .unwrap()
+            .into_cases();
         let packs = read_packs(&root.join("packs/languages")).unwrap();
         let pack = &packs[&language.parse().unwrap()];
         let name = format!("judge-test-{name}");

@@ -9,7 +9,11 @@ use std::{
     time::Duration,
 };
 
-use content::{Case, Schedule, Suite, Suites, accessible_exercise, published_suites, read_cases};
+use content::{
+    Family, Schedule, Suite, Suites, Visibility, accessible_exercise,
+    assessment::{Case, read_assessment},
+    published_suites, read_manifest,
+};
 use contracts::{Files, Id, Work};
 use judge::{
     CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, TestReport, TestResult, Tested,
@@ -68,7 +72,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         };
 
-        match read_choice_key(&exercise.assessment) {
+        match read_choice_key(&exercise.assessment()) {
             Ok(key) => {
                 match choice_score(&key, &work) {
                     Ok(score) => {
@@ -159,7 +163,7 @@ fn read_work(job: &Job) -> io::Result<Work> {
 /// standard I/O cases (ADR-0045)
 #[derive(Debug)]
 enum Plan {
-    Cases(Vec<Case>),
+    Cases(Vec<(Visibility, Case)>),
     Tests { dir: PathBuf, suites: Suites },
 }
 
@@ -204,11 +208,11 @@ fn prepare<'p, 'w>(
                     )
                 })?;
             Plan::Tests {
-                dir: exercise.assessment.join(language_pack.as_str()),
+                dir: exercise.assessment().join(language_pack.as_str()),
                 suites,
             }
         }
-        None => Plan::Cases(stdio_cases(pack, files, &exercise.assessment, kind)?),
+        None => Plan::Cases(stdio_cases(pack, files, &exercise.authored, kind)?),
     };
     Ok((pack, files, plan))
 }
@@ -216,9 +220,9 @@ fn prepare<'p, 'w>(
 fn stdio_cases(
     pack: &Pack,
     files: &Files,
-    assessment: &Path,
+    exercise: &Path,
     kind: JobKind,
-) -> io::Result<Vec<Case>> {
+) -> io::Result<Vec<(Visibility, Case)>> {
     // The standard I/O runner starts the pack's source (ADR-0041)
     files
         .iter()
@@ -230,8 +234,9 @@ fn stdio_cases(
             )
         })?;
 
-    let mut cases = read_cases(assessment)?;
-    cases.retain(|case| kind.runs(case.visibility));
+    let Family::Code(code) = read_manifest(exercise)?.family;
+    let mut cases = read_assessment(exercise, code.visible_cases)?.into_cases();
+    cases.retain(|(visibility, _)| kind.runs(*visibility));
     (!cases.is_empty()).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidData,
@@ -252,11 +257,17 @@ fn choice_score(key: &ChoiceKey, work: &Work) -> io::Result<u8> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("{error:?}")))
 }
 
-/// An exercise open to the job: its active release, and its assessment in the course's content
+/// An exercise open to the job: its active release, and its source in the course's content
 #[derive(Debug)]
 struct Exercise {
     released: PathBuf,
-    assessment: PathBuf,
+    authored: PathBuf,
+}
+
+impl Exercise {
+    fn assessment(&self) -> PathBuf {
+        self.authored.join("assessment")
+    }
 }
 
 fn exercise(
@@ -277,11 +288,10 @@ fn exercise(
 
     Ok(Exercise {
         released,
-        assessment: content
+        authored: content
             .join(course.as_str())
             .join("exercises")
-            .join(exercise.as_str())
-            .join("assessment"),
+            .join(exercise.as_str()),
     })
 }
 
@@ -295,7 +305,7 @@ async fn judge(
     job: &Job,
     pack: &Pack,
     files: &Files,
-    cases: &[Case],
+    cases: &[(Visibility, Case)],
     report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
 ) -> io::Result<Vec<Verdict>> {
     let name = format!("judge-{}", job.id);
@@ -345,7 +355,7 @@ async fn reject(connection: &mut PgConnection, job: Uuid, error: io::Error) -> s
 #[cfg(test)]
 mod tests {
     use super::*;
-    use content::{Suite, Visibility, Window};
+    use content::{MANIFEST, Suite, Window};
     use judge::Selection;
     use serde_json::{Value, json};
     use sqlx::types::time::OffsetDateTime;
@@ -358,15 +368,25 @@ mod tests {
         ))
     }
 
+    fn declare_case(assessment: &Path, visibility: Visibility) {
+        let name = visibility.dir();
+        let dir = assessment.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        let list = format!("[[case]]\nname = \"{name}\"\ntitle = \"{name}\"\n");
+        fs::write(dir.join("cases.toml"), list).unwrap();
+        fs::write(dir.join(format!("{name}.in")), "1 2").unwrap();
+        fs::write(dir.join(format!("{name}.out")), "3").unwrap();
+    }
+
     // log200 with sum published in its active release and one hidden case in its content repository
     fn log200(name: &str) -> (PathBuf, PathBuf) {
         let root = env::temp_dir().join("judge-tests").join(name);
         let _ = fs::remove_dir_all(&root); // left by a previous run
         let content = root.join("content");
-        let assessment = content.join("log200/exercises/sum/assessment/hidden");
-        fs::create_dir_all(&assessment).unwrap();
-        fs::write(assessment.join("1.in"), "1 2").unwrap();
-        fs::write(assessment.join("1.out"), "3").unwrap();
+        let exercise = content.join("log200/exercises/sum");
+        declare_case(&exercise.join("assessment"), Visibility::Hidden);
+        let manifest = "title = \"Sum\"\n[code]\nvisible_cases = \"graded\"\n";
+        fs::write(exercise.join(MANIFEST), manifest).unwrap();
 
         let courses = root.join("courses");
         fs::create_dir_all(courses.join("log200/releases/abc123/exercises/sum")).unwrap();
@@ -429,7 +449,7 @@ mod tests {
         Ok(plan)
     }
 
-    fn cases(plan: Plan) -> Vec<Case> {
+    fn cases(plan: Plan) -> Vec<(Visibility, Case)> {
         let Plan::Cases(cases) = plan else {
             panic!("{plan:?}");
         };
@@ -628,15 +648,16 @@ mod tests {
     #[test]
     fn precheck_keeps_only_visible() {
         let (content, courses) = log200("precheck-visible");
-        let visible = content.join("log200/exercises/sum/assessment/visible");
-        fs::create_dir_all(&visible).unwrap();
-        fs::write(visible.join("1.in"), "2 2").unwrap();
-        fs::write(visible.join("1.out"), "4").unwrap();
+        let assessment = content.join("log200/exercises/sum/assessment");
+        declare_case(&assessment, Visibility::Visible);
         let mut job = job("python", "sum", "");
         job.kind = JobKind::Precheck;
         let packs = packs();
         let plan = prepare_job(&packs, &content, &courses, &job, &closing_after(60)).unwrap();
-        let kinds: Vec<Visibility> = cases(plan).iter().map(|case| case.visibility).collect();
+        let kinds: Vec<Visibility> = cases(plan)
+            .into_iter()
+            .map(|(visibility, _)| visibility)
+            .collect();
         assert_eq!(kinds, [Visibility::Visible]);
     }
 
@@ -648,6 +669,21 @@ mod tests {
         let packs = packs();
         let result = prepare_job(&packs, &content, &courses, &job, &closing_after(60));
         assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn unvalidated_example_refused() {
+        let (content, courses) = log200("unvalidated-example");
+        let exercise = content.join("log200/exercises/sum");
+        declare_case(&exercise.join("assessment"), Visibility::Visible);
+        fs::write(exercise.join(MANIFEST), "title = \"Sum\"\n[code]\n").unwrap();
+        let job = job("python", "sum", "");
+        let result = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        assert_matches!(
+            result,
+            Err(error) if error.kind() == io::ErrorKind::InvalidData
+                && error.to_string().contains("no hidden case validates")
+        );
     }
 
     #[test]
@@ -711,7 +747,7 @@ mod tests {
         let packs = packs();
         let example = examples().join("exercises/sum");
         let exercise = Exercise {
-            assessment: example.join("assessment"),
+            authored: example.clone(),
             released: example,
         };
         let (pack, files, plan) = prepare(&packs, &exercise, job.kind, &work).unwrap();
