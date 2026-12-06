@@ -7,6 +7,7 @@ mod errors;
 mod exercise;
 mod gate;
 mod grade;
+mod manifest;
 mod release;
 mod schedule;
 mod suites;
@@ -16,6 +17,7 @@ pub use catalog::exercises;
 pub use contest::{Contest, Sitting, Slot, contest};
 pub use gate::{Seat, accessible_exercise, contest_exercise};
 pub use grade::{Final, contest_grade};
+pub use manifest::{Code, Compare, Family, MANIFEST, Manifest, VisibleCases, read_manifest};
 pub use release::{CASES, SUITES, active_release, published_cases, published_suites};
 pub use schedule::{
     Accommodation, ExtraTime, GroupWindow, InvalidAccommodation, Schedule, Window,
