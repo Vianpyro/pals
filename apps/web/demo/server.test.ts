@@ -10,7 +10,7 @@ import { createServer, PASSWORD } from "./server.ts";
 import { memoryStorage } from "./storage.ts";
 
 const OFFERING = "log200";
-const sum: Exercise = { id: "sum", statement: "# Somme", cases: [{ input: "1 2\n", expected: "3\n", visible: true }] };
+const sum: Exercise = { id: "sum", statement: "# Somme", cases: [{ title: "Basic", input: "1 2\n", expected: "3\n", visible: true }] };
 
 type Run_ = (source: string, input: string) => Promise<CaseOutcome>;
 const rightAnswer: Run_ = async () => ({ kind: "exited", success: true, stdout: "3\n" });
@@ -109,9 +109,9 @@ test("lists the offering's exercises, all open, and shows their statements", asy
 });
 
 test("shows an exercise's visible cases, never its hidden ones", async () => {
-    const hidden = { input: "4 4\n", expected: "8\n", visible: false };
+    const hidden = { title: "Hidden", input: "4 4\n", expected: "8\n", visible: false };
     const { api } = await signedIn({ exercises: [{ ...sum, cases: [...sum.cases, hidden] }] });
-    assert.deepEqual(value(await api.visibleCases(OFFERING, "sum")), [{ input: "1 2\n", expected: "3\n" }]);
+    assert.deepEqual(value(await api.visibleCases(OFFERING, "sum")), [{ title: "Basic", input: "1 2\n", expected: "3\n" }]);
     assert.deepEqual(await api.visibleCases(OFFERING, "missing"), refused(404));
 });
 
@@ -198,9 +198,9 @@ test("each visible case reaches the stream as it ends, before the verdict, and n
         id: "product",
         statement: "# Produit",
         cases: [
-            { input: "2 3\n", expected: "6\n", visible: true },
-            { input: "1 1\n", expected: "1\n", visible: true },
-            { input: "4 5\n", expected: "20\n", visible: false },
+            { title: "Product", input: "2 3\n", expected: "6\n", visible: true },
+            { title: "Ones", input: "1 1\n", expected: "1\n", visible: true },
+            { title: "Larger", input: "4 5\n", expected: "20\n", visible: false },
         ],
     };
     const created = await signedIn({ exercises: [product], run: async () => ({ kind: "exited", success: true, stdout: "6\n" }) });

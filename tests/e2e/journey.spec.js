@@ -79,6 +79,9 @@ test("a wrong program fails", async ({ page, student }) => {
     await page.getByLabel("Code Python").fill("print(0)\n");
     await page.getByRole("button", { name: "Soumettre" }).click();
     await expect(page.getByRole("status")).toHaveText("Échoué : au moins un test ne passe pas.", VERDICT);
+    const tests = page.getByRole("list", { name: "Tests visibles de la dernière soumission" }).getByRole("listitem");
+    await expect(tests.nth(0)).toContainText("Deux entiers positifs : mauvaise réponse");
+    await expect(tests.nth(1)).toContainText("Deux entiers négatifs : mauvaise réponse");
 });
 
 // Drafts are tested here rather than in a file of their own: files run in parallel, and another

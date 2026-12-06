@@ -70,8 +70,8 @@ test("each visible test shows its input, the expected output and what the progra
     // sum has two visible cases: 3 5 gives 8, -3 -5 gives -8
     const tests = page.getByRole("list", { name: "Tests visibles de la dernière soumission" }).getByRole("listitem");
     await expect(tests).toHaveCount(2, VERDICT);
-    await expect(tests.nth(0)).toContainText("Test 1 : réussi");
-    await expect(tests.nth(1)).toContainText("Test 2 : mauvaise réponse");
+    await expect(tests.nth(0)).toContainText("Deux entiers positifs : réussi");
+    await expect(tests.nth(1)).toContainText("Deux entiers négatifs : mauvaise réponse");
     await expect(tests.nth(1).getByRole("definition")).toHaveText(["-3 -5", "-8", "8"]);
     await expect(page.getByRole("status")).toHaveText("Échoué : au moins un test ne passe pas.", VERDICT);
     await expect(tests).toHaveCount(2);

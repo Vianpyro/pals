@@ -75,7 +75,7 @@ export function createServer(
 
         visibleCases: async (offering, id) =>
             gate(offering, id, (_, exercise) =>
-                ok(exercise.cases.filter(({ visible }) => visible).map(({ input, expected }) => ({ input, expected }))),
+                ok(exercise.cases.filter(({ visible }) => visible).map(({ title, input, expected }) => ({ title, input, expected }))),
             ),
 
         history: async (offering, id) => gate(offering, id, (student) => ok(runs.of({ student, offering, exercise: id }))),

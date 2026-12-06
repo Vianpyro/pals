@@ -3,14 +3,17 @@ import { test } from "node:test";
 import { readExercises } from "./content.ts";
 
 const root = "../../../examples/content/exercises";
+const declared = (...names: string[]) => names.map((name) => `[[case]]\nname = "${name}"\ntitle = "Case ${name}"\n`).join("\n");
 
 test("reads each exercise with its statement and its visible and hidden cases", () => {
     const exercises = readExercises({
         [`${root}/sum/statement.md`]: "# Somme",
-        [`${root}/sum/assessment/visible/1.in`]: "1 2\n",
-        [`${root}/sum/assessment/visible/1.out`]: "3\n",
-        [`${root}/sum/assessment/hidden/2.in`]: "2 2\n",
-        [`${root}/sum/assessment/hidden/2.out`]: "4\n",
+        [`${root}/sum/assessment/visible/cases.toml`]: declared("basic"),
+        [`${root}/sum/assessment/visible/basic.in`]: "1 2\n",
+        [`${root}/sum/assessment/visible/basic.out`]: "3\n",
+        [`${root}/sum/assessment/hidden/cases.toml`]: declared("large"),
+        [`${root}/sum/assessment/hidden/large.in`]: "2 2\n",
+        [`${root}/sum/assessment/hidden/large.out`]: "4\n",
     });
 
     assert.deepEqual(exercises, [
@@ -18,27 +21,39 @@ test("reads each exercise with its statement and its visible and hidden cases", 
             id: "sum",
             statement: "# Somme",
             cases: [
-                { input: "1 2\n", expected: "3\n", visible: true },
-                { input: "2 2\n", expected: "4\n", visible: false },
+                { title: "Case basic", input: "1 2\n", expected: "3\n", visible: true },
+                { title: "Case large", input: "2 2\n", expected: "4\n", visible: false },
             ],
         },
     ]);
 });
 
-test("puts the visible cases first, each kind in name order, as the judge numbers them", () => {
+test("puts the visible cases first, each kind in the order of its list, as the judge runs them", () => {
     const [{ cases }] = readExercises({
         [`${root}/sum/statement.md`]: "",
+        [`${root}/sum/assessment/hidden/cases.toml`]: declared("a"),
         [`${root}/sum/assessment/hidden/a.in`]: "hidden a",
         [`${root}/sum/assessment/hidden/a.out`]: "",
+        [`${root}/sum/assessment/visible/cases.toml`]: declared("c", "b"),
         [`${root}/sum/assessment/visible/b.in`]: "visible b",
         [`${root}/sum/assessment/visible/b.out`]: "",
-        [`${root}/sum/assessment/visible/a.in`]: "visible a",
-        [`${root}/sum/assessment/visible/a.out`]: "",
+        [`${root}/sum/assessment/visible/c.in`]: "visible c",
+        [`${root}/sum/assessment/visible/c.out`]: "",
     });
     assert.deepEqual(
         cases.map(({ input }) => input),
-        ["visible a", "visible b", "hidden a"],
+        ["visible c", "visible b", "hidden a"],
     );
+});
+
+test("a case may have no title", () => {
+    const [{ cases }] = readExercises({
+        [`${root}/sum/statement.md`]: "",
+        [`${root}/sum/assessment/visible/cases.toml`]: "[[case]]\nname = \"basic\"\n",
+        [`${root}/sum/assessment/visible/basic.in`]: "1 2\n",
+        [`${root}/sum/assessment/visible/basic.out`]: "3\n",
+    });
+    assert.equal(cases[0].title, null);
 });
 
 test("lists the exercises in order of their identifiers", () => {
@@ -52,25 +67,14 @@ test("lists the exercises in order of their identifiers", () => {
     );
 });
 
-test("refuses a case outside visible/ and hidden/, as the judge does", () => {
-    assert.throws(
-        () =>
-            readExercises({
-                [`${root}/sum/statement.md`]: "",
-                [`${root}/sum/assessment/other/1.in`]: "1 2\n",
-                [`${root}/sum/assessment/other/1.out`]: "3\n",
-            }),
-        /sum.*other.*1\.in/,
-    );
-});
-
 test("refuses a case whose expected output is missing", () => {
     assert.throws(
         () =>
             readExercises({
                 [`${root}/sum/statement.md`]: "",
-                [`${root}/sum/assessment/visible/1.in`]: "1 2\n",
+                [`${root}/sum/assessment/visible/cases.toml`]: declared("basic"),
+                [`${root}/sum/assessment/visible/basic.in`]: "1 2\n",
             }),
-        /sum.*1\.in/,
+        /sum.*basic\.out/,
     );
 });

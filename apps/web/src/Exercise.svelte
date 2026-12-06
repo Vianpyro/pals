@@ -210,7 +210,7 @@
             {#each results as result (result.position)}
                 <li>
                     {#if result.kind === "test"}
-                        {t("case.test", { name: result.name, verdict: caseText(t, result.verdict) })}
+                        {t("case.named", { name: result.name, verdict: caseText(t, result.verdict) })}
                         {#if result.verdict === "failed"}
                             <!-- Text, never HTML: the message quotes the student's values -->
                             <dl>
@@ -219,15 +219,20 @@
                             </dl>
                         {/if}
                     {:else}
-                        {t("case.result", { number: result.position + 1, verdict: caseText(t, result.verdict) })}
+                        {@const declared = visible[result.position]}
+                        <!-- The title is optional, and absent from a release published before titles -->
+                        {#if declared?.title}
+                            {t("case.named", { name: declared.title, verdict: caseText(t, result.verdict) })}
+                        {:else}
+                            {t("case.numbered", { number: result.position + 1, verdict: caseText(t, result.verdict) })}
+                        {/if}
                         <!-- Text, never HTML: the cases come from untrusted content (ADR-0023), the output is the student's -->
                         <dl>
-                            {#if visible[result.position]}
-                                {@const { input, expected } = visible[result.position]}
+                            {#if declared}
                                 <dt>{t("case.input")}</dt>
-                                <dd><pre>{input}</pre></dd>
+                                <dd><pre>{declared.input}</pre></dd>
                                 <dt>{t("case.expected")}</dt>
-                                <dd><pre>{expected}</pre></dd>
+                                <dd><pre>{declared.expected}</pre></dd>
                             {/if}
                             <dt>{t("case.actual")}</dt>
                             <dd>

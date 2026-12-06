@@ -51,8 +51,8 @@
   "run.unknown": "Unknown state: reload the page.",
 
   "cases.title": "Visible tests of the latest submission",
-  "case.result": "Test {number}: {verdict}",
-  "case.test": "{name}: {verdict}",
+  "case.numbered": "Test {number}: {verdict}",
+  "case.named": "{name}: {verdict}",
   "case.passed": "passed",
   "case.wrongAnswer": "wrong answer",
   "case.failed": "assertion failed",
