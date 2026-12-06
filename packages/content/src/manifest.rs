@@ -8,6 +8,7 @@ use serde::Deserialize;
 use crate::{
     errors::{invalid, located},
     reserved::Unsupported,
+    title::Title,
 };
 
 pub const MANIFEST: &str = "exercise.toml";
@@ -15,7 +16,7 @@ pub const MANIFEST: &str = "exercise.toml";
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "RawManifest")]
 pub struct Manifest {
-    pub title: String,
+    pub title: Title,
     pub tags: Vec<Id>,
     pub family: Family,
 }
@@ -54,7 +55,7 @@ pub enum VisibleCases {
 #[expect(dead_code, reason = "its reserved names are only ever refused")]
 #[serde(deny_unknown_fields)]
 struct RawManifest {
-    title: String,
+    title: Title,
     #[serde(default)]
     tags: Vec<Id>,
     code: Option<Code>,
@@ -139,7 +140,7 @@ mod tests {
         assert_eq!(
             manifest,
             Manifest {
-                title: "Sum".to_owned(),
+                title: Title::try_from("Sum".to_owned()).unwrap(),
                 tags: Vec::new(),
                 family: Family::Code(Code {
                     compare: Compare::Lines,
@@ -230,6 +231,12 @@ memory_mib = 256
     #[test]
     fn zero_limit_is_refused() {
         refusal("manifest-zero", "title = \"Sum\"\n[code]\ntime_ms = 0\n");
+    }
+
+    #[test]
+    fn blank_title_is_refused() {
+        let message = refusal("manifest-blank-title", "title = \" \"\n[code]\n");
+        assert!(message.contains("line 1"));
     }
 
     #[test]

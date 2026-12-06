@@ -12,6 +12,7 @@ mod release;
 mod reserved;
 mod schedule;
 mod suites;
+mod title;
 
 pub use cases::{Case, MAX_CASE_FILE, Visibility, read_cases, visible_cases};
 pub use catalog::exercises;
@@ -25,6 +26,7 @@ pub use schedule::{
     session_closes_at,
 };
 pub use suites::{InvalidSuite, InvalidSuites, InvalidTestName, Suite, Suites, TestName};
+pub use title::Title;
 
 #[cfg(test)]
 mod fixtures;
