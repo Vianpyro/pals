@@ -46,6 +46,7 @@ pub enum CaseOutcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct VisibleCase {
+    pub title: Option<String>,
     pub input: String,
     pub expected: String,
 }

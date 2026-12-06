@@ -63,7 +63,7 @@ mod tests {
         let files = projection(example_content()).unwrap();
         assert_eq!(
             files[Path::new("exercises/sum/cases.json")],
-            br#"[{"input":"3 5\n","expected":"8\n"},{"input":"-3 -5\n","expected":"-8\n"}]"#
+            r#"[{"title":"Deux entiers positifs","input":"3 5\n","expected":"8\n"},{"title":"Deux entiers négatifs","input":"-3 -5\n","expected":"-8\n"}]"#.as_bytes()
         );
     }
 

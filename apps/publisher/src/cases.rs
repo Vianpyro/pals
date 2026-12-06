@@ -17,6 +17,7 @@ pub fn visible_cases_json(exercise: &Path, suites: &BTreeMap<Id, Suites>) -> io:
         .map(|case| {
             let name = case.name.as_str();
             Ok(VisibleCase {
+                title: case.title.map(String::from),
                 input: text(&dir.join(format!("{name}.in")), case.input)?,
                 expected: text(&dir.join(format!("{name}.out")), case.expected)?,
             })
@@ -90,8 +91,7 @@ mod tests {
 
     #[test]
     fn visible_cases_keep_list_order() {
-        let visible =
-            b"[[case]]\nname = \"b\"\ntitle = \"B\"\n[[case]]\nname = \"a\"\ntitle = \"A\"\n";
+        let visible = b"[[case]]\nname = \"b\"\ntitle = \"B\"\n[[case]]\nname = \"a\"\n";
         let json = published(
             "cases-visible",
             &[
@@ -111,7 +111,7 @@ mod tests {
         );
         assert_eq!(
             json.unwrap(),
-            r#"[{"input":"3 5\n","expected":"8\n"},{"input":"1 1\n","expected":"2\n"}]"#
+            r#"[{"title":"B","input":"3 5\n","expected":"8\n"},{"title":null,"input":"1 1\n","expected":"2\n"}]"#
         );
     }
 

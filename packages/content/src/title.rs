@@ -17,6 +17,12 @@ impl TryFrom<String> for Title {
     }
 }
 
+impl From<Title> for String {
+    fn from(title: Title) -> Self {
+        title.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

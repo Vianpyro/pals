@@ -3,4 +3,4 @@
 /**
  * Its position in a run is its index in the exercise's published list
  */
-export type VisibleCase = { input: string, expected: string, };
+export type VisibleCase = { title: string | null, input: string, expected: string, };
