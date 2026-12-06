@@ -1,12 +1,12 @@
 //! An exercise's manifest, `exercise.toml` (ADR-0048)
 
-use std::{fs, io, num::NonZeroU32, path::Path};
+use std::{fs, num::NonZeroU32, path::Path};
 
 use contracts::Id;
 use serde::Deserialize;
 
 use crate::{
-    errors::{invalid, located},
+    diagnostics::{Diagnostic, Diagnostics},
     reserved::Unsupported,
     title::Title,
 };
@@ -107,17 +107,18 @@ impl From<RawCode> for Code {
     }
 }
 
-pub fn read_manifest(exercise: &Path) -> io::Result<Manifest> {
+pub fn read_manifest(exercise: &Path) -> Result<Manifest, Diagnostics> {
     let file = exercise.join(MANIFEST);
-    let text = fs::read_to_string(&file).map_err(|error| located(&file, error))?;
-    toml::from_str(&text).map_err(|error| invalid(&file, &error.to_string()))
+    let text =
+        fs::read_to_string(&file).map_err(|error| Diagnostic::file(&file, error.to_string()))?;
+    toml::from_str(&text).map_err(|error| Diagnostic::toml(&file, &text, &error).into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fixtures::temp_dir;
-    use std::{assert_matches, path::PathBuf};
+    use std::path::PathBuf;
 
     const MINIMAL: &str = "title = \"Sum\"\n[code]\n";
 
@@ -128,10 +129,21 @@ mod tests {
     }
 
     #[track_caller]
-    fn refusal(name: &str, manifest: &str) -> String {
-        let error = read_manifest(&exercise_with(name, manifest)).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-        error.to_string()
+    fn refusal_of(exercise: &Path) -> Diagnostic {
+        let diagnostics = read_manifest(exercise).unwrap_err();
+        let [found] = diagnostics.as_slice() else {
+            panic!("expected one refusal: {diagnostics:?}");
+        };
+        found.clone()
+    }
+
+    #[track_caller]
+    fn refusal(name: &str, manifest: &str) -> Diagnostic {
+        refusal_of(&exercise_with(name, manifest))
+    }
+
+    fn line(found: &Diagnostic) -> Option<usize> {
+        found.at.map(|at| at.line.get())
     }
 
     #[test]
@@ -177,39 +189,41 @@ memory_mib = 256
 
     #[test]
     fn missing_family_is_refused() {
-        assert!(refusal("manifest-no-family", "title = \"Sum\"\n").contains("[code]"));
+        let found = refusal("manifest-no-family", "title = \"Sum\"\n");
+        assert!(found.message.contains("[code]"));
     }
 
     #[test]
     fn reserved_family_is_refused() {
-        let message = refusal("manifest-choice", "title = \"Sum\"\n\n[choice]\n");
-        assert!(message.contains("not yet supported"));
-        assert!(message.contains("line 3"));
+        let found = refusal("manifest-choice", "title = \"Sum\"\n\n[choice]\n");
+        assert!(found.message.contains("not yet supported"));
+        assert_eq!(line(&found), Some(3));
     }
 
     #[test]
     fn reserved_code_field_refused() {
-        let message = refusal(
+        let found = refusal(
             "manifest-network",
             "title = \"Sum\"\n[code]\nnetwork = \"none\"\n",
         );
-        assert!(message.contains("not yet supported"));
-        assert!(message.contains("line 3"));
+        assert!(found.message.contains("not yet supported"));
+        assert_eq!(line(&found), Some(3));
     }
 
     #[test]
     fn unknown_field_is_refused() {
-        let message = refusal("manifest-unknown", "title = \"Sum\"\nlevel = 2\n[code]\n");
-        assert!(message.contains("unknown field `level`"));
+        let found = refusal("manifest-unknown", "title = \"Sum\"\nlevel = 2\n[code]\n");
+        assert!(found.message.contains("unknown field `level`"));
+        assert_eq!(line(&found), Some(2));
     }
 
     #[test]
     fn unknown_code_field_refused() {
-        let message = refusal(
+        let found = refusal(
             "manifest-code-unknown",
             "title = \"Sum\"\n[code]\ntimeout = 1\n",
         );
-        assert!(message.contains("unknown field `timeout`"));
+        assert!(found.message.contains("unknown field `timeout`"));
     }
 
     #[test]
@@ -235,21 +249,20 @@ memory_mib = 256
 
     #[test]
     fn blank_title_is_refused() {
-        let message = refusal("manifest-blank-title", "title = \" \"\n[code]\n");
-        assert!(message.contains("line 1"));
+        let found = refusal("manifest-blank-title", "title = \" \"\n[code]\n");
+        assert_eq!(line(&found), Some(1));
     }
 
     #[test]
     fn refusal_names_the_file() {
-        let message = refusal("manifest-named", "title = \"Sum\"\n");
-        assert!(message.contains(MANIFEST));
+        let found = refusal("manifest-named", "title = \"Sum\"\n");
+        assert!(found.file.ends_with(MANIFEST));
     }
 
     #[test]
-    fn missing_manifest_not_found() {
-        assert_matches!(
-            read_manifest(&temp_dir("manifest-missing")),
-            Err(error) if error.kind() == io::ErrorKind::NotFound
-        );
+    fn missing_manifest_refused() {
+        let found = refusal_of(&temp_dir("manifest-missing"));
+        assert!(found.file.ends_with(MANIFEST));
+        assert_eq!(found.at, None);
     }
 }

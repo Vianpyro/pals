@@ -3,6 +3,7 @@
 mod cases;
 mod catalog;
 mod contest;
+mod diagnostics;
 mod errors;
 mod exercise;
 mod gate;
@@ -17,6 +18,7 @@ mod title;
 pub use cases::{Case, MAX_CASE_FILE, Visibility, read_cases, visible_cases};
 pub use catalog::exercises;
 pub use contest::{Contest, Sitting, Slot, contest};
+pub use diagnostics::{Diagnostic, Diagnostics, Position};
 pub use gate::{Seat, accessible_exercise, contest_exercise};
 pub use grade::{Final, contest_grade};
 pub use manifest::{Code, Compare, Family, MANIFEST, Manifest, VisibleCases, read_manifest};

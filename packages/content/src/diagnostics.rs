@@ -1,0 +1,133 @@
+//! What an author must fix in a content file, each with its place, all at once (ADR-0048)
+
+use std::{
+    fmt,
+    num::NonZeroUsize,
+    ops::Range,
+    path::{Path, PathBuf},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position {
+    pub line: NonZeroUsize,
+    pub column: NonZeroUsize,
+}
+
+impl Position {
+    fn of(text: &str, offset: usize) -> Self {
+        let before = &text[..offset];
+        let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
+        Self {
+            line: NonZeroUsize::MIN.saturating_add(before.matches('\n').count()),
+            column: NonZeroUsize::MIN.saturating_add(before[line_start..].chars().count()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    pub file: PathBuf,
+    pub at: Option<Position>,
+    pub message: String,
+}
+
+impl Diagnostic {
+    pub(crate) fn file(file: &Path, message: impl Into<String>) -> Self {
+        Self {
+            file: file.to_path_buf(),
+            at: None,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn spanned(
+        file: &Path,
+        text: &str,
+        span: Range<usize>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            at: Some(Position::of(text, span.start)),
+            ..Self::file(file, message)
+        }
+    }
+
+    pub(crate) fn toml(file: &Path, text: &str, error: &toml::de::Error) -> Self {
+        match error.span() {
+            Some(span) => Self::spanned(file, text, span, error.message()),
+            None => Self::file(file, error.message()),
+        }
+    }
+}
+
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.file.display())?;
+        if let Some(at) = self.at {
+            write!(f, ":{}:{}", at.line, at.column)?;
+        }
+        write!(f, ": {}", self.message)
+    }
+}
+
+/// Never empty
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostics(Vec<Diagnostic>);
+
+impl Diagnostics {
+    pub fn as_slice(&self) -> &[Diagnostic] {
+        &self.0
+    }
+}
+
+impl From<Diagnostic> for Diagnostics {
+    fn from(diagnostic: Diagnostic) -> Self {
+        Self(vec![diagnostic])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn diagnostic(at: Option<Position>) -> Diagnostic {
+        Diagnostic {
+            file: PathBuf::from("visible/cases.toml"),
+            at,
+            message: "not yet supported".to_owned(),
+        }
+    }
+
+    fn position(line: usize, column: usize) -> Position {
+        Position {
+            line: NonZeroUsize::new(line).unwrap(),
+            column: NonZeroUsize::new(column).unwrap(),
+        }
+    }
+
+    #[test]
+    fn position_counts_characters() {
+        let text = "a = 1\ntitle = \"é\" x";
+        assert_eq!(Position::of(text, 0), position(1, 1));
+        assert_eq!(Position::of(text, text.find('x').unwrap()), position(2, 13));
+    }
+
+    #[test]
+    fn display_names_file_and_place() {
+        let at = diagnostic(Some(position(3, 8)));
+        assert_eq!(at.to_string(), "visible/cases.toml:3:8: not yet supported");
+        assert_eq!(
+            diagnostic(None).to_string(),
+            "visible/cases.toml: not yet supported"
+        );
+    }
+
+    #[test]
+    fn toml_error_keeps_position() {
+        let text = "a = 1\nb = \n";
+        let error = toml::from_str::<toml::Table>(text).unwrap_err();
+        let found = Diagnostic::toml(Path::new("x.toml"), text, &error);
+        assert_eq!(found.at.map(|at| at.line.get()), Some(2));
+        assert_eq!(found.message, error.message());
+    }
+}
