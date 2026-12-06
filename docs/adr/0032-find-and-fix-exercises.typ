@@ -2,7 +2,7 @@
 
 == ADR-0032 — Find-and-fix exercises and author checkers <adr-0032>
 
-*Status:* proposed. Extends #adr("0015"); applies #adr("0014") and #adr("0023"). \
+*Status:* proposed. Extends #adr("0015"); applies #adr("0014") and #adr("0023"). Refined by #adr("0048"). \
 *See also:* #arch("purpose-of-the-document")[architecture], sections #arch("question-types")[Question types] and #arch("extensibility")[Extensibility]; #adr("0007"), #adr("0013").
 
 === Context

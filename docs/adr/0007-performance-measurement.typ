@@ -2,7 +2,7 @@
 
 == ADR-0007 — Deterministic and fair performance measurement <adr-0007>
 
-*Status:* proposed; prototype to build, grade scale to confirm with the instructor. \
+*Status:* proposed; prototype to build, grade scale to confirm with the instructor. Refined by #adr("0048"). \
 *See also:* #arch("purpose-of-the-document")[architecture], sections #arch("resource-management")[Resource management] and #arch("load-and-performance")[Load and performance]; #adr("0001"), #adr("0002").
 
 === Context

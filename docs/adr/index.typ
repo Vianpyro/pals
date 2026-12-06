@@ -57,9 +57,12 @@
   [#adr("0045", body: "0045")], [Unit-test runner], [Proposed],
   [#adr("0046", body: "0046")], [Allowed languages and libraries], [Proposed],
   [#adr("0047", body: "0047")], [Starter code generated from a stub], [Proposed],
+  [#adr("0048", body: "0048")], [Exercise format], [Proposed],
 )
 
-Relations declared in the status of each ADR: a solid arrow refines, a thick arrow supersedes, a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown.
+Relations declared in the status of each ADR: a solid arrow refines, a thick arrow supersedes, a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown. One graph exceeds the diagram renderer's layout ceiling, so each graph holds the relations declared by a range of ADRs; a new ADR goes into the last one.
+
+*Relations declared by ADR-0001 to ADR-0029.*
 
 #mermaid(
   "
@@ -68,7 +71,6 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0003[0003 NixOS]
     A0005[0005 Immutable releases]
     A0006[0006 Ubuntu and Ansible]
-    A0007[0007 Performance measurement]
     A0008[0008 Visible tests in the browser]
     A0010[0010 Multiple VMs]
     A0012[0012 Offerings and roles]
@@ -87,24 +89,6 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0027[0027 Self-assessment]
     A0028[0028 LaTeX statements]
     A0029[0029 Content import]
-    A0030[0030 Run pipeline view]
-    A0031[0031 Comprehension assistant]
-    A0032[0032 Find and fix]
-    A0033[0033 Independent test cases]
-    A0034[0034 Code editor]
-    A0035[0035 Browser completion]
-    A0036[0036 Parallel programming]
-    A0037[0037 Web stack]
-    A0038[0038 Draft protocol]
-    A0039[0039 Measured sizing]
-    A0040[0040 Precheck and check]
-    A0041[0041 Several source files]
-    A0042[0042 Personal tests]
-    A0043[0043 Contest mode]
-    A0044[0044 Activities]
-    A0045[0045 Unit-test runner]
-    A0046[0046 Allowed languages]
-    A0047[0047 Stub generator]
 
     A0006 ==> A0003
     A0010 --> A0001
@@ -140,6 +124,49 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0029 -.->|feeds| A0015
     A0029 -.->|extends| A0005
     A0029 -.->|applies| A0023
+  ",
+  document-context: true,
+  width: 100%,
+)
+
+*Relations declared by ADR-0030 onward.*
+
+#mermaid(
+  "
+  flowchart LR
+    A0001[0001 Queue in PostgreSQL]
+    A0007[0007 Performance measurement]
+    A0008[0008 Visible tests in the browser]
+    A0010[0010 Multiple VMs]
+    A0011[0011 UI internationalization]
+    A0013[0013 Language packs]
+    A0014[0014 Extension points]
+    A0015[0015 Question types]
+    A0020[0020 Group schedules]
+    A0021[0021 On-demand judges]
+    A0022[0022 Scheduling policy]
+    A0023[0023 Untrusted content]
+    A0029[0029 Content import]
+    A0030[0030 Run pipeline view]
+    A0031[0031 Comprehension assistant]
+    A0032[0032 Find and fix]
+    A0033[0033 Independent test cases]
+    A0034[0034 Code editor]
+    A0035[0035 Browser completion]
+    A0036[0036 Parallel programming]
+    A0037[0037 Web stack]
+    A0038[0038 Draft protocol]
+    A0039[0039 Measured sizing]
+    A0040[0040 Precheck and check]
+    A0041[0041 Several source files]
+    A0042[0042 Personal tests]
+    A0043[0043 Contest mode]
+    A0044[0044 Activities]
+    A0045[0045 Unit-test runner]
+    A0046[0046 Allowed languages]
+    A0047[0047 Stub generator]
+    A0048[0048 Exercise format]
+
     A0030 --> A0001
     A0030 -.->|extends| A0008
     A0030 -.->|applies| A0014
@@ -194,6 +221,14 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0047 -.->|extends| A0013
     A0047 -.->|extends| A0041
     A0047 -.->|feeds| A0046
+    A0048 --> A0007
+    A0048 --> A0014
+    A0048 --> A0015
+    A0048 --> A0029
+    A0048 --> A0032
+    A0048 --> A0033
+    A0048 --> A0045
+    A0048 --> A0047
   ",
   document-context: true,
   width: 100%,
@@ -248,3 +283,4 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
 #include "0045-unit-test-runner.typ"
 #include "0046-allowed-languages-and-libraries.typ"
 #include "0047-stub-generator.typ"
+#include "0048-exercise-format.typ"

@@ -2,7 +2,7 @@
 
 == ADR-0045 — Unit-test runner <adr-0045>
 
-*Status:* proposed. Extends #adr("0013"); applies #adr("0023"), #adr("0030") and #adr("0033"). \
+*Status:* proposed. Extends #adr("0013"); applies #adr("0023"), #adr("0030") and #adr("0033"). Refined by #adr("0048"). \
 *See also:* #adr("0008"), #adr("0040"), #adr("0041").
 
 === Context

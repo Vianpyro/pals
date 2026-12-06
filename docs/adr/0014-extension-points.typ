@@ -2,7 +2,7 @@
 
 == ADR-0014 — Stable core and extension points <adr-0014>
 
-*Status:* proposed. #adr("0012") and #adr("0013") apply it. \
+*Status:* proposed. #adr("0012") and #adr("0013") apply it. Refined by #adr("0048"). \
 *See also:* #arch("purpose-of-the-document")[architecture], section #arch("stable-core-and-extension-points")[Stable core and extension points].
 
 === Context

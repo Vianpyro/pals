@@ -99,6 +99,7 @@
   latex: "https://www.latex-project.org/",
   ldap: "https://www.rfc-editor.org/rfc/rfc4511",
   law25: "https://www.publicationsduquebec.gouv.qc.ca/fileadmin/Fichiers_client/lois_et_reglements/LoisAnnuelles/en/2021/2021C25A.PDF",
+  lean: "https://lean-lang.org/",
   leetcode: "https://leetcode.com/",
   listen-notify: "https://www.postgresql.org/docs/current/sql-notify.html",
   log200-survey: "https://forms.gle/ZWxyrpeUUaPUZuH88",

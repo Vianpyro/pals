@@ -1047,19 +1047,23 @@ In CTester, most content-related incidents did not come from the judge, but from
   width: 100%,
 )
 
-Content is edited in a repository separate from the platform's code. Each exercise groups its metadata, its statement, its public files (templates) and its private assessment data:
+Content is edited in a repository separate from the platform's code. Every item, code or not, is a directory that groups its metadata, its statement, its public files (templates) and its private assessment data (#adr("0048")):
 
 ```text
+course.toml            locale, tags, languages and libraries
+checkers/<name>/       output checkers shared by the course (ADR-0032)
 exercises/<id>/
-├── exercise.json      metadata, skills (no dates: ADR-0020)
-├── statement.md       or statement.typ, never both
+├── exercise.toml      title, tags, one family table (no dates: ADR-0020)
+├── statement.md       or .typ or .tex, never two
+├── stub.txt           input format (ADR-0047)
 ├── public/<pack>/     templates and read-only files for the student (ADR-0041)
-└── assessment/        tests, cases, judge configuration (private)
-    ├── visible/       cases shown with expected and actual output (ADR-0030)
-    └── hidden/        cases never detailed, only whether one fails (ADR-0008)
+├── solution/<pack>/   reference solution, required
+├── generators/<name>/ input generators
+└── assessment/        cases, tests, performance (private)
+    ├── visible/       cases.toml: cases shown with expected and actual output (ADR-0030)
+    └── hidden/        cases.toml: cases never detailed, only whether one fails (ADR-0008)
 
-bank/<id>.json         a non-code item: public part and private key
-exams/<id>.json        mode, sections, slots (fixed item or pool draw), points
+activities/<id>.toml   slots, draw, policy, grading (ADR-0044)
 ```
 
 #decision[
@@ -1203,11 +1207,11 @@ The projection therefore writes a restricted copy of unopened exercises, served 
 An incorrect test produces a wrong verdict that the student cannot contest.
 
 #decision[
-  Each exercise comes with a reference solution kept outside the published repository. A check compiles this solution and runs it through the real judge before opening. An exercise without a solution is flagged as "unproven".
+  Each exercise comes with a reference solution, in `solution/<pack>/`, never projected nor mounted in a student's sandbox. The publication compiles this solution and runs it through the real judge on every case; an exercise without a solution, or whose solution fails a case, is not published (#adr("0048")).
 ]
 
 #validation[
-  This check must be integrated into the content repository's CI, and unproven exercises must be visible before their opening date.
+  This check must be integrated into the content repository's CI, so that an exercise refused for its solution is known before its opening date.
 ]
 
 = Statement rendering <arch-statement-rendering>

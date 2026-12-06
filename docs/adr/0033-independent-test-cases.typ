@@ -2,7 +2,7 @@
 
 == ADR-0033 — Independent test cases and partial credit <adr-0033>
 
-*Status:* proposed. Refines #adr("0008") and #adr("0013"); extends #adr("0015"). Refined by #adr("0040"). \
+*Status:* proposed. Refines #adr("0008") and #adr("0013"); extends #adr("0015"). Refined by #adr("0040") and #adr("0048"). \
 *See also:* #arch("purpose-of-the-document")[architecture], sections #arch("judge-engine")[Judge engine] and #arch("load-and-performance")[Load and performance]; #adr("0007"), #adr("0022").
 
 === Context

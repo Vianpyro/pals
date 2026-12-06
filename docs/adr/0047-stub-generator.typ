@@ -2,7 +2,7 @@
 
 == ADR-0047 — Starter code generated from a stub <adr-0047>
 
-*Status:* proposed. Extends #adr("0013") and #adr("0041"); feeds #adr("0046"). \
+*Status:* proposed. Extends #adr("0013") and #adr("0041"); feeds #adr("0046"). Refined by #adr("0048"). \
 *See also:* #adr("0004"), #adr("0014"), #adr("0023"), #adr("0029"), #adr("0032"), #adr("0035"), #adr("0045").
 
 === Context

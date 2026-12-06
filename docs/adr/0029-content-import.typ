@@ -2,7 +2,7 @@
 
 == ADR-0029 — Importing existing course material <adr-0029>
 
-*Status:* proposed. Feeds #adr("0015"); extends #adr("0005"); applies #adr("0023"). \
+*Status:* proposed. Feeds #adr("0015"); extends #adr("0005"); applies #adr("0023"). Refined by #adr("0048"). \
 *See also:* #arch("purpose-of-the-document")[architecture], sections #arch("validation")[Validation] and #arch("open-questions")[open question 19]; #adr("0028").
 
 === Context
