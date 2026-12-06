@@ -78,11 +78,11 @@ pub fn read_assessment(exercise: &Path, mode: VisibleCases) -> Result<Assessment
     let assessment = match mode {
         VisibleCases::Examples => Assessment::Examples {
             examples: visible.cases.into_iter().map(Listed::into_case).collect(),
-            hidden: scored(hidden),
+            hidden: scored(hidden, &mut found),
         },
         VisibleCases::Graded => Assessment::Graded {
-            visible: scored(visible),
-            hidden: scored(hidden),
+            visible: scored(visible, &mut found),
+            hidden: scored(hidden, &mut found),
         },
     };
     Diagnostics::check(found)?;
@@ -127,7 +127,8 @@ fn once_each<'a, T: Ord + 'a>(
     }
 }
 
-fn scored(list: CaseList) -> Scored {
+fn scored(list: CaseList, found: &mut Vec<Diagnostic>) -> Scored {
+    groups_hold_cases(&list, found);
     Scored {
         cases: list
             .cases
@@ -145,6 +146,36 @@ fn scored(list: CaseList) -> Scored {
                 weight: group.weight,
             })
             .collect(),
+    }
+}
+
+fn groups_hold_cases(list: &CaseList, found: &mut Vec<Diagnostic>) {
+    let declared: BTreeSet<&Id> = list
+        .groups
+        .iter()
+        .map(|group| group.name.get_ref())
+        .collect();
+    let mut used = BTreeSet::new();
+    for listed in &list.cases {
+        let Some(group) = &listed.declared.group else {
+            continue;
+        };
+        if let Some(weight) = &listed.declared.weight {
+            found.push(list.at(
+                weight.span(),
+                "a case of a group has no weight: its group's counts",
+            ));
+        }
+        if declared.contains(group.get_ref()) {
+            used.insert(group.get_ref());
+        } else {
+            found.push(list.at(group.span(), "no `[[group]]` of this file has this name"));
+        }
+    }
+    for group in &list.groups {
+        if !used.contains(group.name.get_ref()) {
+            found.push(list.at(group.name.span(), "this group holds no case"));
+        }
     }
 }
 
@@ -571,6 +602,48 @@ mod tests {
             &exercise,
             Graded,
             &[("hidden/cases.toml", Some(2), "group name already used")],
+        );
+    }
+
+    #[test]
+    fn grouped_weight_refused() {
+        let visible = format!("[[group]]\nname = \"g\"\n{SIMPLEST}group = \"g\"\nweight = 2\n");
+        let exercise = exercise(
+            "grouped-weight",
+            &[VISIBLE, &[("visible/cases.toml", &visible)]],
+        );
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("visible/cases.toml", Some(7), "no weight")],
+        );
+    }
+
+    #[test]
+    fn undeclared_group_refused() {
+        let visible = format!("{SIMPLEST}group = \"nope\"\n");
+        let exercise = exercise(
+            "undeclared-group",
+            &[VISIBLE, &[("visible/cases.toml", &visible)]],
+        );
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("visible/cases.toml", Some(4), "no `[[group]]`")],
+        );
+    }
+
+    #[test]
+    fn empty_group_refused() {
+        let visible = format!("[[group]]\nname = \"g\"\n{SIMPLEST}");
+        let exercise = exercise(
+            "empty-group",
+            &[VISIBLE, &[("visible/cases.toml", &visible)]],
+        );
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("visible/cases.toml", Some(2), "holds no case")],
         );
     }
 }
