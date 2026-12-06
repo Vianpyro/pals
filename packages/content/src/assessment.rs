@@ -2,7 +2,11 @@
 
 mod list;
 
-use std::{collections::BTreeSet, num::NonZeroU32, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU32,
+    path::Path,
+};
 
 use contracts::Id;
 use toml::Spanned;
@@ -75,15 +79,10 @@ pub fn read_assessment(exercise: &Path, mode: VisibleCases) -> Result<Assessment
         ));
     }
     unique(&visible, &hidden, &mut found);
+    only_hidden_validates(&visible, &mut found);
     let assessment = match mode {
-        VisibleCases::Examples => Assessment::Examples {
-            examples: visible.cases.into_iter().map(Listed::into_case).collect(),
-            hidden: scored(hidden, &mut found),
-        },
-        VisibleCases::Graded => Assessment::Graded {
-            visible: scored(visible, &mut found),
-            hidden: scored(hidden, &mut found),
-        },
+        VisibleCases::Examples => examples(visible, hidden, &mut found),
+        VisibleCases::Graded => graded(visible, hidden, &mut found),
     };
     Diagnostics::check(found)?;
     Ok(assessment)
@@ -124,6 +123,81 @@ fn once_each<'a, T: Ord + 'a>(
         if !seen.insert(entry.get_ref()) {
             found.push(list.at(entry.span(), format!("{what} already used")));
         }
+    }
+}
+
+fn only_hidden_validates(visible: &CaseList, found: &mut Vec<Diagnostic>) {
+    for listed in &visible.cases {
+        if let Some(target) = &listed.declared.validates {
+            found.push(visible.at(target.span(), "only a hidden case validates"));
+        }
+    }
+}
+
+fn examples(visible: CaseList, hidden: CaseList, found: &mut Vec<Diagnostic>) -> Assessment {
+    const WEIGHTLESS: &str = "a visible case weighs nothing when `visible_cases = \"examples\"`";
+    for listed in &visible.cases {
+        let declared = &listed.declared;
+        let weight = declared.weight.as_ref().map(Spanned::span);
+        let group = declared.group.as_ref().map(Spanned::span);
+        for span in weight.into_iter().chain(group) {
+            found.push(visible.at(span, WEIGHTLESS));
+        }
+    }
+    for group in &visible.groups {
+        found.push(visible.at(group.name.span(), WEIGHTLESS));
+    }
+    validators(&visible, &hidden, found);
+    Assessment::Examples {
+        examples: visible.cases.into_iter().map(Listed::into_case).collect(),
+        hidden: scored(hidden, found),
+    }
+}
+
+fn validators(visible: &CaseList, hidden: &CaseList, found: &mut Vec<Diagnostic>) {
+    let examples: BTreeMap<&Id, &Listed> = visible
+        .cases
+        .iter()
+        .map(|listed| (listed.declared.name.get_ref(), listed))
+        .collect();
+    let mut validated = BTreeSet::new();
+    for listed in &hidden.cases {
+        let Some(target) = &listed.declared.validates else {
+            continue;
+        };
+        match examples.get(target.get_ref()) {
+            None => found.push(hidden.at(target.span(), "no visible case has this name")),
+            Some(example) => {
+                validated.insert(target.get_ref());
+                if example.input == listed.input {
+                    found.push(hidden.at(
+                        target.span(),
+                        "same input as its example: validates nothing",
+                    ))
+                }
+            }
+        }
+    }
+    for listed in &visible.cases {
+        let name = &listed.declared.name;
+        if !validated.contains(name.get_ref()) {
+            found.push(visible.at(name.span(), "no hidden case validates this example"));
+        }
+    }
+}
+
+fn graded(visible: CaseList, hidden: CaseList, found: &mut Vec<Diagnostic>) -> Assessment {
+    for listed in &hidden.cases {
+        if let Some(target) = &listed.declared.validates {
+            found.push(hidden.at(
+                target.span(),
+                "`validates` needs `visible_cases = \"examples\"`",
+            ));
+        }
+    }
+    Assessment::Graded {
+        visible: scored(visible, found),
+        hidden: scored(hidden, found),
     }
 }
 
@@ -602,6 +676,105 @@ mod tests {
             &exercise,
             Graded,
             &[("hidden/cases.toml", Some(2), "group name already used")],
+        );
+    }
+
+    #[test]
+    fn example_needs_a_validator() {
+        let exercise = exercise("unvalidated", &[VISIBLE]);
+        assert_refused(
+            &exercise,
+            Examples,
+            &[("visible/cases.toml", Some(2), "no hidden case validates")],
+        );
+    }
+
+    #[test]
+    fn validator_of_unknown_example() {
+        let hidden = VALIDATOR.replace("validates = \"simplest\"", "validates = \"other\"");
+        let exercise = exercise(
+            "unknown-example",
+            &[VISIBLE, HIDDEN, &[("hidden/cases.toml", &hidden)]],
+        );
+        assert_refused(
+            &exercise,
+            Examples,
+            &[
+                (
+                    "hidden/cases.toml",
+                    Some(4),
+                    "no visible case has this name",
+                ),
+                ("visible/cases.toml", Some(2), "no hidden case validates"),
+            ],
+        );
+    }
+
+    #[test]
+    fn validator_same_input_refused() {
+        let exercise = exercise(
+            "same-input",
+            &[VISIBLE, HIDDEN, &[("hidden/validator.in", "1 2\n")]],
+        );
+        assert_refused(
+            &exercise,
+            Examples,
+            &[("hidden/cases.toml", Some(4), "same input")],
+        );
+    }
+
+    #[test]
+    fn example_weight_refused() {
+        let visible = format!("{SIMPLEST}weight = 2\n");
+        let exercise = exercise(
+            "example-weight",
+            &[VISIBLE, HIDDEN, &[("visible/cases.toml", &visible)]],
+        );
+        assert_refused(
+            &exercise,
+            Examples,
+            &[("visible/cases.toml", Some(4), "weighs nothing")],
+        );
+    }
+
+    #[test]
+    fn example_group_refused() {
+        let visible = format!("[[group]]\nname = \"g\"\n{SIMPLEST}group = \"g\"\n");
+        let exercise = exercise(
+            "example-group",
+            &[VISIBLE, HIDDEN, &[("visible/cases.toml", &visible)]],
+        );
+        assert_refused(
+            &exercise,
+            Examples,
+            &[
+                ("visible/cases.toml", Some(2), "weighs nothing"),
+                ("visible/cases.toml", Some(6), "weighs nothing"),
+            ],
+        );
+    }
+
+    #[test]
+    fn graded_refuses_validates() {
+        let exercise = exercise("graded-validates", &[VISIBLE, HIDDEN]);
+        assert_refused(
+            &exercise,
+            Graded,
+            &[("hidden/cases.toml", Some(4), "needs `visible_cases")],
+        );
+    }
+
+    #[test]
+    fn visible_case_cannot_validate() {
+        let visible = format!("{SIMPLEST}validates = \"simplest\"\n");
+        let exercise = exercise(
+            "visible-validates",
+            &[VISIBLE, HIDDEN, &[("visible/cases.toml", &visible)]],
+        );
+        assert_refused(
+            &exercise,
+            Examples,
+            &[("visible/cases.toml", Some(4), "only a hidden case")],
         );
     }
 
