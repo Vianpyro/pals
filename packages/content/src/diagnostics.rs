@@ -145,4 +145,15 @@ mod tests {
         let found = Diagnostics::check(vec![diagnostic(None)]).unwrap_err();
         assert_eq!(found.as_slice(), [diagnostic(None)]);
     }
+
+    #[test]
+    fn io_error_keeps_every_finding() {
+        let found = vec![diagnostic(Some(position(3, 8))), diagnostic(None)];
+        let error = io::Error::from(Diagnostics::check(found).unwrap_err());
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            error.to_string(),
+            "visible/cases.toml:3:8: not yet supported\nvisible/cases.toml: not yet supported"
+        );
+    }
 }

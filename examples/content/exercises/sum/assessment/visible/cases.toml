@@ -1,0 +1,7 @@
+[[case]]
+name = "basic"
+title = "Deux entiers positifs"
+
+[[case]]
+name = "negative"
+title = "Deux entiers négatifs"

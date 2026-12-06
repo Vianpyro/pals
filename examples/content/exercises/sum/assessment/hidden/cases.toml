@@ -1,0 +1,13 @@
+[[case]]
+name = "beyond-int32"
+title = "Somme au-delà de 32 bits"
+validates = "basic"
+
+[[case]]
+name = "largest"
+title = "Plus grande somme possible"
+
+[[case]]
+name = "smallest"
+title = "Plus petite somme possible"
+validates = "negative"

@@ -275,7 +275,8 @@ impl Listed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::temp_dir;
+    use crate::{Family, fixtures::temp_dir, read_manifest};
+    use Visibility::{Hidden, Visible};
     use VisibleCases::{Examples, Graded};
     use std::{fs, path::PathBuf};
 
@@ -817,6 +818,48 @@ mod tests {
             &exercise,
             Graded,
             &[("visible/cases.toml", Some(2), "holds no case")],
+        );
+    }
+
+    fn run_order(assessment: Assessment) -> Vec<(Visibility, String)> {
+        assessment
+            .into_cases()
+            .into_iter()
+            .map(|(visibility, case)| (visibility, case.name.as_str().to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn example_runs_visible_first() {
+        let sum =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/content/exercises/sum");
+        let Family::Code(code) = read_manifest(&sum).unwrap().family;
+        let assessment = read_assessment(&sum, code.visible_cases).unwrap();
+        assert_eq!(
+            run_order(assessment),
+            [
+                (Visible, "basic".to_owned()),
+                (Visible, "negative".to_owned()),
+                (Hidden, "beyond-int32".to_owned()),
+                (Hidden, "largest".to_owned()),
+                (Hidden, "smallest".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn graded_runs_visible_first() {
+        let hidden = VALIDATOR.replace("validates = \"simplest\"\n", "");
+        let exercise = exercise(
+            "graded-order",
+            &[VISIBLE, HIDDEN, &[("hidden/cases.toml", &hidden)]],
+        );
+        assert_eq!(
+            run_order(read_assessment(&exercise, Graded).unwrap()),
+            [
+                (Visible, "simplest".to_owned()),
+                (Hidden, "validator".to_owned())
+            ]
         );
     }
 }
