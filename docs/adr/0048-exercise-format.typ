@@ -1,0 +1,279 @@
+#import "../template.typ": adr, arch, course, ext, mermaid, validation
+
+== ADR-0048 — Exercise format <adr-0048>
+
+*Status:* proposed. Refines #adr("0007"), #adr("0014"), #adr("0015"), #adr("0029"), #adr("0032"), #adr("0033"), #adr("0045") and #adr("0047"). \
+*See also:* #adr("0005"), #adr("0013"), #adr("0023"), #adr("0036"), #adr("0040"), #adr("0041"), #adr("0044"), #adr("0046"); #arch("content-proof")[Content proof].
+
+=== Context
+
+The content format grew one ADR at a time: `exercise.json` from #ext("ctester")[CTester], numbered `.in`/`.out` pairs in `assessment/visible/` and `assessment/hidden/`, unit tests per pack (#adr("0045")), a stub (#adr("0047")), checkers (#adr("0032")), measurement inputs from a generator (#adr("0007")), and non-code items in a second shape, `bank/<id>.json` (#adr("0015")). Activities meanwhile are TOML with a published schema (#adr("0044")).
+
+The format must last. It must express programming exercises in the manner of #ext("leetcode")[LeetCode] and #ext("codingame")[CodinGame] and the #course("LOG200") contest first, then networking (sockets, a protocol against a peer, addressing, trace analysis), mathematics (programs, numerical and symbolic answers, written proofs, #ext("lean")[Lean] proofs), parallel and distributed programming, and tests of performance beside visible and hidden ones. Instructors will mostly write and migrate their exercises with AI agents: the format must have one canonical form, a published schema, and offline diagnostics that an agent can fix alone.
+
+CodinGame's contribution form is the authoring model: a title, a statement split into story, input, output and constraints, named test cases each paired with a hidden validator, a reference solution and a stub. Its gaps are known: no tolerance or checker, no generated inputs, no performance test, one language per statement.
+
+=== Options considered
+
+#table(
+  columns: (3.2cm, 1fr, 1fr),
+  stroke: 0.5pt,
+  [*Option*], [*Pros*], [*Cons*],
+  [Keep the CTester format, extended field by field], [No migration.], [JSON without comments, two item shapes, unnamed cases, metadata of hidden cases in a projected file.],
+  [One file per exercise, CodinGame style (cases inline)], [Compact, close to the form.], [Visible and hidden data in one file that the projection must filter; binary or exact inputs (NUL, trailing spaces) do not fit TOML strings, so a second form appears for them.],
+  [A directory per item, a TOML manifest, one case list per visibility, data in files], [One shape for every family; visibility stays a directory; any input size; one place per fact.], [More files than a form; a strict validator to write.],
+)
+
+=== Decision
+
+==== Shape
+
+*Every item is a directory*, `exercises/<id>/`, whatever its family: code, choice, numerical, math expression, essay. `bank/` disappears. An item's manifest names its family; a multiple-choice question is a manifest and a statement.
+
+```text
+course.toml                    locale, tags, languages and libraries (ADR-0046)
+checkers/<name>/<pack>/        output checkers, shared by the course's exercises
+exercises/<id>/
+├── exercise.toml              title, tags, exactly one family table
+├── statement.md               or .typ or .tex: the story; never two
+├── stub.txt                   input format (ADR-0047), optional
+├── public/<pack>/             starter and read-only files (ADR-0041)
+├── solution/<pack>/           reference solution, one or more packs, required
+├── generators/<name>/<pack>/  input generators
+└── assessment/
+    ├── performance.toml       performance tests
+    ├── visible/               cases.toml and its data files
+    ├── hidden/                cases.toml and its data files
+    └── <pack>/visible|hidden/ unit tests (ADR-0045), each with cases.toml
+```
+
+*A pack is always named by a directory*: `public/<pack>/`, `solution/<pack>/`, `generators/<name>/<pack>/`, `checkers/<name>/<pack>/`. The pack's `source` is the entry point of an author program, as it is of a submission (#adr("0041")).
+
+*Each directory is mounted only in the sandbox that runs it.* The student's sandbox receives the case it runs; the reference's, `solution/`; a generator's, its own directory; a checker's, its own directory and the case. A student's code can therefore never read the reference, a generator or a checker. This refines the "`assessment/` subtree" of #adr("0023").
+
+==== Manifest
+
+*`exercise.toml`, TOML with a published JSON Schema*, as activities are (#adr("0044")). Unknown fields are refused; `validate` runs offline and reports the file, line and column of every error, all at once.
+
+```toml
+title = "Trace of a square matrix"
+tags = ["arrays-2d", "loops"]
+
+[code]
+compare = "lines"
+visible_cases = "examples"
+time_ms = 1000
+memory_mib = 256
+```
+
+*The family is exactly one table*: `[code]`, and later `[choice]`, `[numerical]`, `[math]`, `[essay]`… Each table accepts only its family's fields, so a choice item with a time limit cannot be written. Only `[code]` is implemented; the other families of #adr("0015") are reserved names that `validate` refuses as "not yet supported". Their private parts will live in `assessment/`, with their family's schema.
+
+*The `[code]` table* holds the existing exercise settings: `compare`, `visible_cases`, `time_ms`, `memory_mib`, `languages` and `libraries` (#adr("0046")), `files` (#adr("0041")), `cpus` and `runs` (#adr("0036")), and `network = "none" | "loopback"` (#adr("0013")), where `loopback` is reserved. Limits stay capped by the pack. The runner is still inferred from the files (#adr("0045")); no field names it.
+
+*Tags are a vocabulary of the course.* `course.toml` declares every tag with its title; an exercise that names an unknown tag is refused, which catches an agent's typing mistakes. Pools of #adr("0015") draw by these tags.
+
+==== Test cases
+
+*A case is declared in the `cases.toml` of its visibility directory.* `assessment/visible/cases.toml` and `assessment/hidden/cases.toml` each hold an ordered list; visibility is the directory, never a field, so the projection publishes `visible/` and filters no field (#adr("0005")). The titles and generator arguments of hidden cases never reach a projected file.
+
+```toml
+# assessment/visible/cases.toml
+[[case]]
+name = "simplest"
+title = "Simplest matrix"
+
+# assessment/hidden/cases.toml
+[[group]]
+name = "scale"
+weight = 2
+
+[[case]]
+name = "simplest-validator"
+title = "Validator: simplest matrix"
+validates = "simplest"
+
+[[case]]
+name = "large"
+title = "n = 100 000"
+group = "scale"
+generate = { by = "big", args = ["100000"], seed = 7 }
+```
+
+- *Names.* A `name` is an identifier (`Id`), unique in the exercise, visible and hidden together; for unit tests, unique in the pack. Verdicts are kept by name (#adr("0033")).
+- *Titles.* `title` is required: it is the text shown for the case, chosen by the instructor, in place of a file or function name. A hidden title is shown to staff only.
+- *Data.* A literal case's data are `<name>.in` and `<name>.out` beside its `cases.toml`, in bytes, so any input fits. A generated case has no file.
+- *Order.* The list's order is the order of the run and of the display; nothing depends on file names.
+- *Both directions are checked.* Every data file is declared and every declaration has its data. A file left over, a `.in` without `.out`, or a name used twice is refused with its file and line.
+- *Unit tests.* A unit-test exercise declares its tests the same way, in `assessment/<pack>/visible|hidden/cases.toml`, where `name = "trace_single"` declares `void test_trace_single(void)`. The publisher still finds the tests in the source (#adr("0045")), refuses a test that is not declared or a declaration without its test, and runs them in the order of `cases.toml`.
+
+*What visible cases are for is a setting*, `visible_cases = "examples" | "graded"`, `examples` by default:
+
+- `examples`, as CodinGame: visible cases weigh nothing in the grade, and each one is validated by at least one hidden case that names it in `validates`. A validator whose input is identical to its visible case's is refused. Hidden cases that validate nothing are allowed.
+- `graded`, as #adr("0033"): every case has a `weight`, 1 by default, and `validates` is refused.
+
+In `examples`, a `weight` or a `group` on a visible case is refused. Groups score all or nothing (#adr("0033")); a group is declared in one `cases.toml` and holds cases of that file only. What a check shows of hidden cases does not change (#adr("0040")).
+
+==== Comparison
+
+*`compare` is chosen from a catalog*, for the whole exercise:
+
+#table(
+  columns: (4.6cm, 1fr),
+  stroke: 0.5pt,
+  [*Value*], [*Meaning*],
+  [`"lines"` (default)], [Line by line, trailing spaces and final newlines ignored: the judge's current rule.],
+  [`"tokens"`], [Sequences of tokens separated by any whitespace.],
+  [`"unordered-lines"`], [The same multiset of lines.],
+  [`{ real = { absolute = 1e-6, relative = 1e-9 } }`], [Tokens; a numeric token matches within either tolerance, any other token exactly.],
+  [`{ checker = "<name>" }`], [The checker `checkers/<name>/` of the course (#adr("0032")): several valid answers, a property of the output.],
+)
+
+*Checkers belong to the course*, at the root of its content repository, and are named by identifier, never by path. A checker is generic by nature; one copy per exercise would multiply the author code to audit. A change to a checker proves again every exercise that uses it. A comparison that the catalog lacks and that several courses need is added to the catalog, not written as a checker in each.
+
+==== Inputs from generators
+
+*A generated case runs an author program at publication.* `generate = { by, args, seed }` names `generators/<by>/`, which receives the seed then `args` as arguments and writes the case's input on its standard output. It runs in its pack's sandbox, as a deferred job charged to the offering (#adr("0023")). It runs twice, and different outputs refuse the publication. The reference then gives the expected output. Generated inputs and outputs are kept in a private, content-addressed artifact of the release, beside the content repository that the judge reads (#adr("0005")), and are generated again only when the generator, its arguments or its seed change. The size limit of a case file applies to them.
+
+*Expected outputs of literal cases are always written down.* `validate --fix` writes a missing `.out` from the reference; a `.out` is never derived silently at publication, so a reviewer sees every expected output in the diff.
+
+==== Reference solution
+
+*Every code exercise has a reference solution*, in `solution/<pack>/`, for one pack or more. The publication refuses an exercise whose reference does not pass every case under its `compare`, or whose references in two packs disagree on a case. The "unproven" exercise of the #arch("content-proof")[content proof] no longer exists: an exercise is proven or not published. Generated cases, expected outputs written by `--fix` and performance tests all need this reference.
+
+==== Performance
+
+*Performance tests are declared in `assessment/performance.toml`*, beside the cases and separate from them, as #adr("0007") separates their points. Its first section is complexity:
+
+```toml
+[complexity]
+generator = "big"
+sizes = [1_000, 2_000, 4_000, 8_000, 16_000]
+share = 30
+levels = [
+  { above = 0.2, score = 100 },
+  { above = 1.2, score = 60 },
+]
+```
+
+The generator receives the seed, chosen at measurement time (#adr("0007")), then the size, then any `args`. `share` is the percentage of the item's points that performance earns; the cases earn the rest. Each level gives the largest excess of slope over the reference's and the percentage of the performance share it earns; a solution gets the first level it fits.
+
+*Later sections are reserved*, refused as "not yet supported" until they are built: a `budget` per hidden case (its instructions at most a factor of the reference's, judged pass or fail: the stable equivalent of a time limit exceeded), then `[memory]` (#adr("0007")) and `[speedup]` (#adr("0036")).
+
+==== Statement
+
+*The author writes the story; the platform writes the format.* When an exercise has a stub, its Input, Output and Constraints sections are generated from it (types, bounds, comments) and shown after the story, in the student's display language. #adr("0047") left this to a later decision: the format of the input now exists once. Without a stub, the author writes those sections in the statement.
+
+==== Languages
+
+*The source language is declared once*, `locale` in `course.toml`, and an exercise may override it in its manifest. It is never absent: `course.toml` requires it. `locale` is the language of the text; `languages` stays the list of packs (#adr("0046")).
+
+*A translation is a file beside its source*, named `<file>.<locale>.<extension>`: `statement.en.md`, `exercise.en.toml` (title), `assessment/visible/cases.en.toml` (titles by case name), `stub.en.toml`. It inherits the visibility of its directory, so the translation of a hidden title stays hidden. It may hold only keys that exist in its source; a missing key falls back to the source.
+
+*Stub comments are translated by key.* A comment at the end of a `read` line is translated by its first variable's name; any other comment that should be translated carries a key, `# [sort] Sort first`, and `stub.en.toml` maps variables and keys to their text. A translated key that the stub does not hold is refused. This amends grammar 1.0 of #adr("0047") before it is stable.
+
+==== Reserved for later
+
+*Interactive cases.* A case may name an `interactor`, an author program that talks with the submission over its standard streams or loopback, in place of an expected output. This covers sockets, a protocol against a reference peer and turn-by-turn games. The schema knows the field; `validate` refuses it as "not yet supported" until the ADR on matches (#adr("0047")) defines its contract.
+
+*What fits without a new concept.* Addressing and calculated networking questions are numerical or key-match items (#adr("0015")); trace analysis is a code exercise whose read-only input file is in `public/`, or an item; numerical and symbolic answers and written proofs are the `[numerical]`, `[math]` and `[essay]` families; a Lean proof is a code exercise of a Lean pack whose checker refuses `sorry` and any axiom outside an allowed list; parallel programs use `cpus` and `runs` (#adr("0036")). None of them is built by this decision.
+
+*Out of scope.* CodinGame's game modes (Shortest, Reverse, Fastest).
+
+==== Evolution
+
+*Authored files declare no version*, as stubs do not (#adr("0047")): an addition never changes the meaning of a valid file, so the latest schema reads every earlier one. A change of meaning is an edition, declared on its first line (`edition = 2`), with a `migrate` command that rewrites a file from one edition to the next. The versioned schemas of #adr("0014") (N and N-1) remain for machine contracts: the runner report, the release's projected files, the pack schema.
+
+==== Import
+
+*Moodle XML and GIFT* (#adr("0029")) are the only deterministic importers, and they now write `exercises/<id>/` directories with a family table. CTester and CodinGame exercises are converted by agents against the schema and `validate --fix`; CodinGame's Test N / Validator N pairs map to a visible case and a hidden case that `validates` it.
+
+=== Consequences
+
+- Every item has one shape, one manifest schema and one validator; agents learn one format.
+- A case has a stable name and an instructor's title, in stdio and in unit tests alike; numbered files disappear.
+- The projection publishes directories whole; no field of a published file needs filtering.
+- An exercise without a reference can no longer be published; existing exercises gain a `solution/` before migration.
+- Tolerances and unordered outputs no longer need author code.
+- Large inputs cost a generator, not megabytes in Git; generated data are a private artifact of the release, which adds a store to the publication.
+- Statements no longer repeat the input format when a stub exists.
+- A course in a second language translates file by file, without copying cases or solutions.
+- Reserved fields (`interactor`, `budget`, `[memory]`, `[speedup]`, `loopback`, non-code families) appear in the schema before they work; an author who uses one gets "not yet supported", not "unknown field".
+- The current reader of numbered cases, the `exercise.json` of #course("TCH009") and the example exercise are rewritten.
+
+#validation(id: "V-0048")[
+  The trace exercise above, written in this format with a Rust reference, publishes; its projection holds `visible/` and no hidden title. Each of these is refused with its file and line: a `.in` without `.out`, an undeclared data file, a declaration without data, a name used twice across `visible/` and `hidden/`, a visible case without a validator in `examples`, a validator with its visible case's input, a `weight` on a visible case in `examples`, an unknown tag, an unknown field, a reserved field, two family tables, a reference that fails a case, two references that disagree, a generator that writes two different outputs for one seed, a translation holding a key its source lacks. `validate --fix` writes a missing `.out`. A `real` comparison accepts `0.3333333` for `1/3` at `absolute = 1e-6`. A change to a course checker proves again every exercise that names it. A #course("TCH009") unit-test exercise converted by an agent passes `validate` and runs its tests in the order of its `cases.toml`. The complexity of a quadratic solution against a linear reference earns the last level or none.
+]
+
+=== Decisions Log
+
+#table(
+  columns: (0.8cm, 2.2cm, 1fr, 1fr, 1.6cm, 1.9cm),
+  stroke: 0.5pt,
+  [*ID*], [*Topic*], [*Decision*], [*Rationale*], [*Source*], [*Date*],
+  [D1], [Item shape], [One directory per item, every family; `bank/` removed], [One shape to validate, import and teach to agents], [Interview], [2026-12-05],
+  [D2], [Manifest], [`exercise.toml`, TOML with a published JSON Schema, unknown fields refused], [Consistent with activities and packs; written by agents], [Interview], [2026-12-05],
+  [D3], [Family], [Exactly one family table; only `[code]` implemented, others reserved], [A field of another family cannot be written], [Interview], [2026-12-05],
+  [D4], [Case list], [`cases.toml` per visibility directory, ordered, data in files, checked both ways], [Visibility stays a directory; order explicit; hidden metadata never projected], [Interview], [2026-12-05],
+  [D5], [Case identity], [Required `name` unique in the exercise and `title` shown; verdicts kept by name], [Instructor's names instead of numbers or function names], [Interview], [2026-12-05],
+  [D6], [Visible cases], [`visible_cases = "examples" | "graded"`, `examples` by default with hidden validators], [CodinGame's validators by default, without a boolean], [Interview], [2026-12-05],
+  [D7], [Check feedback], [Unchanged: whether a hidden case fails, nothing more], [Keep #adr("0040")'s single bit], [Interview], [2026-12-05],
+  [D8], [Comparison], [Catalog `compare`, `lines` by default, checker as fallback], [No author code for tolerances and orderings], [Interview], [2026-12-05],
+  [D9], [Checkers], [Course-level `checkers/<name>/`, named by identifier], [Generic code written and audited once], [Interview], [2026-12-05],
+  [D10], [Large inputs], [Generators with seed, run at publication, kept in a private artifact], [Reproducible, reviewable, nothing heavy in Git], [Interview], [2026-12-05],
+  [D11], [Expected outputs], [Always written for literal cases; `validate --fix` writes them from the reference], [Every expected output is reviewed], [Interview], [2026-12-05],
+  [D12], [Reference], [Required in `solution/<pack>/`; "unproven" removed], [Generated cases, outputs and performance depend on it; one state], [Red Team], [2026-12-05],
+  [D13], [Mounts], [Each directory mounted only in the sandbox that runs it], [Student code never reads a reference, generator or checker], [Interview], [2026-12-05],
+  [D14], [Performance], [`performance.toml`; complexity first, per-case budget next, memory and speedup later, reserved], [MVP then V1 order chosen by the instructor], [Interview], [2026-12-05],
+  [D15], [Statement], [Story by the author; Input, Output, Constraints generated from the stub], [One copy of the input format], [Interview], [2026-12-05],
+  [D16], [Locale], [`locale` in `course.toml`, overridable; translations as sibling files with fallback], [No per-exercise obligation, never undefined, ready for a second language], [Interview], [2026-12-05],
+  [D17], [Stub comments], [Translated by variable and by explicit key], [Nothing implicit in translations], [Red Team], [2026-12-05],
+  [D18], [Interactive], [`interactor` reserved and refused until defined], [No format to break when matches arrive], [Interview], [2026-12-05],
+  [D19], [Game modes], [Shortest, Reverse, Fastest out of scope], [No course asks for them], [Interview], [2026-12-05],
+  [D20], [Evolution], [Editions for authored files; N/N-1 kept for machine contracts], [One rule for all content, as for stubs], [Interview], [2026-12-05],
+  [D21], [Import], [Moodle XML and GIFT only; CTester and CodinGame by agents], [Agents cover the rest with the schema], [Interview], [2026-12-05],
+  [D22], [Scope], [Networking, mathematics and Lean expressible, not built], [Programming and the LOG200 contest first], [Interview], [2026-12-05],
+  [D23], [Determinism], [A generator runs twice at publication; a difference refuses it], [A case must not change between publications], [Red Team], [2026-12-05],
+  [D24], [Validators], [A validator with its visible case's input is refused], [It would validate nothing], [Red Team], [2026-12-05],
+  [D25], [Checker change], [Proves again every exercise that names it], [A shared checker must not change verdicts silently], [Red Team], [2026-12-05],
+  [D26], [References], [Generators and checkers named by identifier, never by path], [No path leaves the repository], [Red Team], [2026-12-05],
+  [D27], [Tags], [Vocabulary declared in `course.toml`], [Catches typing mistakes of agents], [Interview], [2026-12-05],
+  [D28], [Two references], [References in two packs that disagree on a case are refused], [The expected output must not depend on a pack], [Red Team], [2026-12-05],
+  [D29], [Translations], [A translation holds only keys of its source and inherits its directory's visibility], [A hidden title stays hidden in every language], [Red Team], [2026-12-05],
+)
+
+=== Dependency Graph & Implementation Order
+
+#mermaid(
+  "
+  flowchart LR
+    M[1 exercise.toml and course.toml] --> C[2 cases.toml and data]
+    C --> P[3 Projection and JSON Schema]
+    C --> R[4 Reference proof and --fix]
+    R --> K[5 compare catalog]
+    R --> G[6 Generators and artifact]
+    G --> X[7 Complexity]
+    K --> CH[8 Course checkers]
+    M --> T[9 Translations]
+    S[Stub generator, ADR-0047] --> ST[10 Generated statement sections]
+    T --> ST
+    X --> B[11 Budget per case]
+    M --> I[12 Moodle import realigned]
+  ",
+  document-context: true,
+  width: 100%,
+)
+
++ The manifest reader in `packages/content`: `exercise.toml`, the `[code]` table, reserved families and fields, `course.toml` with `locale` and tags.
++ The case reader: `cases.toml` per visibility, both-way check, names, titles, `visible_cases`, validators, groups; it replaces the reader of numbered files. The example exercise is rewritten.
++ The publisher projects `visible/` and publishes the JSON Schemas; `validate` reports every error with its file and line.
++ The reference runs through the judge at publication; `validate --fix` writes missing `.out` files.
++ The `compare` catalog in the judge.
++ Generators, their determinism check and the private artifact of generated cases.
++ Complexity (#adr("0007")): the MVP of performance.
++ Course checkers (#adr("0032")).
++ Translations and their fallback.
++ Input, Output and Constraints generated from the stub, once the generator exists.
++ The per-case budget: V1 of performance.
++ The Moodle importer writes item directories.
+
+Steps 1 to 4 come first: they are the format itself. Memory, speedup, interactors and the non-code families each come with their own decision.
