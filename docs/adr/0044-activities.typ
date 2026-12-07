@@ -25,13 +25,15 @@ Instructors will maintain these definitions through a web interface that only cr
 
 === Decision
 
-*An activity is a file of the content*, `activities/<id>.toml`, published in the release. Every activity has one, practice included: no exercise is reachable outside an activity. Its `title` is the instructor's name for it; "contest", "midterm" or "lab 3" are titles and configurations, never categories known to the code. Activity and exercise identifiers are disjoint: the publisher refuses a release where they meet.
+*An activity is a file of the content*, `activities/<id>.toml`, published in the release. Every activity has one, practice included: no exercise is reachable outside an activity. Its `title` is the instructor's name for it; "contest", "midterm" or "lab 3" are titles and configurations, never categories known to the code. Activities and exercises are two namespaces: one identifier may name one of each, since every access goes through an activity.
 
 *The file says what; the database says when and for whom.* A file holds no date and no nominative data. Dates, extensions, accommodations and memberships stay in #ext("postgresql")[PostgreSQL] (#adr("0020")), which is the source of truth; a schedule can be imported and exported as a file, as tooling only. A schedule row names an activity, never an exercise.
 
 *Structure.* An ordered list of slots, each a pool of exercise identifiers; a pool of one is a fixed item. `draw = "sitting" | "student"` (default `sitting`) and `order = "shuffled" | "fixed"` (default `shuffled`), with the SHA-256 seeds of #adr("0043"). The sitting is the row that seats the student: their subgroup's, group's or offering's. An extension moves the window only and keeps its sitting's draw; only a student with no other row has a sitting of their own.
 
-*Policy is plain settings, not a mode.* The file sets `minutes` (a timed session from its start), whether a check is allowed (#adr("0040")), the feedback shown, whether #ext("seb")[Safe Exam Browser] is required, whether accommodations apply, when grades are released, and `after_close = "hidden" | "read-only" | "open"`. Read-only shows the statement and the student's own drafts and results, and refuses any run or submission. It also sets `competitor` (#adr("0053")) and, for a game, a `[ladder]` or a `[tournament]` table (#adr("0054")). This replaces the "activity mode" extension point of #adr("0014").
+*Policy is plain settings, not a mode.* The file sets `minutes` (a timed session from its start), whether a check is allowed (#adr("0040")), the feedback shown, whether #ext("seb")[Safe Exam Browser] is required, when grades are released, and `after_close = "hidden" | "read-only" | "open"`. Read-only shows the statement and the student's own drafts and results, and refuses any run or submission. It also sets `competitor` (#adr("0053")) and, for a game, a `[ladder]` or a `[tournament]` table (#adr("0054")). This replaces the "activity mode" extension point of #adr("0014").
+
+*Two policies are deduced, never written.* Accommodations apply to an individual activity with `minutes`, and to no other: a timed session that forgets them cannot be written, and extra time does not extend an assignment (#adr("0020")). An activity has a final submission if it has a grading rule (`points`, `scale` or a formula): without one it is practice (#adr("0040")). A leaderboard that counts final verdicts (#adr("0052")) therefore names graded activities only.
 
 *Templates.* `extends = "<name>"` names a file of `templates/`, one level deep: a template does not extend. The activity overrides it field by field. The publisher resolves and validates every activity and publishes the resolved file; the API and the judge never read a template. `validate --resolved` prints what will be published.
 
@@ -44,27 +46,27 @@ Instructors will maintain these definitions through a web interface that only cr
 
 *A sitting pins its release.* The release active when a sitting first opens is recorded with it, and every job records its release. Draw, access and grade use that release; a later publication only reaches later sittings.
 
-*One window rule, in Rust.* A student's window needs settings of the file (`minutes`, whether accommodations apply, whether the activity has a final submission) that the database does not hold, so `Schedule::window` is the only rule: extension, else subgroup, else group, else offering; then the closing is the row's start plus `minutes` for a timed activity, otherwise the row's `closes_at`; then the accommodation. A timed activity's row carries no `closes_at`: the schedule import refuses one. The judge creates final submissions with this rule, from the rows and the pinned release, and skips activities without a final submission; a group row, an extension or an accommodation thus gets its final submission at its own close. No SQL function repeats the rule.
+*One window rule, in Rust.* A student's window needs settings of the file (`minutes`, the grading rule, `competitor`) that the database does not hold, so `Schedule::window` is the only rule: extension, else subgroup, else group, else offering; then the closing is the row's start plus `minutes` for a timed activity, otherwise the row's `closes_at`; then the accommodation. A timed activity's row carries no `closes_at`: the schedule import refuses one. The judge creates final submissions with this rule, from the rows and the pinned release, and skips activities without a final submission; a group row, an extension or an accommodation thus gets its final submission at its own close. No SQL function repeats the rule.
 
 *Audience.* A group may have one parent group: a subgroup (`g01-a`, `g01-b`) splits a group for labs. A student is in one group and at most one of its subgroups. Labs where A and B alternate are just different rows per activity. Exercises open to every student live in an offering open to every signed-in account, with its own content repository: same gate, no special case. A team activity's rows bind a team set (#adr("0053")).
 
 *Files for agents.* Activity and template files are TOML with a published JSON Schema; unknown fields are refused; `validate` runs offline and reports the file and line of every error.
 
-*Migration.* A tool writes `activities/<exercise>.toml` (one fixed slot, no grade) for every exercise of a content repository; instructors review and publish them, then the catalog lists activities. Existing schedule rows, drafts and jobs keep their identifiers, now those of the generated activities. `contests/` and the contest-only code are removed.
+*One switch, no migration.* No deployment holds data: the routes by exercise, `contests/` and the contest-only code are removed when the API serves activities, and the example content gains its activity files. The two access paths never coexist.
 
 *Out of scope.* The web editor, which only edits these files; penalties on time. Teams (#adr("0053")) and live rankings (#adr("0052"), #adr("0054")) left this list on 2026-12-06.
 
 === Consequences
 
 - A new format is a file. A new grading rule is a catalog entry or a formula, never a mode.
-- Every practice exercise needs an activity file: generated once at migration, then created by the editor.
+- Every practice exercise needs an activity file, written by its author, an agent or the editor.
 - A statement fixed during a sitting reaches only later sittings.
 - A formula is grading logic written by an instructor: bounded and tested at publication, but a wrong formula is still a wrong grade. `validate --resolved` and the publication report show it with its values at the bounds for review.
 - With attempt penalties on, a grade depends on the verdicts of finished checks, never on the queue or on a judge failure.
 - The schema grows: `groups.parent`, the release of a sitting and of a job, and the SQL window function. Subgroups and sitting releases are purged with their offering (#adr("0012")).
 
 #validation(id: "V-0044")[
-  An activity file with an unknown field, an exercise in two pools, an identifier equal to an exercise's, a template that extends another, or a formula leaving [0, 100] is refused at publication with its file and line. A schedule row naming an exercise opens nothing. A release published during a sitting changes neither its draw nor its grades. A student of `g01-a` gets the `g01-a` row over the `g01` row; an extension added during a sitting keeps the same three exercises. A group row, an extension and a 50 % accommodation each produce their final submission at their own close. A replaced or judge-failed check costs no point. #course("LOG200")'s contest is one file, and a quiz scored +1, 0 and −0.5 is another, with no code change. A read-only activity shows its statement and the student's results after its close and refuses a run.
+  An activity file with an unknown field, an exercise in two pools, a template that extends another, or a formula leaving [0, 100] is refused at publication with its file and line. A schedule row that names no activity opens nothing, even if an exercise has that name. A 50 % accommodation extends a timed activity and not an assignment; a practice activity that closes creates no final submission. A release published during a sitting changes neither its draw nor its grades. A student of `g01-a` gets the `g01-a` row over the `g01` row; an extension added during a sitting keeps the same three exercises. A group row, an extension and a 50 % accommodation each produce their final submission at their own close. A replaced or judge-failed check costs no point. #course("LOG200")'s contest is one file, and a quiz scored +1, 0 and −0.5 is another, with no code change. A read-only activity shows its statement and the student's results after its close and refuses a run.
 ]
 
 === Decisions Log
@@ -89,8 +91,8 @@ Instructors will maintain these definitions through a web interface that only cr
   [D14], [Final submissions], [Superseded by D25], [Final submissions only followed offering rows], [Red Team], [2026-12-02],
   [D15], [Failed attempt], [A `check` job `done` with a case not `passed`; `replaced` and `failed` never count], [A grade must not depend on the queue or on judge failures], [Red Team], [2026-12-02],
   [D16], [Formula safety], [Bounded pure grammar, publication test on every solved combination, result clamped to [0, 100]], [Content is untrusted (#adr("0023"))], [Red Team], [2026-12-02],
-  [D17], [Identifiers], [Schedule rows name activities; activity and exercise identifiers are disjoint], [A row must not open a pooled exercise and bypass the draw], [Red Team], [2026-12-02],
-  [D18], [Migration], [Generate one-slot activity files, review, publish, then switch the catalog], [No scheduled practice closes, no draft is orphaned], [Red Team], [2026-12-02],
+  [D17], [Identifiers], [Schedule rows name activities; the disjoint identifiers are superseded by D29], [A row must not open a pooled exercise and bypass the draw], [Red Team], [2026-12-02],
+  [D18], [Migration], [Superseded by D30], [No scheduled practice closes, no draft is orphaned], [Red Team], [2026-12-02],
   [D19], [Template resolution], [Resolved by the publisher; the API never reads a template], [A broken template fails a publication, not an open sitting], [Red Team], [2026-12-02],
   [D20], [Extension draw], [An extension moves the window and keeps its sitting's draw], [A student must not get other exercises mid-sitting], [Red Team], [2026-12-02],
   [D21], [Subgroups], [Nested groups; extension > subgroup > group > offering], [Labs split groups in A and B], [Interview], [2026-12-02],
@@ -101,6 +103,11 @@ Instructors will maintain these definitions through a web interface that only cr
   [D26], [Timed closing], [A timed activity closes at its row's start plus `minutes`; its row carries no `closes_at`], [One source for the end of a session], [Interview], [2026-12-02],
   [D27], [Teams], [Supersedes D10: `competitor` in the file, team sets bound by schedule rows (#adr("0053"))], [#course("LOG200")'s game labs rank teams], [Interview], [2026-12-06],
   [D28], [Live ranking], [Brought back into scope as leaderboard files (#adr("0052")) and game activities with `[ladder]` or `[tournament]` (#adr("0054"))], [#course("LOG200") ranks a lab during the term], [Interview], [2026-12-06],
+  [D29], [Namespaces], [An activity and an exercise may share an identifier, amending D17], [With one access path, a row cannot open an exercise: the rule protected nothing and forced a second name on every practice], [Interview], [2026-12-06],
+  [D30], [Switch], [Supersedes D18: no migration tool, the routes by exercise are removed at once], [No deployment holds data; two access paths are two gates to keep identical], [Interview], [2026-12-06],
+  [D31], [Accommodations], [Deduced from `minutes`, for individual activities; no setting], [A timed session that ignores extra time must not be writable], [Interview], [2026-12-06],
+  [D32], [Final submission], [Deduced from the grading rule; no setting], [A graded activity without a final submission must not be writable], [Interview], [2026-12-06],
+  [D33], [Order], [After steps 1 to 3 of #adr("0049")], [The routes of activities are written once, with the names of spaces], [Interview], [2026-12-06],
 )
 
 === Dependency Graph & Implementation Order
@@ -111,7 +118,7 @@ Instructors will maintain these definitions through a web interface that only cr
     W[1 Final submissions by Schedule::window] --> F[4 Release pinning]
     C[2 Activity reader in content] --> P[3 Publisher: validate, resolve extends]
     C --> A[5 API: activity route + gate]
-    P --> M[6 Migration tool + catalog of activities]
+    P --> M[6 Catalog of activities]
     A --> M
     F --> A
     W --> S[7 Subgroups]
@@ -125,13 +132,13 @@ Instructors will maintain these definitions through a web interface that only cr
 
 + The judge creates final submissions with `Schedule::window` instead of the SQL `enqueue_finals`: a bug today, independent of the rest; accommodations and `minutes` join it with step 2.
 + The activity reader in `content`: N slots, `draw`, `order`, policy, `points` and `scale`; it replaces the contest reader and `contest_grade`.
-+ The publisher: schema, disjoint identifiers, `extends` resolved, resolved files published.
++ The publisher: schema, `extends` resolved, resolved files published.
 + Release pinning per sitting and per job.
 + The API: an activity's drawn exercises, and every exercise read through its activity.
-+ The migration tool, then the catalog lists activities.
++ The catalog lists activities; the routes by exercise are removed.
 + Subgroups and their precedence.
 + `after_close`.
 + Partial credit, penalties, then the formula.
 + The open offering.
 
-Steps 1, 2 and 5 come first (D12); the rest follows without changing the model.
+Steps 1, 2 and 5 come first (D12), after steps 1 to 3 of #adr("0049") (D33); the rest follows without changing the model.
