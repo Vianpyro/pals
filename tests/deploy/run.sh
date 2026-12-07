@@ -57,10 +57,11 @@ if awk '/^PLAY RECAP/ {recap = 1; next} recap && NF' "$work/again.log" | grep -v
   exit 1
 fi
 
-echo "Enrolling a roster, opening the exercise and a session"
+echo "Creating an offering twice, enrolling a roster, opening the exercise and a session"
+for _ in 1 2; do
+  ansible-playbook -i inventory/local create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=enseignant1
+done
 printf 'account,role\netudiant1,student\n' > "$work/roster.csv"
-docker exec log791-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 log791 -c "
-  INSERT INTO spaces VALUES ('log200-a26', 'log200', 'a26');"
 ansible-playbook -i inventory/local enroll.yml -e space=log200-a26 -e "roster=$work/roster.csv"
 docker exec log791-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 log791 -c "
   INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL);

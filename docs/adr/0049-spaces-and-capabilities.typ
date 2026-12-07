@@ -34,7 +34,7 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
 
 *An account is not an identity.* `accounts` hold a stable identifier, a unique `handle` and a display name; `identities (provider, subject)` point to an account. The only provider is the ÉTS directory (#adr("0017")); another one is a new provider value, never a migration. An account is created the first time the platform meets an identity, at sign-in or at enrollment, and the directory, which ignores case, gives its subjects in lowercase. Communities and the commons show handles; real names are shown only inside offering spaces.
 
-*Capabilities are a closed set; roles are sets of capabilities.* The catalog is an enumeration in Rust and SQL, extended only by a reviewed change to the platform: `run`, `view_results`, `view_private_content`, `manage_sources`, `manage_schedules`, `manage_members`, `manage_invitations`, `manage_roles`, `rejudge`, `view_accommodations`, `manage_accommodations`, `moderate`. A role is a named set of capabilities with a rank inside its space; a member holds one or more roles and their capabilities add up. Every access check reads "this capability in this space".
+*Capabilities are a closed set; roles are sets of capabilities.* The catalog is an enumeration in Rust and SQL, extended only by a reviewed change to the platform: `run`, `view_results`, `view_private_content`, `manage_sources`, `manage_schedules`, `manage_members`, `manage_invitations`, `manage_roles`, `rejudge`, `view_accommodations`, `manage_accommodations`, `all_groups`, `moderate`. Without `all_groups`, the other capabilities reach only the groups of their holder (#adr("0020")). A role is a named set of capabilities with a rank inside its space; a member holds one or more roles and their capabilities add up. Every access check reads "this capability in this space".
 
 *No escalation, by rule.* A member edits, grants or revokes only roles ranked strictly below their highest role, and adds to a role only capabilities they hold themselves. A space has exactly one owner, a column and not a role: the owner holds every capability, cannot be removed, transfers ownership explicitly and cannot leave before doing so.
 
@@ -116,6 +116,9 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
   [D17], [Subjects], [A directory subject is visible ASCII in lowercase, checked in Rust and in SQL], [A roster typed in capitals must not create a second account], [Interview], [2026-12-06],
   [D18], [Names], [`handle` and the display name are added with the first page that shows them], [No row that names an account changes; no personal data is kept before it is used (#ext("law25")[Law 25])], [Interview], [2026-12-06],
   [D19], [Kinds], [The table of spaces gets its `kind`, its check and the fields of a kind with the first space that is not an offering], [Renaming keys once data exists is costly, adding a kind is not; until then no row or branch exists for a space the platform cannot serve], [Interview], [2026-12-07],
+  [D20], [Groups], [`all_groups`, held by the `coordinator` preset and not by `instructor`], [#adr("0020") lets an instructor change the dates of their groups only, which no capability expressed], [Drift Accepted], [2026-12-07],
+  [D21], [Presets], [Each preset role adds capabilities to the one ranked below; `ta` does not see accommodations], [A higher role cannot lack what a lower one holds; an instructor can grant them in their own space (#adr("0012"))], [Interview], [2026-12-07],
+  [D22], [Catalog], [`manage_invitations` and `moderate` enter the catalog with communities], [No offering role holds them (D19)], [Drift Accepted], [2026-12-07],
 )
 
 === Dependency Graph & Implementation Order

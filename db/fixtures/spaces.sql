@@ -1,4 +1,5 @@
-INSERT INTO spaces (id, course, term) VALUES
-    ('log200', 'log200', 'a26'),
-    ('log121', 'log121', 'a26'),
-    ('log201', 'log201', 'a26');
+INSERT INTO accounts (id) VALUES ('00000000-0000-0000-0000-000000000001');
+INSERT INTO spaces (id, course, term, owner) VALUES
+    ('log200', 'log200', 'a26', '00000000-0000-0000-0000-000000000001'),
+    ('log121', 'log121', 'a26', '00000000-0000-0000-0000-000000000001'),
+    ('log201', 'log201', 'a26', '00000000-0000-0000-0000-000000000001');

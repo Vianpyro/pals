@@ -28,9 +28,9 @@ mkdir -p "$demo/content" "$demo/courses/log200"
 ln -s "$PWD/examples/content" "$demo/content/log200"
 "$bin/publisher" examples/content "$demo/courses/log200" >/dev/null
 "$bin/api" migrate
+"$bin/api" create-offering log200-a26 log200 a26 enseignant1 >/dev/null
 # DO UPDATE, not DO NOTHING: a row left closed would hide the exercise
 psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "
-  INSERT INTO spaces VALUES ('log200-a26', 'log200', 'a26') ON CONFLICT DO NOTHING;
   INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL)
   ON CONFLICT (space, activity, group_id, account) DO UPDATE SET opens_at = excluded.opens_at, closes_at = NULL"
 # The space opens only to the accounts on its roster (ADR-0012); admin1 is left off for the e2e tests

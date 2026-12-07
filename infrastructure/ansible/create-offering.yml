@@ -1,0 +1,34 @@
+---
+# Creates the space of a course given in one term, with its roles and its owner (ADR-0049). Running it
+# again changes nothing. The database owner's password stays in the vault.
+#   ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=<identifier>
+
+- name: The database host tells its address, unless the inventory sets log791_address
+  hosts: db
+  gather_facts: true
+  tasks: []
+
+- name: A web VM creates the offering
+  hosts: web[0]
+  become: true
+  tasks:
+    - name: Check the space, its course, its term and its owner
+      ansible.builtin.assert:
+        that:
+          - space is defined
+          - course is defined
+          - term is defined
+          - owner is defined
+        fail_msg: "Pass -e space=<space> -e course=<course> -e term=<term> -e owner=<identifier>"
+
+    - name: Create the offering
+      ansible.builtin.command:
+        argv: ["{{ log791_bin }}/api", create-offering, "{{ space }}", "{{ course }}", "{{ term }}", "{{ owner }}"]
+      environment:
+        DATABASE_URL: "{{ log791_database_owner_url }}"
+      register: create_result
+      changed_when: "'created' in create_result.stdout"
+
+    - name: Say whether the offering was created
+      ansible.builtin.debug:
+        msg: "{{ create_result.stdout }}"

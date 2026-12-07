@@ -1,6 +1,6 @@
 ---
 # Replaces a space's roster with a CSV file (account,role), which is the whole space: an account
-# missing from it loses its role (ADR-0012). The space row must exist. The database owner's password stays in the vault.
+# missing from it loses its role (ADR-0012). The space must exist (create-offering.yml). The database owner's password stays in the vault.
 #   ansible-playbook -i inventory/ets enroll.yml -e space=log200-a26 -e roster=/path/to/roster.csv
 
 - name: The database host tells its address, unless the inventory sets log791_address

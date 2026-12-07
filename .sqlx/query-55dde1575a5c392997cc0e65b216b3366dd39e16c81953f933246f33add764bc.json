@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                WITH created AS (\n                    INSERT INTO roles (space, name, rank) VALUES ($1::text, $2::text, $3)\n                    RETURNING space, name\n                )\n                INSERT INTO role_capabilities (space, role, capability)\n                SELECT created.space, created.name, granted.capability\n                FROM created, unnest($4::capability[]) AS granted (capability)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4",
+        {
+          "Custom": {
+            "name": "capability[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "capability",
+                  "kind": {
+                    "Enum": [
+                      "run",
+                      "view_results",
+                      "view_private_content",
+                      "view_accommodations",
+                      "manage_accommodations",
+                      "manage_schedules",
+                      "manage_sources",
+                      "manage_members",
+                      "manage_roles",
+                      "rejudge",
+                      "all_groups"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "55dde1575a5c392997cc0e65b216b3366dd39e16c81953f933246f33add764bc"
+}

@@ -21,6 +21,7 @@ use directory::{Directory, SignInError};
 use kind::JobKind;
 use notify::Changed;
 use session::Account;
+use spaces::{Creation, Offering};
 use sqlx::{PgPool, migrate::Migrator};
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -42,6 +43,7 @@ mod roster;
 mod runs;
 mod schedule;
 mod session;
+mod spaces;
 
 static MIGRATOR: Migrator = sqlx::migrate!("../../db/migrations");
 
@@ -61,11 +63,33 @@ async fn main() -> Result<(), Box<dyn Error>> {
             tokio::spawn(notify::forward(pool.clone(), runs.clone()));
             axum::serve(listener, app(pool, directory, courses.into(), runs)).await?;
         }
+        Some("create-offering") => create_offering(&pool)
+            .await
+            .map_err(|error| error.to_string())?,
         Some("migrate") => MIGRATOR.run(&pool).await?,
         Some("enroll") => enroll(&pool).await.map_err(|error| error.to_string())?,
         Some(command) => return Err(format!("unknown command: {command}").into()),
     }
 
+    Ok(())
+}
+
+async fn create_offering(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+    let arguments: Vec<String> = env::args().skip(2).collect();
+    let [id, course, term, owner] = arguments.as_slice() else {
+        return Err("usage: api create-offering <space> <course> <term> <owner>".into());
+    };
+    let offering = Offering {
+        id: id.parse()?,
+        course: course.parse()?,
+        term: term.parse()?,
+        owner: owner.parse()?,
+    };
+    let outcome = match spaces::create_offering(pool, &offering).await? {
+        Creation::Created => "created",
+        Creation::Existing => "already exists, unchanged",
+    };
+    println!("{id}: {outcome}");
     Ok(())
 }
 
@@ -425,10 +449,12 @@ mod tests {
     }
 
     async fn accounts(pool: &PgPool) -> i64 {
-        sqlx::query_scalar("SELECT count(*) FROM accounts")
-            .fetch_one(pool)
-            .await
-            .unwrap()
+        sqlx::query_scalar(
+            "SELECT count(*) FROM accounts WHERE id NOT IN (SELECT owner FROM spaces)",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
     }
 
     async fn sessions(pool: &PgPool) -> i64 {
@@ -762,7 +788,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn space_reads_its_course_content(pool: PgPool) {
-        sqlx::query("INSERT INTO spaces VALUES ('log200-h27', 'log200', 'h27')")
+        sqlx::query("INSERT INTO spaces SELECT 'log200-h27', course, 'h27', owner FROM spaces WHERE id = 'log200'")
             .execute(&pool)
             .await
             .unwrap();

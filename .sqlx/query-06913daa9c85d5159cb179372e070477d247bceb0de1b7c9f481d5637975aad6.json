@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO spaces (id, course, term, owner)\n            VALUES ($1::text, $2::text, $3::text, $4)\n            ON CONFLICT (id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "06913daa9c85d5159cb179372e070477d247bceb0de1b7c9f481d5637975aad6"
+}

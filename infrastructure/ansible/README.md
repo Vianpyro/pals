@@ -65,7 +65,8 @@ The dev container works. Otherwise, a Linux machine with:
 |---|---|
 | Deploy a new version | Change `log791_version`, then run `site.yml` |
 | Publish a course's new content | Change the course's `version`, then run `site.yml`. Nothing restarts. |
-| Replace a space's roster | `ansible-playbook -i inventory/ets enroll.yml -e space=log200-a26 -e roster=roster.csv` (CSV `account,role`; whoever is missing loses their role; the `spaces` row must exist) |
+| Create a course's space for a term | `ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=<identifier>` (the owner holds every capability; running it again changes nothing) |
+| Replace a space's roster | `ansible-playbook -i inventory/ets enroll.yml -e space=log200-a26 -e roster=roster.csv` (CSV `account,role`; whoever is missing loses their role; the space must exist) |
 | Check what would change | `ansible-playbook -i inventory/ets site.yml --check --diff` |
 | Check that nothing drifted | `bash drift.sh`: the same check, which fails if any VM differs from `site.yml` |
 | Before an exam period | `ansible-playbook -i inventory/ets pre-exam.yml`: stops the automatic upgrades, pulls every pack image, then checks disk space, the judges, last night's backup and the API |
