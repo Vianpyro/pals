@@ -71,10 +71,19 @@ pub enum BuildFailure {
 /// What a build step mounts beside the submission and the build it writes
 #[derive(Clone, Copy)]
 pub(crate) enum Step<'a> {
-    /// The student's files alone: the student reads its diagnostics (ADR-0030)
-    Compile,
+    /// The student's files, and the pack's own compiler if it has one: the student reads its diagnostics (ADR-0030)
+    Compile { compiler: Option<&'a Path> },
     /// The pack's runner and the exercise's tests too, which the student never reads (ADR-0045)
     Link { runner: &'a Path, tests: &'a Path },
+}
+
+impl<'a> Step<'a> {
+    fn mounts(self) -> Vec<(&'a Path, &'static str)> {
+        match self {
+            Self::Compile { compiler } => compiler.map(|dir| (dir, RUNNER)).into_iter().collect(),
+            Self::Link { runner, tests } => vec![(runner, RUNNER), (tests, TESTS)],
+        }
+    }
 }
 
 /// Only a build step writes the build; a run reads it (ADR-0033)
@@ -313,13 +322,11 @@ fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>)
                 .args(["--tmpfs", "/tmp"])
                 .arg("--ulimit")
                 .arg(format!("fsize={MAX_BUILD_FILE}"));
-            if let Step::Link { runner, tests } = step {
-                for (src, dst) in [(runner, RUNNER), (tests, TESTS)] {
-                    docker.arg("--mount").arg(format!(
-                        "type=bind,src={},dst={dst},readonly",
-                        src.display()
-                    ));
-                }
+            for (src, dst) in step.mounts() {
+                docker.arg("--mount").arg(format!(
+                    "type=bind,src={},dst={dst},readonly",
+                    src.display()
+                ));
             }
         }
         Stage::Run => {
@@ -661,14 +668,26 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn compile_reads_pack_compiler() {
+        let (runner, _) = mounts("compile-reads");
+        let step = Step::Compile {
+            compiler: Some(&runner),
+        };
+        let script = "test \"$(cat /runner/file)\" = r && ! test -e /tests && ! touch /runner/new";
+        assert_matches!(built("compile-reads", step, script).await, Ok(_));
+    }
+
     // The student reads the compiler's diagnostics, which could quote an included hidden test
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn compile_mounts_no_tests() {
+        let step = Step::Compile { compiler: None };
         for dir in ["/runner", "/tests"] {
             let script = format!("test -e {dir}");
             assert_matches!(
-                built("compile-no-tests", Step::Compile, &script).await,
+                built("compile-no-tests", step, &script).await,
                 Err(BuildFailure::Failed { .. })
             );
         }

@@ -42,7 +42,9 @@ pub async fn judge_cases(
             &container,
             pack,
             &submission,
-            Step::Compile,
+            Step::Compile {
+                compiler: stdio.compiler(),
+            },
             &command,
             COMPILE_TIMEOUT,
         )
@@ -364,5 +366,23 @@ mod tests {
             &reported[..],
             [Reported::Build(BuildReport::Failed { diagnostics, .. })] if diagnostics.contains("main.c")
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn java_files_compile_once() {
+        let main = "import java.util.Scanner;\n\
+                    import lib.Add;\n\
+                    public class Somme {\n\
+                        public static void main(String[] args) {\n\
+                            var in = new Scanner(System.in);\n\
+                            System.out.println(Add.add(in.nextLong(), in.nextLong()));\n\
+                        }\n\
+                    }";
+        let add = "package lib;\n\
+                   public class Add { public static long add(long a, long b) { return a + b; } }";
+        let set = files(&[("Main.java", main), ("lib/Add.java", add)]);
+        let judged = judged_on_sum("java", "java", JobKind::Final, &set, async |_| Ok(())).await;
+        assert_matches!(judged, Judged::Ran { build: Some(_), verdicts } if verdicts == [Verdict::Passed; 5]);
     }
 }

@@ -48,7 +48,7 @@ pub async fn judge_tests(
     let submission = Submission::write(name, files)?;
     let container = format!("{name}-compile");
     let command = unit.compile_command(files);
-    let step = Step::Compile;
+    let step = Step::Compile { compiler: None };
     let built = match build_in_sandbox(
         &container,
         pack,

@@ -72,6 +72,7 @@ P1 images are preloaded on every judge; P2 and P3 images are pulled on first use
 - The judge image footprint grows with P1; the shared base layer must be kept small.
 - C\#, the third language students ask for, runs on the judge only (#adr("0008")): it shortens no queue. Its completion depends on measuring Roslyn in the browser, with the index tier as fallback (#adr("0035")).
 - The Java pack caps the heap (`-Xmx`) below the sandbox memory limit, so that an overrun yields a memory verdict rather than a killed JVM; Java has no browser capability (#adr("0008")).
+- The Java pack compiles a submission once, into one jar. The class that runs is the only one with a `main` method, whatever its name; a submission with none or several is a compilation error that says so.
 - The shared Oracle instance is a component outside the sandbox and must be isolated from the application's database and secrets.
 
 #validation(id: "V-0013")[

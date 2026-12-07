@@ -1,7 +1,17 @@
 image = "eclipse-temurin:25-jdk-alpine@sha256:c7c3d0bdf7f2bbc5a05a6712ed334d198360105634ea9adf76fca94f381b1e3f"
 
+# stdio/Compile.java compiles once and finds the class to run, whatever its name
 [stdio]
 source = "Main.java"
+compile = [
+    "java",
+    "-XX:-UsePerfData",
+    "-Xmx200m",
+    "-XX:TieredStopAtLevel=1",
+    "-XX:+UseSerialGC",
+    "/runner/Compile.java",
+    "**/*.java",
+]
 run = [
     "java",
     "-XX:-UsePerfData",
@@ -9,5 +19,6 @@ run = [
     "-Xss512k",
     "-XX:TieredStopAtLevel=1",
     "-XX:+UseSerialGC",
-    "Main.java",
+    "-jar",
+    "/build/main.jar",
 ]

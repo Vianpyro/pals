@@ -33,6 +33,9 @@ pub struct StdioRunner {
     #[serde(default)]
     pub(crate) compile: Vec<String>,
     pub(crate) run: Vec<String>,
+    /// The pack's `stdio/`, when it brings its own compiler
+    #[serde(skip)]
+    compiler: Option<PathBuf>,
 }
 
 /// The unit-test runner: the student's files compiled alone, then one program per test file (ADR-0045)
@@ -49,6 +52,7 @@ pub struct UnitRunner {
 
 const PROGRAM: &str = "{program}";
 const RUNNER: &str = "unit";
+const COMPILER: &str = "stdio";
 const SUITE: &str = "{suite}";
 
 impl Pack {
@@ -73,6 +77,10 @@ impl StdioRunner {
 
     pub(crate) fn compile_command(&self, files: &Files) -> Vec<String> {
         expand(&self.compile, files)
+    }
+
+    pub(crate) fn compiler(&self) -> Option<&Path> {
+        self.compiler.as_deref()
     }
 }
 
@@ -185,6 +193,8 @@ fn read_pack(dir: &Path) -> io::Result<(Id, Pack)> {
             .is_dir()
             .ok_or_else(|| invalid(&unit.runner, "not a directory"))?;
     }
+    let compiler = dir.join(COMPILER);
+    pack.stdio.compiler = compiler.is_dir().then_some(compiler);
     let stdio = &pack.stdio;
     (!stdio.run.is_empty()).ok_or_else(|| invalid(&file, "`stdio.run` is empty"))?;
     (!stdio.source.as_str().contains('/'))
@@ -282,6 +292,10 @@ mod tests {
         let packs = read_packs(dir).unwrap();
         assert!(!packs[&id("python")].stdio().compiles());
         assert!(packs[&id("c")].stdio().compiles());
+        assert!(packs[&id("java")].stdio().compiles());
+        assert_eq!(packs[&id("c")].stdio().compiler(), None);
+        let java = dir.join("java").join("stdio");
+        assert_eq!(packs[&id("java")].stdio().compiler(), Some(java.as_path()));
         assert!(packs[&id("python")].unit().is_none());
         let unit = packs[&id("c")].unit().unwrap();
         assert_eq!(unit.runner(), dir.join("c").join("unit"));
