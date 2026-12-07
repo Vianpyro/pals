@@ -9,7 +9,7 @@ RETURNS TABLE (
     offering identifier,
     course identifier,
     exercise identifier,
-    author text,
+    author uuid,
     work jsonb,
     enqueued_at timestamptz
 )

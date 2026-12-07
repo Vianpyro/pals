@@ -7,7 +7,7 @@ use axum::{
     http::{HeaderName, StatusCode},
     response::sse::{Event, KeepAlive, Sse},
 };
-use contracts::{BuildResult, CaseResult, Run};
+use contracts::{AccountId, BuildResult, CaseResult, Run};
 use futures_util::{Stream, StreamExt, stream};
 use sqlx::PgPool;
 use tokio::{sync::broadcast, time};
@@ -31,7 +31,7 @@ pub(super) async fn events(
 > {
     // Before the snapshot: a change made while it is read still arrives
     let changes = changes.subscribe();
-    let snapshot = snapshot(&pool, &author).await?;
+    let snapshot = snapshot(&pool, author).await?;
 
     let updates = received(changes)
         .filter(move |change| future::ready(change.author() == author))
@@ -52,7 +52,7 @@ pub(super) async fn events(
 
 async fn snapshot(
     pool: &PgPool,
-    author: &str,
+    author: AccountId,
 ) -> Result<Vec<Result<Event, axum::Error>>, StatusCode> {
     let runs = runs::latest(pool, author).await?;
     let ids: Vec<_> = runs.iter().map(|run| run.id).collect();
@@ -68,15 +68,13 @@ async fn snapshot(
 
 async fn update(pool: &PgPool, change: Changed) -> Option<Result<Event, axum::Error>> {
     match change {
-        Changed::Run { id, author } => runs::one(pool, id, &author).await.ok()?.map(run_event),
-        Changed::Build { id, author } => {
-            builds::one(pool, id, &author).await.ok()?.map(build_event)
-        }
+        Changed::Run { id, author } => runs::one(pool, id, author).await.ok()?.map(run_event),
+        Changed::Build { id, author } => builds::one(pool, id, author).await.ok()?.map(build_event),
         Changed::Case {
             id,
             position,
             author,
-        } => cases::one(pool, id, position, &author)
+        } => cases::one(pool, id, position, author)
             .await
             .ok()?
             .map(case_event),

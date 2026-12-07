@@ -90,12 +90,12 @@ pub(super) async fn replace(pool: &PgPool, offering: &Id, roster: &Roster) -> sq
     .execute(&mut *transaction)
     .await?;
 
-    for (account, role) in roster {
-        accounts::find_or_create(&mut transaction, account).await?;
+    for (person, role) in roster {
+        let account = accounts::find_or_create(&mut transaction, person).await?;
         sqlx::query!(
             "INSERT INTO offering_roles (offering, account, role) VALUES ($1::text, $2, $3)",
             offering.as_str(),
-            account.as_str(),
+            account.uuid(),
             *role as OfferingRole,
         )
         .execute(&mut *transaction)
@@ -108,6 +108,7 @@ pub(super) async fn replace(pool: &PgPool, offering: &Id, roster: &Roster) -> sq
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures;
 
     fn enrolled<const N: usize>(people: [(&str, OfferingRole); N]) -> Roster {
         people
@@ -209,15 +210,18 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn replace_leaves_exactly_the_roster(pool: PgPool) {
-        sqlx::query(
-            "INSERT INTO offering_roles VALUES
-               ('log200', 'parti', 'student'),
-               ('log200', 'etudiant1', 'student'),
-               ('log121', 'parti', 'student')",
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
+        for (offering, student) in [
+            ("log200", "parti"),
+            ("log200", "etudiant1"),
+            ("log121", "parti"),
+        ] {
+            sqlx::query("INSERT INTO offering_roles VALUES ($1, $2, 'student')")
+                .bind(offering)
+                .bind(fixtures::account(&pool, student).await.uuid())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
         let offering: Id = "log200".parse().unwrap();
         let roster = parse("account,role\netudiant1,ta\nETUDIANT2,student\n").unwrap();
 
@@ -227,7 +231,11 @@ mod tests {
         }
 
         let rows: Vec<(String, String, String)> = sqlx::query_as(
-            "SELECT offering::text, account, role::text FROM offering_roles ORDER BY offering, account",
+            r#"
+                SELECT offering::text, subject, role::text
+                FROM offering_roles JOIN identities USING (account)
+                ORDER BY offering, subject
+            "#,
         )
         .fetch_all(&pool)
         .await
@@ -237,11 +245,11 @@ mod tests {
             ("log200", "etudiant1", "ta"),
             ("log200", "etudiant2", "student"),
         ]
-        .map(|(offering, account, role)| {
-            (offering.to_owned(), account.to_owned(), role.to_owned())
+        .map(|(offering, subject, role)| {
+            (offering.to_owned(), subject.to_owned(), role.to_owned())
         });
         assert_eq!(rows, expected);
-        assert_eq!(subjects(&pool).await, ["etudiant1", "etudiant2"]);
+        assert_eq!(subjects(&pool).await, ["etudiant1", "etudiant2", "parti"]);
     }
 
     #[sqlx::test(

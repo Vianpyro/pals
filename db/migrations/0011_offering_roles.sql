@@ -10,7 +10,7 @@ CREATE TYPE offering_role AS ENUM (
 
 CREATE TABLE offering_roles (
     offering identifier NOT NULL REFERENCES offerings ON DELETE CASCADE,
-    account text NOT NULL CHECK (account <> ''),
+    account uuid NOT NULL REFERENCES accounts,
     role offering_role NOT NULL,
 
     PRIMARY KEY (offering, account)

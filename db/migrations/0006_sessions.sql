@@ -3,7 +3,7 @@
 
 CREATE TABLE sessions (
     token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
-    account text NOT NULL CHECK (account <> ''),
+    account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
     opened_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL DEFAULT now() + interval '12 hours',
 

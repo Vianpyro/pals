@@ -6,6 +6,7 @@ use axum::{
     extract::FromRequestParts,
     http::{HeaderMap, StatusCode, header, request::Parts},
 };
+use contracts::AccountId;
 use sqlx::PgPool;
 
 use super::AppState;
@@ -18,7 +19,7 @@ pub(super) fn cookie(token: &str) -> String {
 }
 
 // The token is 128 bits from the system's CSPRNG, written as 32 hexadecimal digits
-pub(super) async fn open(pool: &PgPool, account: &str) -> Result<String, Box<dyn Error>> {
+pub(super) async fn open(pool: &PgPool, account: AccountId) -> Result<String, Box<dyn Error>> {
     let mut random = [0; 16];
     getrandom::fill(&mut random)?;
     let token = format!("{:032x}", u128::from_ne_bytes(random));
@@ -27,7 +28,7 @@ pub(super) async fn open(pool: &PgPool, account: &str) -> Result<String, Box<dyn
     sqlx::query!(
         "INSERT INTO sessions (token_hash, account) VALUES (sha256($1), $2)",
         token.as_bytes(),
-        account
+        account.uuid()
     )
     .execute(pool)
     .await?;
@@ -53,18 +54,18 @@ pub(super) fn token(headers: &HeaderMap) -> Option<&str> {
         .find_map(|cookie| cookie.strip_prefix(COOKIE)?.strip_prefix('='))
 }
 
-// Becomes the session check of every route; tests only until then
-pub(super) async fn account(pool: &PgPool, token: &str) -> sqlx::Result<Option<String>> {
-    sqlx::query_scalar!(
+pub(super) async fn account(pool: &PgPool, token: &str) -> sqlx::Result<Option<AccountId>> {
+    let account = sqlx::query_scalar!(
         "SELECT account FROM sessions WHERE token_hash = sha256($1) AND expires_at > now()",
         token.as_bytes(),
     )
     .fetch_optional(pool)
-    .await
+    .await?;
+    Ok(account.map(AccountId::from))
 }
 
 /// The signed-in account; a route that takes it refuses requests without a live session
-pub(super) struct Account(pub(super) String);
+pub(super) struct Account(pub(super) AccountId);
 
 impl FromRequestParts<AppState> for Account {
     type Rejection = StatusCode;
@@ -88,6 +89,7 @@ impl FromRequestParts<AppState> for Account {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures;
 
     #[sqlx::test(
         migrations = "../../db/migrations",
@@ -95,17 +97,19 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn session_is_found_by_its_token(pool: PgPool) {
-        let token = open(&pool, "etudiant1").await.unwrap();
-        let account = account(&pool, &token).await.unwrap();
-        assert_eq!(account.as_deref(), Some("etudiant1"));
+        let student = fixtures::account(&pool, "etudiant1").await;
+        let token = open(&pool, student).await.unwrap();
+        assert_eq!(account(&pool, &token).await.unwrap(), Some(student));
     }
+
     #[sqlx::test(
         migrations = "../../db/migrations",
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn unknown_token_has_no_session(pool: PgPool) {
-        open(&pool, "etudiant1").await.unwrap();
+        let student = fixtures::account(&pool, "etudiant1").await;
+        open(&pool, student).await.unwrap();
         let account = account(&pool, &"0".repeat(32)).await.unwrap();
         assert_eq!(account, None);
     }
@@ -116,9 +120,22 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn each_session_has_its_own_token(pool: PgPool) {
-        let first = open(&pool, "etudiant1").await.unwrap();
-        let second = open(&pool, "etudiant1").await.unwrap();
+        let student = fixtures::account(&pool, "etudiant1").await;
+        let first = open(&pool, student).await.unwrap();
+        let second = open(&pool, student).await.unwrap();
         assert_ne!(first, second);
         assert_eq!(first.len(), 32);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn deleted_account_has_no_session(pool: PgPool) {
+        let student = fixtures::account(&pool, "etudiant1").await;
+        let token = open(&pool, student).await.unwrap();
+        sqlx::query("DELETE FROM accounts")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(account(&pool, &token).await.unwrap(), None);
     }
 }

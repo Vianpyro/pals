@@ -1,7 +1,7 @@
 //! The visible cases of a student's runs, each reported as soon as it ends (ADR-0030)
 
 use axum::http::StatusCode;
-use contracts::{CaseOutcome, CaseResult, CaseVerdict, TestOutcome};
+use contracts::{AccountId, CaseOutcome, CaseResult, CaseVerdict, TestOutcome};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -80,7 +80,7 @@ pub(super) async fn one(
     pool: &PgPool,
     run: Uuid,
     position: u32,
-    author: &str,
+    author: AccountId,
 ) -> Result<Option<CaseResult>, StatusCode> {
     let position = i32::try_from(position).map_err(|error| internal_error("case", error))?;
     sqlx::query_as!(
@@ -92,7 +92,7 @@ pub(super) async fn one(
         "#,
         run,
         position,
-        author
+        author.uuid()
     )
     .fetch_optional(pool)
     .await

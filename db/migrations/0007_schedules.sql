@@ -10,7 +10,7 @@ CREATE TABLE groups (
 
 CREATE TABLE group_members (
     offering identifier NOT NULL,
-    account text NOT NULL CHECK (account <> ''),
+    account uuid NOT NULL REFERENCES accounts,
     group_id identifier NOT NULL,
 
     PRIMARY KEY (offering, account),
@@ -21,7 +21,7 @@ CREATE TABLE schedules (
     offering identifier NOT NULL REFERENCES offerings ON DELETE CASCADE,
     activity identifier NOT NULL,
     group_id identifier NULL,
-    account text NULL CHECK (account <> ''),
+    account uuid NULL REFERENCES accounts,
     opens_at timestamptz NOT NULL,
     closes_at timestamptz NULL,
 
@@ -32,7 +32,7 @@ CREATE TABLE schedules (
 );
 
 -- The rows that apply to one student: their extension, their group's row and the offering's row
-CREATE FUNCTION schedule_windows(offering text, activity text, account text)
+CREATE FUNCTION schedule_windows(offering text, activity text, account uuid)
 RETURNS TABLE (extension boolean, group_id text, opens_at timestamptz, closes_at timestamptz)
 LANGUAGE sql STABLE
 BEGIN ATOMIC
@@ -51,5 +51,5 @@ END;
 
 -- API and Judge: read the schedule on every access to an activity
 GRANT SELECT ON groups, group_members, schedules TO api, judge;
-REVOKE EXECUTE ON FUNCTION schedule_windows(text, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION schedule_windows(text, text, text) TO api, judge;
+REVOKE EXECUTE ON FUNCTION schedule_windows(text, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION schedule_windows(text, text, uuid) TO api, judge;

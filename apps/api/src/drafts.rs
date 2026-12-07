@@ -8,7 +8,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use contracts::{Draft, DraftSaved, DraftWrite, Id, Work};
+use contracts::{AccountId, Draft, DraftSaved, DraftWrite, Id, Work};
 use sqlx::{PgPool, types::Json as Jsonb};
 
 use super::{gate, session::Account};
@@ -29,7 +29,7 @@ fn replayed(write: &DraftWrite, current: &Draft) -> bool {
 
 async fn current(
     pool: &PgPool,
-    author: &str,
+    author: AccountId,
     offering: &Id,
     activity: &Id,
     exercise: &Id,
@@ -39,7 +39,7 @@ async fn current(
             SELECT revision, work AS "work: Jsonb<Work>"
             FROM drafts WHERE author = $1 AND offering = $2::text AND activity = $3::text AND exercise = $4::text
         "#,
-        author,
+        author.uuid(),
         offering.as_str(),
         activity.as_str(),
         exercise.as_str(),
@@ -59,7 +59,7 @@ async fn current(
 
 async fn apply(
     pool: &PgPool,
-    author: &str,
+    author: AccountId,
     offering: &Id,
     activity: &Id,
     exercise: &Id,
@@ -74,7 +74,7 @@ async fn apply(
                 WHERE drafts.revision = $5::bigint
             RETURNING revision
         "#,
-        author,
+        author.uuid(),
         offering.as_str(),
         activity.as_str(),
         exercise.as_str(),
@@ -95,8 +95,8 @@ pub(super) async fn draft(
     State(courses): State<Arc<path::Path>>,
     Path((offering, exercise)): Path<(Id, Id)>,
 ) -> Result<Json<Draft>, StatusCode> {
-    gate::open_exercise(&pool, &courses, &author, &offering, &exercise).await?;
-    current(&pool, &author, &offering, &exercise, &exercise)
+    gate::open_exercise(&pool, &courses, author, &offering, &exercise).await?;
+    current(&pool, author, &offering, &exercise, &exercise)
         .await
         .map(Json)
 }
@@ -108,13 +108,13 @@ pub(super) async fn save(
     Path((offering, exercise)): Path<(Id, Id)>,
     Json(write): Json<DraftWrite>,
 ) -> Result<Response, StatusCode> {
-    gate::open_exercise(&pool, &courses, &author, &offering, &exercise).await?;
+    gate::open_exercise(&pool, &courses, author, &offering, &exercise).await?;
 
-    if let Some(revision) = apply(&pool, &author, &offering, &exercise, &exercise, &write).await? {
+    if let Some(revision) = apply(&pool, author, &offering, &exercise, &exercise, &write).await? {
         return Ok(Json(DraftSaved { revision }).into_response());
     }
 
-    let current = current(&pool, &author, &offering, &exercise, &exercise).await?;
+    let current = current(&pool, author, &offering, &exercise, &exercise).await?;
     if replayed(&write, &current) {
         return Ok(Json(DraftSaved {
             revision: current.revision,

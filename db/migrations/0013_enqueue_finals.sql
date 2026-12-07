@@ -10,7 +10,7 @@ RETURN jsonb_path_exists(work, '$ ? (exists(@.files[*] ? (@.source != "")) || ex
 
 -- A row of the activity has closed, the student's own row may not have
 CREATE FUNCTION final_candidates()
-RETURNS TABLE (offering text, activity text, author text)
+RETURNS TABLE (offering text, activity text, author uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 BEGIN ATOMIC
     SELECT DISTINCT drafts.offering::text, drafts.activity::text, drafts.author
@@ -28,7 +28,7 @@ BEGIN ATOMIC
         );
 END;
 
-CREATE FUNCTION enqueue_final(offering text, activity text, author text)
+CREATE FUNCTION enqueue_final(offering text, activity text, author uuid)
 RETURNS integer
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 BEGIN ATOMIC
@@ -45,5 +45,5 @@ BEGIN ATOMIC
     SELECT count(*)::integer FROM queued;
 END;
 
-REVOKE EXECUTE ON FUNCTION final_candidates(), enqueue_final(text, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION final_candidates(), enqueue_final(text, text, text) TO judge;
+REVOKE EXECUTE ON FUNCTION final_candidates(), enqueue_final(text, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION final_candidates(), enqueue_final(text, text, uuid) TO judge;

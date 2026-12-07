@@ -18,7 +18,7 @@
       {
         "ordinal": 2,
         "name": "author!",
-        "type_info": "Text",
+        "type_info": "Uuid",
         "origin": "Expression"
       }
     ],

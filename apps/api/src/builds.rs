@@ -1,6 +1,6 @@
 //! The compilation of a student's runs, reported before their first case (ADR-0030)
 use axum::http::StatusCode;
-use contracts::{BuildOutcome, BuildResult};
+use contracts::{AccountId, BuildOutcome, BuildResult};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -49,7 +49,7 @@ fn build(row: Row) -> Result<BuildResult, StatusCode> {
 pub(super) async fn one(
     pool: &PgPool,
     run: Uuid,
-    author: &str,
+    author: AccountId,
 ) -> Result<Option<BuildResult>, StatusCode> {
     sqlx::query_as!(
         Row,
@@ -59,7 +59,7 @@ pub(super) async fn one(
             WHERE job_builds.job = $1 AND runs.author = $2
         "#,
         run,
-        author
+        author.uuid()
     )
     .fetch_optional(pool)
     .await

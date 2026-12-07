@@ -1,12 +1,12 @@
 //! Roles held in an offering, read from PostgreSQL on every access (ADR-0012)
 
-use contracts::Id;
+use contracts::{AccountId, Id};
 use sqlx::PgPool;
 
 pub(super) async fn course(
     pool: &PgPool,
     offering: &Id,
-    account: &str,
+    account: AccountId,
 ) -> sqlx::Result<Option<String>> {
     sqlx::query_scalar!(
         r#"
@@ -16,7 +16,7 @@ pub(super) async fn course(
             WHERE offering_roles.offering = $1::text AND offering_roles.account = $2
         "#,
         offering.as_str(),
-        account
+        account.uuid()
     )
     .fetch_optional(pool)
     .await

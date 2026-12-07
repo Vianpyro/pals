@@ -8,7 +8,7 @@ use std::{
 
 use axum::http::StatusCode;
 use content::accessible_exercise;
-use contracts::Id;
+use contracts::{AccountId, Id};
 use sqlx::PgPool;
 
 use super::{roles, schedule};
@@ -17,7 +17,7 @@ pub(super) async fn course_dir(
     pool: &PgPool,
     courses: &Path,
     offering: &Id,
-    account: &str,
+    account: AccountId,
 ) -> Result<PathBuf, StatusCode> {
     let course = roles::course(pool, offering, account)
         .await
@@ -34,7 +34,7 @@ pub(super) async fn course_dir(
 pub(super) async fn open_exercise(
     pool: &PgPool,
     courses: &Path,
-    account: &str,
+    account: AccountId,
     offering: &Id,
     exercise: &Id,
 ) -> Result<PathBuf, StatusCode> {

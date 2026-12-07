@@ -1,7 +1,7 @@
 //! The schedule of an activity, read from PostgreSQL on every access (ADR-0020)
 
 use content::{GroupWindow, Schedule, Window};
-use contracts::Id;
+use contracts::{AccountId, Id};
 use sqlx::PgPool;
 
 // An activity without a row gets no window: closed by default
@@ -9,7 +9,7 @@ pub(super) async fn read(
     pool: &PgPool,
     offering: &Id,
     activity: &Id,
-    account: &str,
+    account: AccountId,
 ) -> sqlx::Result<Schedule> {
     let rows = sqlx::query!(
         r#"
@@ -22,7 +22,7 @@ pub(super) async fn read(
         "#,
         offering.as_str(),
         activity.as_str(),
-        account
+        account.uuid()
     )
     .fetch_all(pool)
     .await?;
@@ -51,29 +51,41 @@ pub(super) async fn read(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures;
     use content::Sitting;
     use std::{assert_matches, time::SystemTime};
 
     // In log200, alice and bob are in g01 and carol in g02; dave is in g01 of log121 only
     async fn groups(pool: &PgPool) {
-        sqlx::raw_sql(
-            r#"
-                INSERT INTO groups VALUES ('log200', 'g01'), ('log200', 'g02'), ('log121', 'g01');
-                INSERT INTO group_members VALUES
-                    ('log200', 'alice', 'g01'),
-                    ('log200', 'bob', 'g01'),
-                    ('log200', 'carol', 'g02'),
-                    ('log121', 'dave', 'g01');
-            "#,
+        sqlx::query(
+            "INSERT INTO groups VALUES ('log200', 'g01'), ('log200', 'g02'), ('log121', 'g01')",
         )
         .execute(pool)
         .await
         .unwrap();
+        for (offering, student, group) in [
+            ("log200", "alice", "g01"),
+            ("log200", "bob", "g01"),
+            ("log200", "carol", "g02"),
+            ("log121", "dave", "g01"),
+        ] {
+            sqlx::query("INSERT INTO group_members VALUES ($1, $2, $3)")
+                .bind(offering)
+                .bind(fixtures::account(pool, student).await.uuid())
+                .bind(group)
+                .execute(pool)
+                .await
+                .unwrap();
+        }
     }
 
     // Opened an hour ago, or opens in an hour
-    async fn schedule(pool: &PgPool, group: Option<&str>, account: Option<&str>, open: bool) {
+    async fn schedule(pool: &PgPool, group: Option<&str>, student: Option<&str>, open: bool) {
         let opens_in = if open { "-1 hour" } else { "1 hour" };
+        let account = match student {
+            Some(student) => Some(fixtures::account(pool, student).await.uuid()),
+            None => None,
+        };
         sqlx::query(
             r#"
                 INSERT INTO schedules (offering, activity, group_id, account, opens_at)
@@ -88,14 +100,15 @@ mod tests {
         .unwrap();
     }
 
-    async fn schedule_of(pool: &PgPool, account: &str) -> Schedule {
+    async fn schedule_of(pool: &PgPool, student: &str) -> Schedule {
         let offering = "log200".parse().unwrap();
         let sum = "sum".parse().unwrap();
+        let account = fixtures::account(pool, student).await;
         read(pool, &offering, &sum, account).await.unwrap()
     }
 
-    async fn is_open(pool: &PgPool, account: &str) -> bool {
-        schedule_of(pool, account).await.is_open(SystemTime::now())
+    async fn is_open(pool: &PgPool, student: &str) -> bool {
+        schedule_of(pool, student).await.is_open(SystemTime::now())
     }
 
     #[sqlx::test(

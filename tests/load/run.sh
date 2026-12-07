@@ -79,7 +79,8 @@ sql "INSERT INTO schedules (offering, activity, opens_at, closes_at) VALUES ('lo
 { echo account,role; seq "$students" | sed 's/.*/student&,student/'; } |
   DATABASE_URL=$database "$bin/api" enroll log200-a26 >/dev/null
 sql "INSERT INTO sessions (token_hash, account)
-     SELECT sha256(('load-' || i)::bytea), 'student' || i FROM generate_series(1, $students) i"
+     SELECT sha256(('load-' || i)::bytea), account FROM generate_series(1, $students) i
+     JOIN identities ON subject = 'student' || i"
 
 DATABASE_URL=$database COURSES="$work/courses" "$bin/api" &
 api=$!

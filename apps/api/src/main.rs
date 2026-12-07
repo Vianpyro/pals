@@ -14,7 +14,9 @@ use axum::{
     http::{HeaderMap, HeaderName, StatusCode, header},
     routing::{get, post},
 };
-use contracts::{Credentials, DirectoryId, Id, Identity, RunKind, Submission, Submitted, Work};
+use contracts::{
+    AccountId, Credentials, DirectoryId, Id, Identity, RunKind, Submission, Submitted, Work,
+};
 use directory::{Directory, SignInError};
 use kind::JobKind;
 use notify::Changed;
@@ -30,6 +32,8 @@ mod catalog;
 mod directory;
 mod drafts;
 mod events;
+#[cfg(test)]
+mod fixtures;
 mod gate;
 mod kind;
 mod notify;
@@ -169,8 +173,8 @@ async fn sign_in(
 }
 
 async fn open_session(pool: &PgPool, person: &DirectoryId) -> Result<String, Box<dyn Error>> {
-    accounts::find_or_create(&mut *pool.acquire().await?, person).await?;
-    session::open(pool, person.as_str()).await
+    let account = accounts::find_or_create(&mut *pool.acquire().await?, person).await?;
+    session::open(pool, account).await
 }
 
 async fn sign_out(
@@ -193,7 +197,7 @@ async fn statement(
     State(courses): State<Arc<path::Path>>,
     Path((offering, exercise)): Path<(Id, Id)>,
 ) -> Result<String, StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, &account, &offering, &exercise).await?;
+    let dir = gate::open_exercise(&pool, &courses, account, &offering, &exercise).await?;
     fs::read_to_string(dir.join("statement.md")).map_err(gate::status_of)
 }
 
@@ -203,7 +207,7 @@ async fn visible_cases(
     State(courses): State<Arc<path::Path>>,
     Path((offering, exercise)): Path<(Id, Id)>,
 ) -> Result<([(HeaderName, &'static str); 1], Vec<u8>), StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, &account, &offering, &exercise).await?;
+    let dir = gate::open_exercise(&pool, &courses, account, &offering, &exercise).await?;
     let cases = content::published_cases(&dir).map_err(gate::status_of)?;
     Ok(([(header::CONTENT_TYPE, "application/json")], cases))
 }
@@ -222,13 +226,13 @@ async fn submit(
     gate::open_exercise(
         &pool,
         &courses,
-        &author,
+        author,
         &submission.offering,
         &submission.exercise,
     )
     .await?;
 
-    let id = enqueue_replacing(&pool, &author, submission)
+    let id = enqueue_replacing(&pool, author, submission)
         .await
         .map_err(|error| {
             eprintln!("api: enqueue: {error}");
@@ -241,7 +245,7 @@ async fn submit(
 // At most one run in progress per student: a newer one replaces the run still waiting (ADR-0008, ADR-0030)
 async fn enqueue_replacing(
     pool: &PgPool,
-    author: &str,
+    author: AccountId,
     submission: Submission,
 ) -> sqlx::Result<Uuid> {
     let Submission {
@@ -253,15 +257,15 @@ async fn enqueue_replacing(
     let mut transaction = pool.begin().await?;
 
     sqlx::query!(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-        author
+        "SELECT pg_advisory_xact_lock(uuid_hash_extended($1, 0))",
+        author.uuid()
     )
     .execute(&mut *transaction)
     .await?;
 
     sqlx::query!(
         "UPDATE jobs SET state = 'replaced', finished_at = now() WHERE author = $1 AND state = 'waiting' AND kind <> 'final'",
-        author
+        author.uuid()
     )
     .execute(&mut *transaction).await?;
 
@@ -276,7 +280,7 @@ async fn enqueue_replacing(
         exercise.as_str(),
         exercise.as_str(),
         sqlx::types::Json(work) as _,
-        author,
+        author.uuid(),
         JobKind::from(kind) as JobKind,
     )
     .fetch_one(&mut *transaction)
@@ -289,6 +293,7 @@ async fn enqueue_replacing(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::account;
     use axum::{
         body::Body,
         http::{Request, header},
@@ -399,22 +404,23 @@ mod tests {
         signed_in_as(pool, "etudiant1").await
     }
 
-    async fn give_role(pool: &PgPool, offering: &str, account: &str) {
+    async fn give_role(pool: &PgPool, offering: &str, student: &str) {
         sqlx::query("INSERT INTO offering_roles VALUES ($1, $2, 'student') ON CONFLICT DO NOTHING")
             .bind(offering)
-            .bind(account)
+            .bind(account(pool, student).await.uuid())
             .execute(pool)
             .await
             .unwrap();
     }
 
-    async fn signed_in_as(pool: &PgPool, account: &str) -> String {
-        give_role(pool, "log200", account).await;
-        signed_in_without_role(pool, account).await
+    async fn signed_in_as(pool: &PgPool, student: &str) -> String {
+        give_role(pool, "log200", student).await;
+        signed_in_without_role(pool, student).await
     }
 
-    async fn signed_in_without_role(pool: &PgPool, account: &str) -> String {
-        let token = session::open(pool, account).await.unwrap();
+    async fn signed_in_without_role(pool: &PgPool, student: &str) -> String {
+        let student = account(pool, student).await;
+        let token = session::open(pool, student).await.unwrap();
         format!("{}={token}", session::COOKIE)
     }
 
@@ -524,10 +530,11 @@ mod tests {
         sqlx::query_scalar(
             r#"
                 INSERT INTO jobs (contract, offering, activity, exercise, work, author)
-                VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', 'etudiant1')
+                VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
                 RETURNING id
             "#,
         )
+        .bind(account(pool, "etudiant1").await.uuid())
         .fetch_one(pool)
         .await
         .unwrap()
@@ -542,7 +549,7 @@ mod tests {
             "#,
         )
         .bind(exercise)
-        .bind(author)
+        .bind(account(pool, author).await.uuid())
         .bind(at)
         .fetch_one(pool)
         .await
@@ -613,10 +620,11 @@ mod tests {
         sqlx::query_scalar(
             r#"
                 INSERT INTO jobs (contract, offering, activity, exercise, work, author, enqueued_at)
-                VALUES (1, 'log200', 'sum', 'sum', '{"type":"choice","selected":[1]}', 'etudiant1', $1::timestamptz)
+                VALUES (1, 'log200', 'sum', 'sum', '{"type":"choice","selected":[1]}', $1, $2::timestamptz)
                 RETURNING id
             "#,
         )
+        .bind(account(pool, "etudiant1").await.uuid())
         .bind(at)
         .fetch_one(pool)
         .await
@@ -1114,11 +1122,12 @@ mod tests {
             .await,
             StatusCode::ACCEPTED
         );
-        let recorded: (String, String) = sqlx::query_as("SELECT author, activity FROM jobs")
+        let recorded: (Uuid, String) = sqlx::query_as("SELECT author, activity FROM jobs")
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(recorded, ("etudiant2".to_string(), "sum".to_string()));
+        let author = account(&pool, "etudiant2").await.uuid();
+        assert_eq!(recorded, (author, "sum".to_string()));
     }
 
     #[sqlx::test(
@@ -1246,8 +1255,8 @@ mod tests {
             .unwrap();
         assert_eq!(attributes, " Path=/; Secure; HttpOnly; SameSite=Lax");
         assert_eq!(
-            session::account(&pool, token).await.unwrap().as_deref(),
-            Some("etudiant1")
+            session::account(&pool, token).await.unwrap(),
+            Some(account(&pool, "etudiant1").await)
         );
 
         let body = axum::body::to_bytes(response.into_body(), usize::MAX)
@@ -1386,9 +1395,10 @@ mod tests {
         sqlx::query(
             r#"
                 INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
-                VALUES (1, 'final', 'log200', 'other', 'other', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', 'etudiant1')
+                VALUES (1, 'final', 'log200', 'other', 'other', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
             "#,
         )
+        .bind(account(&pool, "etudiant1").await.uuid())
         .execute(&pool)
         .await
         .unwrap();
@@ -1909,13 +1919,10 @@ mod tests {
         claim(&pool).await;
         report_build(&pool, theirs, "built", Some("")).await;
 
-        assert_eq!(builds::one(&pool, theirs, "etudiant1").await, Ok(None));
-        assert!(
-            builds::one(&pool, theirs, "etudiant2")
-                .await
-                .unwrap()
-                .is_some()
-        );
+        let other = account(&pool, "etudiant1").await;
+        let author = account(&pool, "etudiant2").await;
+        assert_eq!(builds::one(&pool, theirs, other).await, Ok(None));
+        assert!(builds::one(&pool, theirs, author).await.unwrap().is_some());
     }
 
     #[sqlx::test(
@@ -1928,9 +1935,11 @@ mod tests {
         claim(&pool).await;
         report(&pool, theirs, 0, "passed", "5\n").await;
 
-        assert_eq!(cases::one(&pool, theirs, 0, "etudiant1").await, Ok(None));
+        let other = account(&pool, "etudiant1").await;
+        let author = account(&pool, "etudiant2").await;
+        assert_eq!(cases::one(&pool, theirs, 0, other).await, Ok(None));
         assert!(
-            cases::one(&pool, theirs, 0, "etudiant2")
+            cases::one(&pool, theirs, 0, author)
                 .await
                 .unwrap()
                 .is_some()
@@ -2117,15 +2126,39 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("offerings"))
     )]
     #[ignore = "needs PostgreSQL"]
+    async fn renamed_person_keeps_draft(pool: PgPool) {
+        let courses = open_sum(&pool, "draft-renamed").await;
+        let write = r#"{"base":0,"work":{"type":"choice","selected":[1]}}"#;
+        put_draft(&pool, courses.clone(), &signed_in(&pool).await, write).await;
+        sqlx::query("UPDATE identities SET subject = 'nouveau1' WHERE subject = 'etudiant1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let renamed = signed_in_without_role(&pool, "nouveau1").await;
+        assert_eq!(
+            get_draft(&pool, courses, &renamed).await,
+            answer(
+                StatusCode::OK,
+                r#"{"revision":1,"work":{"type":"choice","selected":[1]}}"#
+            )
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
     async fn contest_draft_is_not_exercise_draft(pool: PgPool) {
         let courses = open_sum(&pool, "draft-activity").await;
         let cookie = signed_in(&pool).await;
         sqlx::query(
             r#"
                 INSERT INTO drafts (author, offering, activity, exercise, revision, work)
-                VALUES ('etudiant1', 'log200', 'weekly', 'sum', 3, '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(3)"}]}')
+                VALUES ($1, 'log200', 'weekly', 'sum', 3, '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(3)"}]}')
             "#,
         )
+        .bind(account(&pool, "etudiant1").await.uuid())
         .execute(&pool)
         .await
         .unwrap();

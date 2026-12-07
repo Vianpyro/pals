@@ -2,6 +2,8 @@
 
 mod choice;
 mod errors;
+#[cfg(test)]
+mod fixtures;
 #[cfg(fuzzing)]
 pub mod fuzzing;
 mod judging;

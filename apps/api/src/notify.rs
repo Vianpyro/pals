@@ -3,30 +3,31 @@
 
 use std::time::Duration;
 
+use contracts::AccountId;
 use sqlx::{PgPool, postgres::PgListener};
 use tokio::{sync::broadcast, time};
 use uuid::Uuid;
 
 /// A run that was created or changed state, or one of its visible cases that ended, and whose it is
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Changed {
     Run {
         id: Uuid,
-        author: String,
+        author: AccountId,
     },
     Build {
         id: Uuid,
-        author: String,
+        author: AccountId,
     },
     Case {
         id: Uuid,
         position: u32,
-        author: String,
+        author: AccountId,
     },
 }
 
 impl Changed {
-    pub(super) fn author(&self) -> &str {
+    pub(super) fn author(self) -> AccountId {
         match self {
             Self::Run { author, .. } | Self::Build { author, .. } | Self::Case { author, .. } => {
                 author
@@ -77,9 +78,13 @@ fn parse(channel: &str, payload: &str) -> Option<Changed> {
     }
 }
 
-fn parse_run(payload: &str) -> Option<(Uuid, String)> {
+fn parse_run(payload: &str) -> Option<(Uuid, AccountId)> {
     let (id, author) = payload.split_once(' ')?;
-    Some((id.parse().ok()?, author.to_owned()))
+    Some((id.parse().ok()?, parse_author(author)?))
+}
+
+fn parse_author(author: &str) -> Option<AccountId> {
+    author.parse::<Uuid>().ok().map(AccountId::from)
 }
 
 fn parse_case(payload: &str) -> Option<Changed> {
@@ -87,7 +92,7 @@ fn parse_case(payload: &str) -> Option<Changed> {
     Some(Changed::Case {
         id: parts.next()?.parse().ok()?,
         position: parts.next()?.parse().ok()?,
-        author: parts.next()?.to_owned(),
+        author: parse_author(parts.next()?)?,
     })
 }
 
@@ -96,14 +101,19 @@ mod tests {
     use super::*;
 
     const ID: &str = "0193a5e0-0000-7000-8000-000000000000";
+    const AUTHOR: &str = "0193a5e0-0000-7000-8000-000000000001";
+
+    fn author() -> AccountId {
+        AUTHOR.parse::<Uuid>().unwrap().into()
+    }
 
     #[test]
     fn reads_a_run() {
         assert_eq!(
-            parse("runs", &format!("{ID} etudiant1")),
+            parse("runs", &format!("{ID} {AUTHOR}")),
             Some(Changed::Run {
                 id: ID.parse().unwrap(),
-                author: "etudiant1".to_owned()
+                author: author()
             })
         );
     }
@@ -111,10 +121,10 @@ mod tests {
     #[test]
     fn reads_a_build() {
         assert_eq!(
-            parse("builds", &format!("{ID} etudiant1")),
+            parse("builds", &format!("{ID} {AUTHOR}")),
             Some(Changed::Build {
                 id: ID.parse().unwrap(),
-                author: "etudiant1".to_owned()
+                author: author()
             })
         );
     }
@@ -122,22 +132,23 @@ mod tests {
     #[test]
     fn reads_a_case() {
         assert_eq!(
-            parse("cases", &format!("{ID} 3 etudiant1")),
+            parse("cases", &format!("{ID} 3 {AUTHOR}")),
             Some(Changed::Case {
                 id: ID.parse().unwrap(),
                 position: 3,
-                author: "etudiant1".to_owned()
+                author: author()
             })
         );
     }
 
     #[test]
     fn an_unreadable_payload_is_none() {
-        assert_eq!(parse("runs", "not-a-uuid etudiant1"), None);
+        assert_eq!(parse("runs", &format!("not-a-uuid {AUTHOR}")), None);
+        assert_eq!(parse("runs", &format!("{ID} etudiant1")), None);
         assert_eq!(parse("runs", ID), None);
         assert_eq!(parse("builds", ID), None);
-        assert_eq!(parse("cases", &format!("{ID} -1 etudiant1")), None);
+        assert_eq!(parse("cases", &format!("{ID} -1 {AUTHOR}")), None);
         assert_eq!(parse("cases", &format!("{ID} 3")), None);
-        assert_eq!(parse("elsewhere", &format!("{ID} etudiant1")), None);
+        assert_eq!(parse("elsewhere", &format!("{ID} {AUTHOR}")), None);
     }
 }

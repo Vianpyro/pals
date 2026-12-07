@@ -21,7 +21,6 @@ RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-    -- Author last so splitting stays correct even if it held a space
     PERFORM pg_notify('cases', NEW.job::text || ' ' || NEW.position || ' ' || (SELECT author FROM public.jobs WHERE id = NEW.job));
     RETURN NULL;
 END

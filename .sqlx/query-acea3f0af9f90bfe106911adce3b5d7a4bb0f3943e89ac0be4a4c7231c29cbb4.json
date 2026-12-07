@@ -29,7 +29,7 @@
         },
         "Text",
         "Jsonb",
-        "Text",
+        "Uuid",
         {
           "Custom": {
             "name": "job_kind",

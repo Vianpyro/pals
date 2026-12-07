@@ -5,6 +5,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use contracts::AccountId;
 use sqlx::{
     PgConnection,
     types::{Uuid, time::OffsetDateTime},
@@ -21,7 +22,7 @@ pub struct Job {
     pub offering: String,
     pub course: String,
     pub exercise: String,
-    pub author: String,
+    pub author: AccountId,
     /// A `contracts::Work`, parsed by the judge: it does not trust the queue (ADR-0041)
     pub work: String,
     pub enqueued_at: OffsetDateTime,
@@ -216,7 +217,7 @@ pub async fn enqueue_finals(connection: &mut PgConnection) -> sqlx::Result<i32> 
             connection,
             &candidate.offering,
             &candidate.activity,
-            &candidate.author,
+            candidate.author.into(),
         )
         .await?;
 
@@ -238,7 +239,7 @@ pub async fn enqueue_finals(connection: &mut PgConnection) -> sqlx::Result<i32> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TestResult;
+    use crate::{TestResult, fixtures::account};
     use serde_json::{Value, json};
     use sqlx::{PgPool, Postgres, Transaction};
 
@@ -249,10 +250,11 @@ mod tests {
         sqlx::query_scalar(
             r#"
                 INSERT INTO jobs (contract, offering, activity, exercise, work, author)
-                VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', 'etudiant1')
+                VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
                 RETURNING id
             "#,
         )
+        .bind(account(pool, "etudiant1").await.uuid())
         .fetch_one(pool)
         .await
         .unwrap()
@@ -262,10 +264,11 @@ mod tests {
         sqlx::query(
             r#"
                 INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
-                VALUES (1, $1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', 'etudiant1')
+                VALUES (1, $1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $2)
             "#,
         )
         .bind(kind)
+        .bind(account(pool, "etudiant1").await.uuid())
         .execute(pool)
         .await
         .unwrap();
@@ -370,7 +373,7 @@ mod tests {
                 VALUES ($1, 'log200', $2, 'sum', 1, $3::text::jsonb)
             "#,
         )
-        .bind(author)
+        .bind(account(pool, author).await.uuid())
         .bind(activity)
         .bind(work.to_string())
         .execute(pool)
@@ -445,7 +448,7 @@ mod tests {
         enqueue(&pool).await;
         let mut transaction = begin_as(&pool, AS_JUDGE).await;
         let job = claim(&mut transaction).await.unwrap().unwrap();
-        assert_eq!(job.author, "etudiant1");
+        assert_eq!(job.author, account(&pool, "etudiant1").await);
     }
 
     #[sqlx::test(
@@ -747,11 +750,12 @@ mod tests {
         sqlx::query_scalar(
             r#"
                 INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
-                VALUES (1, $1, 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', 'etudiant1')
+                VALUES (1, $1, 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', $2)
                 RETURNING id
             "#,
         )
         .bind(kind)
+        .bind(account(pool, "etudiant1").await.uuid())
         .fetch_one(pool)
         .await
     }
@@ -1210,9 +1214,13 @@ mod tests {
     async fn schedule_for(
         pool: &PgPool,
         group: Option<&str>,
-        account: Option<&str>,
+        student: Option<&str>,
         closes_in: &str,
     ) {
+        let account = match student {
+            Some(student) => Some(account(pool, student).await.uuid()),
+            None => None,
+        };
         sqlx::query(
             "INSERT INTO schedules (offering, activity, group_id, account, opens_at, closes_at) VALUES ('log200', 'sum', $1, $2, now() - interval '1 day', now() + $3::interval)",
         )
@@ -1224,23 +1232,28 @@ mod tests {
         .unwrap();
     }
 
-    async fn join_g01(pool: &PgPool, account: &str) {
+    async fn join_g01(pool: &PgPool, student: &str) {
         sqlx::query("INSERT INTO groups VALUES ('log200', 'g01') ON CONFLICT DO NOTHING")
             .execute(pool)
             .await
             .unwrap();
         sqlx::query("INSERT INTO group_members VALUES ('log200', $1, 'g01')")
-            .bind(account)
+            .bind(account(pool, student).await.uuid())
             .execute(pool)
             .await
             .unwrap();
     }
 
     async fn final_authors(pool: &PgPool) -> Vec<String> {
-        sqlx::query_scalar("SELECT author FROM jobs WHERE kind = 'final' ORDER BY author")
-            .fetch_all(pool)
-            .await
-            .unwrap()
+        sqlx::query_scalar(
+            r#"
+                SELECT subject FROM jobs JOIN identities ON identities.account = jobs.author
+                WHERE kind = 'final' ORDER BY subject
+            "#,
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap()
     }
 
     #[sqlx::test(

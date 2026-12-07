@@ -5,7 +5,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use contracts::{Id, Run, RunStatus};
+use contracts::{AccountId, Id, Run, RunStatus};
 use sqlx::{PgPool, types::time::OffsetDateTime};
 use uuid::Uuid;
 
@@ -55,14 +55,18 @@ fn run(
     })
 }
 
-pub(super) async fn one(pool: &PgPool, id: Uuid, author: &str) -> Result<Option<Run>, StatusCode> {
+pub(super) async fn one(
+    pool: &PgPool,
+    id: Uuid,
+    author: AccountId,
+) -> Result<Option<Run>, StatusCode> {
     sqlx::query!(
         r#"
             SELECT id AS "id!", kind AS "kind!: JobKind", state AS "state!: JobState", passed, enqueued_at AS "enqueued_at!"
             FROM runs WHERE id = $1 AND author = $2
         "#,
         id,
-        author
+        author.uuid()
     )
     .fetch_optional(pool)
     .await
@@ -71,7 +75,7 @@ pub(super) async fn one(pool: &PgPool, id: Uuid, author: &str) -> Result<Option<
     .transpose()
 }
 
-pub(super) async fn latest(pool: &PgPool, author: &str) -> Result<Vec<Run>, StatusCode> {
+pub(super) async fn latest(pool: &PgPool, author: AccountId) -> Result<Vec<Run>, StatusCode> {
     sqlx::query!(
         r#"
             SELECT DISTINCT ON (offering, exercise)
@@ -79,7 +83,7 @@ pub(super) async fn latest(pool: &PgPool, author: &str) -> Result<Vec<Run>, Stat
                 FROM runs WHERE author = $1
                 ORDER BY offering, exercise, enqueued_at DESC, id DESC
         "#,
-        author
+        author.uuid()
     )
     .fetch_all(pool)
     .await
@@ -95,9 +99,7 @@ pub(super) async fn progress(
     Path(id): Path<Uuid>,
 ) -> Result<Json<RunStatus>, StatusCode> {
     // Someone else's job is not found rather than forbidden: a 403 would confirm it exists
-    let run = one(&pool, id, &author)
-        .await?
-        .ok_or(StatusCode::NOT_FOUND)?;
+    let run = one(&pool, id, author).await?.ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(run.status))
 }
 
@@ -114,7 +116,7 @@ pub(super) async fn history(
             WHERE author = $1 AND offering = $2::text AND exercise = $3::text
             ORDER BY enqueued_at DESC, id DESC
         "#,
-        author,
+        author.uuid(),
         offering.as_str(),
         exercise.as_str()
     )

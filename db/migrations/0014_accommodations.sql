@@ -3,7 +3,7 @@
 
 CREATE TABLE accommodations (
     offering identifier NOT NULL REFERENCES offerings ON DELETE CASCADE,
-    account text NOT NULL CHECK (account <> ''),
+    account uuid NOT NULL REFERENCES accounts,
     extra_numerator integer NULL,
     extra_denominator integer NULL CHECK (extra_denominator BETWEEN 1 AND 100),
     extra_fixed interval NULL CHECK (extra_fixed >= '0' AND extract(month FROM extra_fixed) = 0 AND extract(year FROM extra_fixed) = 0),
@@ -29,7 +29,7 @@ BEGIN ATOMIC
 END;
 
 -- Judge: any author's row, to enqueue finals and double-check them
-CREATE FUNCTION accommodation_of(offering text, account text)
+CREATE FUNCTION accommodation_of(offering text, account uuid)
 RETURNS TABLE (extra_numerator integer, extra_denominator integer, extra_fixed_secs bigint, start_shift_secs bigint)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 BEGIN ATOMIC
@@ -38,6 +38,6 @@ BEGIN ATOMIC
     WHERE a.offering = accommodation_of.offering AND a.account = accommodation_of.account;
 END;
 
-REVOKE EXECUTE ON FUNCTION session_accommodation(bytea, text), accommodation_of(text, text) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION session_accommodation(bytea, text), accommodation_of(text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION session_accommodation(bytea, text) TO api;
-GRANT EXECUTE ON FUNCTION accommodation_of(text, text) TO judge;
+GRANT EXECUTE ON FUNCTION accommodation_of(text, uuid) TO judge;

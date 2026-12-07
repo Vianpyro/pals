@@ -18,14 +18,14 @@ pub(super) async fn catalog(
     State(courses): State<Arc<path::Path>>,
     Path(offering): Path<Id>,
 ) -> Result<Json<Vec<CatalogEntry>>, StatusCode> {
-    let course_dir = gate::course_dir(&pool, &courses, &offering, &account).await?;
+    let course_dir = gate::course_dir(&pool, &courses, &offering, account).await?;
     let ids = content::exercises(&course_dir).map_err(gate::status_of)?;
     // One instant for the whole list: two exercises never disagree about what time it is
     let now = SystemTime::now();
 
     let mut entries = Vec::with_capacity(ids.len());
     for id in ids {
-        let schedule = schedule::read(&pool, &offering, &id, &account)
+        let schedule = schedule::read(&pool, &offering, &id, account)
             .await
             .map_err(|error| {
                 eprintln!("api: catalog: {error}");

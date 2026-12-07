@@ -14,7 +14,7 @@
       "Left": [
         "Text",
         "Text",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [

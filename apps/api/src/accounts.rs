@@ -40,16 +40,12 @@ pub(super) async fn find_or_create(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::account;
     use sqlx::PgPool;
     use std::time::Duration;
 
     fn person(id: &str) -> DirectoryId {
         id.parse().unwrap()
-    }
-
-    async fn account(pool: &PgPool, id: &str) -> AccountId {
-        let mut connection = pool.acquire().await.unwrap();
-        find_or_create(&mut connection, &person(id)).await.unwrap()
     }
 
     async fn accounts(pool: &PgPool) -> i64 {

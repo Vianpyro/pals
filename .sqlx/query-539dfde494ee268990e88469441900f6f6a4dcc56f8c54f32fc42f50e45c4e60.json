@@ -99,7 +99,7 @@
       "Left": [
         "Uuid",
         "Int4",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [

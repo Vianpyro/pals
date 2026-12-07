@@ -1,6 +1,7 @@
 //! The schedule of an exercise, reread before judging it (ARD-0005, ADR-0020)
 
 use content::{GroupWindow, Schedule, Window};
+use contracts::AccountId;
 use sqlx::PgConnection;
 
 // An exercise without a row gets no window: its jobs are never judged
@@ -8,7 +9,7 @@ pub async fn read_schedule(
     connection: &mut PgConnection,
     offering: &str,
     exercise: &str,
-    author: &str,
+    author: AccountId,
 ) -> sqlx::Result<Schedule> {
     let rows = sqlx::query!(
         r#"
@@ -21,7 +22,7 @@ pub async fn read_schedule(
         "#,
         offering,
         exercise,
-        author
+        author.uuid()
     )
     .fetch_all(connection)
     .await?;
@@ -50,21 +51,33 @@ pub async fn read_schedule(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::account;
     use sqlx::PgPool;
     use std::time::SystemTime;
 
     // alice is in g01, carol in g02; only g01 and erin's extension are open
     async fn windows(pool: &PgPool) {
-        sqlx::raw_sql(
+        sqlx::query("INSERT INTO groups VALUES ('log200', 'g01'), ('log200', 'g02')")
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO group_members VALUES ('log200', $1, 'g01'), ('log200', $2, 'g02')",
+        )
+        .bind(account(pool, "alice").await.uuid())
+        .bind(account(pool, "carol").await.uuid())
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
             r#"
-                INSERT INTO groups VALUES ('log200', 'g01'), ('log200', 'g02');
-                INSERT INTO group_members VALUES ('log200', 'alice', 'g01'), ('log200', 'carol', 'g02');
                 INSERT INTO schedules (offering, activity, group_id, account, opens_at) VALUES
                     ('log200', 'sum', NULL, NULL, now() + interval '1 hour'),
                     ('log200', 'sum', 'g01', NULL, now() - interval '1 hour'),
-                    ('log200', 'sum', NULL, 'erin', now() - interval '1 hour');
+                    ('log200', 'sum', NULL, $1, now() - interval '1 hour')
             "#,
         )
+        .bind(account(pool, "erin").await.uuid())
         .execute(pool)
         .await
         .unwrap();
@@ -72,6 +85,7 @@ mod tests {
 
     // Tests connect as a superuser: read with the judge's privileges instead
     async fn is_open(pool: &PgPool, exercise: &str, author: &str) -> bool {
+        let author = account(pool, author).await;
         let mut transaction = pool.begin().await.unwrap();
         sqlx::query("SET LOCAL ROLE judge")
             .execute(&mut *transaction)
