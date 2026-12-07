@@ -93,8 +93,10 @@ impl Directory {
         let mut account = self.find(&mut ldap, id).await?;
         password_verdict(ldap.simple_bind(&account.dn, password).await?.rc)?;
 
-        // The directory's spelling of the identifier, whatever case was typed
-        let id = take_first(&mut account, &self.user_attribute).ok_or(SignInError::Unavailable)?;
+        // The directory's identifier, never the one typed
+        let id = take_first(&mut account, &self.user_attribute)
+            .and_then(|id| id.parse().ok())
+            .ok_or(SignInError::Unavailable)?;
         Ok(Identity {
             id,
             name: take_first(&mut account, NAME),
@@ -243,11 +245,18 @@ mod tests {
         assert_eq!(
             local().sign_in("etudiant1", PASSWORD).await,
             Ok(Identity {
-                id: "etudiant1".to_string(),
+                id: "etudiant1".parse().unwrap(),
                 name: Some("Céline Dion".to_string()),
                 email: Some("etudiant1@log791.ca".to_string()),
             })
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs LDAP"]
+    async fn typed_case_is_ignored() {
+        let identity = local().sign_in("ETUDIANT1", PASSWORD).await.unwrap();
+        assert_eq!(identity.id.as_str(), "etudiant1");
     }
 
     #[tokio::test]

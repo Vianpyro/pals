@@ -158,10 +158,12 @@ async fn sign_in(
             SignInError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         })?;
 
-    let token = session::open(&pool, &identity.id).await.map_err(|error| {
-        eprintln!("api: sign-in: {error}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let token = session::open(&pool, identity.id.as_str())
+        .await
+        .map_err(|error| {
+            eprintln!("api: sign-in: {error}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
 
     let cookie = session::cookie(&token);
     Ok(([(header::SET_COOKIE, cookie)], Json(identity)))

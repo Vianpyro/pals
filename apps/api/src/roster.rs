@@ -1,11 +1,14 @@
 //! An offering's roster, imported from a CSV file when Moodle is not available (ADR-0012)
 
-use std::{error::Error, fmt};
+use std::{collections::BTreeMap, error::Error, fmt};
 
-use contracts::Id;
+use contracts::{DirectoryId, Id};
 use sqlx::PgPool;
 
 const HEADER: &str = "account,role";
+
+/// One role per person: a map cannot list someone twice
+pub(super) type Roster = BTreeMap<DirectoryId, OfferingRole>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(type_name = "offering_role", rename_all = "lowercase")]
@@ -14,12 +17,6 @@ pub(super) enum OfferingRole {
     Ta,
     Instructor,
     Coordinator,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Enrollment {
-    account: String,
-    role: OfferingRole,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -46,25 +43,20 @@ impl fmt::Display for RosterError {
 
 impl Error for RosterError {}
 
-pub(super) fn parse(csv: &str) -> Result<Vec<Enrollment>, RosterError> {
+pub(super) fn parse(csv: &str) -> Result<Roster, RosterError> {
     let csv = csv.trim_prefix('\u{feff}');
     let mut lines = csv.lines();
     if lines.next() != Some(HEADER) {
         return Err(RosterError::Header);
     }
 
-    let mut roster: Vec<Enrollment> = Vec::new();
+    let mut roster = Roster::new();
     for (index, line) in lines.enumerate() {
         let number = index + 2;
-        let enrollment = enrollment(line).ok_or(RosterError::Line(number))?;
-        if roster
-            .iter()
-            .any(|known| known.account == enrollment.account)
-        {
+        let (account, role) = enrollment(line).ok_or(RosterError::Line(number))?;
+        if roster.insert(account, role).is_some() {
             return Err(RosterError::Duplicate(number));
         }
-
-        roster.push(enrollment);
     }
 
     if roster.is_empty() {
@@ -74,12 +66,8 @@ pub(super) fn parse(csv: &str) -> Result<Vec<Enrollment>, RosterError> {
     Ok(roster)
 }
 
-fn enrollment(line: &str) -> Option<Enrollment> {
+fn enrollment(line: &str) -> Option<(DirectoryId, OfferingRole)> {
     let (account, role) = line.split_once(',')?;
-    if account.is_empty() || account.contains(char::is_whitespace) {
-        return None;
-    }
-
     let role = match role {
         "student" => OfferingRole::Student,
         "ta" => OfferingRole::Ta,
@@ -87,18 +75,10 @@ fn enrollment(line: &str) -> Option<Enrollment> {
         "coordinator" => OfferingRole::Coordinator,
         _ => return None,
     };
-
-    Some(Enrollment {
-        account: account.to_owned(),
-        role,
-    })
+    Some((account.parse().ok()?, role))
 }
 
-pub(super) async fn replace(
-    pool: &PgPool,
-    offering: &Id,
-    roster: &[Enrollment],
-) -> sqlx::Result<()> {
+pub(super) async fn replace(pool: &PgPool, offering: &Id, roster: &Roster) -> sqlx::Result<()> {
     let mut transaction = pool.begin().await?;
 
     sqlx::query!(
@@ -108,12 +88,12 @@ pub(super) async fn replace(
     .execute(&mut *transaction)
     .await?;
 
-    for enrollment in roster {
+    for (account, role) in roster {
         sqlx::query!(
             "INSERT INTO offering_roles (offering, account, role) VALUES ($1::text, $2, $3)",
             offering.as_str(),
-            enrollment.account,
-            enrollment.role as OfferingRole,
+            account.as_str(),
+            *role as OfferingRole,
         )
         .execute(&mut *transaction)
         .await?;
@@ -126,11 +106,10 @@ pub(super) async fn replace(
 mod tests {
     use super::*;
 
-    fn enrolled(account: &str, role: OfferingRole) -> Enrollment {
-        Enrollment {
-            account: account.to_owned(),
-            role,
-        }
+    fn enrolled<const N: usize>(people: [(&str, OfferingRole); N]) -> Roster {
+        people
+            .map(|(account, role)| (account.parse().unwrap(), role))
+            .into()
     }
 
     #[test]
@@ -139,10 +118,10 @@ mod tests {
 
         assert_eq!(
             roster,
-            Ok(vec![
-                enrolled("etudiant1", OfferingRole::Student),
-                enrolled("enseignant1", OfferingRole::Instructor),
-            ])
+            Ok(enrolled([
+                ("etudiant1", OfferingRole::Student),
+                ("enseignant1", OfferingRole::Instructor),
+            ]))
         );
     }
 
@@ -150,7 +129,7 @@ mod tests {
     fn reads_a_file_saved_by_excel() {
         let roster = parse("\u{feff}account,role\r\netudiant1,ta\r\n");
 
-        assert_eq!(roster, Ok(vec![enrolled("etudiant1", OfferingRole::Ta)]));
+        assert_eq!(roster, Ok(enrolled([("etudiant1", OfferingRole::Ta)])));
     }
 
     #[test]
@@ -181,9 +160,11 @@ mod tests {
 
     #[test]
     fn refuses_an_account_listed_twice() {
-        let roster = parse("account,role\netudiant1,student\netudiant1,ta\n");
+        for again in ["etudiant1", "ETUDIANT1"] {
+            let csv = format!("account,role\netudiant1,student\n{again},ta\n");
 
-        assert_eq!(roster, Err(RosterError::Duplicate(3)));
+            assert_eq!(parse(&csv), Err(RosterError::Duplicate(3)), "{again}");
+        }
     }
 
     #[test]
@@ -228,7 +209,7 @@ mod tests {
         .await
         .unwrap();
         let offering: Id = "log200".parse().unwrap();
-        let roster = parse("account,role\netudiant1,ta\netudiant2,student\n").unwrap();
+        let roster = parse("account,role\netudiant1,ta\nETUDIANT2,student\n").unwrap();
 
         // A second import of the same roster changes nothing
         for _ in 0..2 {

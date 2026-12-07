@@ -21,6 +21,6 @@ pub use draft::{Draft, DraftSaved, DraftWrite};
 pub use file::{File, FilePath, Files, InvalidFiles, InvalidPath, MAX_FILES, MAX_SOURCE};
 pub use id::{Id, InvalidId};
 pub use run::{Run, RunStatus};
-pub use session::{Credentials, Identity};
+pub use session::{Credentials, DirectoryId, Identity, InvalidDirectoryId};
 pub use submission::{RunKind, Submission, Submitted};
 pub use work::Work;
