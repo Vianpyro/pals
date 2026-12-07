@@ -44,9 +44,8 @@ const _: () = assert!(content::assessment::MAX_CASE_FILE <= MAX_OUTPUT);
 const MAX_DIAGNOSTICS: u64 = 64 * 1024;
 const MAX_BUILD_FILE: u64 = 64 * 1024 * 1024;
 
-/// Every sandbox starts with it: once ready it waits for the judge's line, then becomes the program.
-/// No clock counts the start of a sandbox, and none is ready if its program is missing
-const GATE: &str = r#"[ -x "$(command -v "$1")" ] && echo ready && read -r _ && exec "$@""#;
+/// `gate.sh`, which starts every sandbox
+const GATE: &str = "/gate";
 const READY: &[u8] = b"ready\n";
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -94,10 +93,10 @@ enum Stage<'a> {
 }
 
 impl Stage<'_> {
-    fn streams(self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
-            Self::Build(_) => "2>&1 >/dev/null",
-            Self::Run => "2>/dev/null",
+            Self::Build(_) => "build",
+            Self::Run => "run",
         }
     }
 }
@@ -304,6 +303,11 @@ fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>)
         .arg(format!(
             "type=bind,src={},dst={MOUNT},readonly",
             submission.dir().display()
+        ))
+        .arg("--mount")
+        .arg(format!(
+            "type=bind,src={},dst={GATE},readonly",
+            submission.gate().display()
         ));
 
     match stage {
@@ -336,9 +340,7 @@ fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>)
     docker
         .args(["--workdir", MOUNT])
         .arg(&pack.image)
-        .args(["sh", "-c"])
-        .arg(format!("{GATE} {}", stage.streams()))
-        .arg("sh");
+        .args([GATE, stage.name()]);
     docker
 }
 
@@ -566,14 +568,27 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn start_is_not_timed() {
-        let mut slow = Command::new("sh");
-        slow.args(["-c", "sleep 3; echo ready; read -r _; cat"]);
+        let code = "import time\n\
+                    time.sleep(3)\n\
+                    print('ready', flush=True)\n\
+                    input()\n\
+                    print(input())";
+        let pack = python_pack();
         let name = test_container("slow-start");
+        let submission = Submission::write(&name, &entry(&pack, code)).unwrap();
+        let mut slow = Command::new("docker");
+        slow.args(["run", "--interactive", "--name", &name, "--mount"])
+            .arg(format!(
+                "type=bind,src={},dst={MOUNT}",
+                submission.dir().display()
+            ))
+            .args(["--workdir", MOUNT, &pack.image])
+            .args(&pack.stdio().run);
         let timeout = Duration::from_secs(2);
-        let finished = super::sandboxed(&name, slow, b"in", MAX_OUTPUT, timeout).await;
+        let finished = super::sandboxed(&name, slow, b"in\n", MAX_OUTPUT, timeout).await;
         assert_matches!(
             finished.unwrap(),
-            Some((status, output)) if status.success() && output == b"in"
+            Some((status, output)) if status.success() && output == b"in\n"
         );
     }
 

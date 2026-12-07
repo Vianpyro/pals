@@ -12,12 +12,14 @@ use contracts::{File, Files};
 const PRIVATE: u32 = 0o700;
 const READABLE: u32 = 0o755;
 const WRITABLE: u32 = 0o777;
+const GATE: &str = include_str!("gate.sh");
 
 #[derive(Debug)]
 pub struct Submission {
     root: PathBuf,
     dir: PathBuf,
     build: PathBuf,
+    gate: PathBuf,
 }
 
 impl Submission {
@@ -33,6 +35,7 @@ impl Submission {
         let submission = Self {
             dir: root.join("src"),
             build: root.join("build"),
+            gate: root.join("gate"),
             root,
         };
 
@@ -42,6 +45,8 @@ impl Submission {
         set_mode(&submission.dir, READABLE)?;
         fs::create_dir(&submission.build)?;
         set_mode(&submission.build, WRITABLE)?;
+        fs::write(&submission.gate, GATE)?;
+        set_mode(&submission.gate, READABLE)?;
         for file in files.iter() {
             submission.write_file(file)?;
         }
@@ -70,6 +75,11 @@ impl Submission {
 
     pub fn build(&self) -> &Path {
         &self.build
+    }
+
+    /// The script that starts each of its sandboxes
+    pub(crate) fn gate(&self) -> &Path {
+        &self.gate
     }
 }
 
