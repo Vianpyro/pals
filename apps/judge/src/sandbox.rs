@@ -8,8 +8,8 @@ use std::{
 };
 
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, copy, sink},
-    process::{Child, Command},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, copy, sink},
+    process::{Child, ChildStdin, ChildStdout, Command},
     time::{self, Instant},
     try_join,
 };
@@ -44,11 +44,11 @@ const _: () = assert!(content::assessment::MAX_CASE_FILE <= MAX_OUTPUT);
 const MAX_DIAGNOSTICS: u64 = 64 * 1024;
 const MAX_BUILD_FILE: u64 = 64 * 1024 * 1024;
 
-/// Codes `docker run` exists with when Docker fails
-const DOCKER_CODES: [i32; 3] = [125, 126, 127];
-
-/// `.State.StartedAt` of a container that never started (Go zero value for `time.Time`)
-const NEVER_STARTED: &str = "0001-01-01T00:00:00Z";
+/// Every sandbox starts with it: once ready it waits for the judge's line, then becomes the program.
+/// No clock counts the start of a sandbox, and none is ready if its program is missing
+const GATE: &str = r#"[ -x "$(command -v "$1")" ] && echo ready && read -r _ && exec "$@""#;
+const READY: &[u8] = b"ready\n";
+const START_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug)]
 pub enum Outcome {
@@ -93,6 +93,15 @@ enum Stage<'a> {
     Run,
 }
 
+impl Stage<'_> {
+    fn streams(self) -> &'static str {
+        match self {
+            Self::Build(_) => "2>&1 >/dev/null",
+            Self::Run => "2>/dev/null",
+        }
+    }
+}
+
 /// Whether a line of a suite's run ended a test, which gives the next one its own time
 #[derive(Clone, Copy)]
 pub(crate) enum Progress {
@@ -111,18 +120,8 @@ pub async fn run_in_sandbox(
     timeout: Duration,
 ) -> io::Result<Outcome> {
     let mut docker = container(name, pack, submission, Stage::Run);
-    docker
-        .args(command)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let finished = sandboxed(
-        name,
-        docker,
-        input,
-        |child| child.stdout.take(),
-        MAX_OUTPUT,
-        timeout,
-    );
+    docker.args(command);
+    let finished = sandboxed(name, docker, input, MAX_OUTPUT, timeout);
     Ok(match finished.await? {
         Some((status, stdout)) => Outcome::Exited { status, stdout },
         None => Outcome::TimedOut,
@@ -138,18 +137,8 @@ pub(crate) async fn build_in_sandbox(
     timeout: Duration,
 ) -> io::Result<Result<Build, BuildFailure>> {
     let mut docker = container(name, pack, submission, Stage::Build(step));
-    docker
-        .args(command)
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    let finished = sandboxed(
-        name,
-        docker,
-        b"",
-        |child| child.stderr.take(),
-        MAX_DIAGNOSTICS,
-        timeout,
-    );
+    docker.args(command);
+    let finished = sandboxed(name, docker, b"", MAX_DIAGNOSTICS, timeout);
     Ok(match finished.await? {
         Some((status, diagnostics)) if status.success() => Ok(Build { diagnostics }),
         Some((_, diagnostics)) => Err(BuildFailure::Failed { diagnostics }),
@@ -168,50 +157,80 @@ pub(crate) async fn run_suite_in_sandbox(
 ) -> io::Result<End> {
     remove(name).await?; // Left by a judge killed mid-run: its name would conflict
     let mut docker = container(name, pack, submission, Stage::Run);
-    docker
-        .args(command)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    let mut child = docker.spawn()?;
-    let end = follow(name, &mut child, nonce, timeout, &mut read).await;
+    docker.args(command);
+    let sandbox = Sandbox::start(name, docker).await?;
+    let end = follow(sandbox, nonce, timeout, &mut read).await;
     remove(name).await?;
     end
 }
 
+/// A started sandbox, whose program waits for tyhe judge's signal
+struct Sandbox {
+    child: Child,
+    stdin: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl Sandbox {
+    async fn start(name: &str, mut docker: Command) -> io::Result<Self> {
+        remove(name).await?;
+        let mut child = docker
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        let not_piped = || io::Error::other("a sandbox stream is not piped");
+        let stdin = child.stdin.take().ok_or_else(not_piped)?;
+        let mut output = BufReader::new(child.stdout.take().ok_or_else(not_piped)?);
+
+        let mut line = Vec::new();
+        let said = time::timeout(START_TIMEOUT, output.read_until(b'\n', &mut line)).await;
+        if said.is_err() || line != READY {
+            remove(name).await?;
+            return Err(io::Error::other(format!(
+                "{name}: the sandbox never started"
+            )));
+        }
+        Ok(Self {
+            child,
+            stdin,
+            output,
+        })
+    }
+}
+
+/// The judge's signal, the the program's whole input
+async fn signal(mut stdin: ChildStdin, input: &[u8]) -> io::Result<()> {
+    let written = async {
+        stdin.write_all(b"\n").await?;
+        stdin.write_all(input).await
+    };
+    match written.await {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        result => result,
+    }
+}
+
 async fn follow(
-    name: &str,
-    child: &mut Child,
+    sandbox: Sandbox,
     nonce: &Nonce,
     timeout: Duration,
     read: &mut impl AsyncFnMut(&[u8]) -> io::Result<Progress>,
 ) -> io::Result<End> {
-    let mut stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| io::Error::other("stdin is not piped"))?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| io::Error::other("stdout is not piped"))?;
-
+    let Sandbox {
+        mut child,
+        stdin,
+        mut output,
+    } = sandbox;
     // A nonce fits the pipe's buffer: written whole before any output is read
-    match stdin
-        .write_all(format!("{}\n", nonce.as_str()).as_bytes())
-        .await
-    {
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {}
-        result => result?,
-    }
-    drop(stdin);
+    signal(stdin, format!("{}\n", nonce.as_str()).as_bytes()).await?;
 
-    let mut output = BufReader::new(stdout.take(MAX_OUTPUT));
+    let mut kept = (&mut output).take(MAX_OUTPUT);
     let mut deadline = Instant::now() + timeout;
     let mut line = Vec::new();
     loop {
         line.clear();
-        let Ok(read_line) = time::timeout_at(deadline, output.read_until(b'\n', &mut line)).await
+        let Ok(read_line) = time::timeout_at(deadline, kept.read_until(b'\n', &mut line)).await
         else {
             return Ok(End::TimedOut);
         };
@@ -226,68 +245,42 @@ async fn follow(
         }
     }
 
-    // Past the limit the output is read and dropped until the program exits
     let exit = async {
-        copy(output.get_mut().get_mut(), &mut sink()).await?;
+        copy(&mut output, &mut sink()).await?;
         child.wait().await
     };
-    let Ok(status) = time::timeout_at(deadline, exit).await else {
-        return Ok(End::TimedOut);
-    };
-    ensure_started(name, status?).await?;
-    Ok(End::Exited)
+    match time::timeout_at(deadline, exit).await {
+        Ok(status) => status.map(|_| End::Exited),
+        Err(_) => Ok(End::TimedOut),
+    }
 }
 
-/// The exit and what `output` gave within `limit`, or `None` when time ran out
-async fn sandboxed<R: AsyncRead + Unpin>(
+/// The exit and the first `limit` bytes of output, or `None` when the time ran out
+async fn sandboxed(
     name: &str,
-    mut docker: Command,
+    docker: Command,
     input: &[u8],
-    output: impl FnOnce(&mut Child) -> Option<R>,
     limit: u64,
     timeout: Duration,
 ) -> io::Result<Option<(ExitStatus, Vec<u8>)>> {
-    remove(name).await?; // Left by a judge killed mid-case: its name would conflict
-    let mut child = docker.stdin(Stdio::piped()).kill_on_drop(true).spawn()?;
-    let mut stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| io::Error::other("stdin is not piped"))?;
-    let mut output = output(&mut child).ok_or_else(|| io::Error::other("output is not piped"))?;
-
+    let Sandbox {
+        mut child,
+        stdin,
+        mut output,
+    } = Sandbox::start(name, docker).await?;
     let finished = time::timeout(timeout, async {
-        let feed = async move {
-            match stdin.write_all(input).await {
-                Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-                result => result,
-            }
-        };
         let read = async {
             let mut kept = Vec::new();
             (&mut output).take(limit).read_to_end(&mut kept).await?;
             copy(&mut output, &mut sink()).await?;
             Ok::<_, io::Error>(kept)
         };
-        let ((), kept) = try_join!(feed, read)?;
-        Ok::<_, io::Error>((child.wait().await?, kept))
+        let ((), kept) = try_join!(signal(stdin, input), read)?;
+        Ok((child.wait().await?, kept))
     })
     .await;
-
-    match finished {
-        Ok(Ok((status, kept))) => {
-            let started = ensure_started(name, status).await;
-            remove(name).await?;
-            started.map(|()| Some((status, kept)))
-        }
-        Ok(Err(error)) => {
-            remove(name).await?;
-            Err(error)
-        }
-        Err(_) => {
-            remove(name).await?;
-            Ok(None)
-        }
-    }
+    remove(name).await?;
+    finished.ok().transpose()
 }
 
 fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>) -> Command {
@@ -340,40 +333,13 @@ fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>)
         docker.arg("--env").arg(format!("{variable}={value}"));
     }
 
-    docker.args(["--workdir", MOUNT]).arg(&pack.image);
     docker
-}
-
-/// Err when Docker exited with one of its own codes without ever starting the program
-async fn ensure_started(name: &str, status: ExitStatus) -> io::Result<()> {
-    if !status
-        .code()
-        .is_some_and(|code| DOCKER_CODES.contains(&code))
-    {
-        return Ok(());
-    }
-
-    let inspect = Command::new("docker")
-        .args(["container", "inspect", "--format"])
-        .arg("{{.State.StartedAt}}\t{{.State.Error}}")
-        .arg(name)
-        .stderr(Stdio::null())
-        .output()
-        .await?;
-    if !inspect.status.success() {
-        return Err(io::Error::other(format!(
-            "{name}: docker exited with {status} before creating the container"
-        )));
-    }
-
-    let state = String::from_utf8_lossy(&inspect.stdout);
-    match state.trim_end_matches('\n').split_once('\t') {
-        Some((NEVER_STARTED, error)) => Err(io::Error::other(format!("{name}: {error}"))),
-        Some(_) => Ok(()),
-        None => Err(io::Error::other(format!(
-            "{name}: unexpected state {state}"
-        ))),
-    }
+        .args(["--workdir", MOUNT])
+        .arg(&pack.image)
+        .args(["sh", "-c"])
+        .arg(format!("{GATE} {}", stage.streams()))
+        .arg("sh");
+    docker
 }
 
 async fn remove(name: &str) -> io::Result<()> {
@@ -599,6 +565,45 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
+    async fn start_is_not_timed() {
+        let mut slow = Command::new("sh");
+        slow.args(["-c", "sleep 3; echo ready; read -r _; cat"]);
+        let name = test_container("slow-start");
+        let timeout = Duration::from_secs(2);
+        let finished = super::sandboxed(&name, slow, b"in", MAX_OUTPUT, timeout).await;
+        assert_matches!(
+            finished.unwrap(),
+            Some((status, output)) if status.success() && output == b"in"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn program_waits_for_signal() {
+        let pack = python_pack();
+        let name = test_container("signal");
+        let submission = Submission::write(&name, &entry(&pack, "print(1)")).unwrap();
+        let mut docker = container(&name, &pack, &submission, Stage::Run);
+        docker.args(&pack.stdio().run);
+        let mut sandbox = Sandbox::start(&name, docker).await.unwrap();
+        let mut early = [0];
+        let read = time::timeout(Duration::from_secs(1), sandbox.output.read(&mut early));
+        assert!(read.await.is_err(), "the program started on its own");
+        remove(&name).await.unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn stderr_is_dropped() {
+        let code = "import sys; print(2, file=sys.stderr); print(1)";
+        assert_matches!(
+            python("stderr", code, b"", START).await,
+            Outcome::Exited { status, stdout } if status.success() && stdout == b"1\n"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
     async fn input_reaches_stdin() {
         let sum = "import sys; print(sum(map(int, sys.stdin.read().split())))";
         assert_matches!(
@@ -666,6 +671,14 @@ mod tests {
                 Err(BuildFailure::Failed { .. })
             );
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn build_keeps_only_stderr() {
+        let step = Step::Compile { compiler: None };
+        let built = built("build-stderr", step, "echo out; echo err >&2").await;
+        assert_matches!(built, Ok(Build { diagnostics }) if diagnostics == b"err\n");
     }
 
     #[tokio::test]
