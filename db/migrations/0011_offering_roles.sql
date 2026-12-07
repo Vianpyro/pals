@@ -1,4 +1,4 @@
--- Who holds which role in an offering (ADR-0012)
+-- Who holds which role in a space (ADR-0012)
 -- The directory gives identity, never roles (ADR-0017); admin is global and lives elsewhere
 
 CREATE TYPE offering_role AS ENUM (
@@ -9,13 +9,13 @@ CREATE TYPE offering_role AS ENUM (
 );
 
 CREATE TABLE offering_roles (
-    offering identifier NOT NULL REFERENCES offerings ON DELETE CASCADE,
+    space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
     account uuid NOT NULL REFERENCES accounts,
     role offering_role NOT NULL,
 
-    PRIMARY KEY (offering, account)
+    PRIMARY KEY (space, account)
 );
 
 GRANT SELECT ON offering_roles TO api;
--- API: maps an offering to its content directory
-GRANT SELECT ON offerings TO api;
+-- API: maps a space to its content directory
+GRANT SELECT ON spaces TO api;

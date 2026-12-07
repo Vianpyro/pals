@@ -1,4 +1,4 @@
 # Breaks of the previous release's web interface made on purpose (compatible.sh). One type per line,
 # then its reason after a #, e.g. "RunStatus  # cancelled: the old interface shows its fallback text".
 # Emptied once the release that made them is out.
-CaseResult  # a case may be a unit test (ADR-0045): no release has served students yet, no tab from an older interface exists
+Submission  # offering became space (ADR-0049): no release has served students yet, no tab from an older interface exists

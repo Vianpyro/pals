@@ -7,7 +7,7 @@ use sqlx::PgConnection;
 // An exercise without a row gets no window: its jobs are never judged
 pub async fn read_schedule(
     connection: &mut PgConnection,
-    offering: &str,
+    space: &str,
     exercise: &str,
     author: AccountId,
 ) -> sqlx::Result<Schedule> {
@@ -20,7 +20,7 @@ pub async fn read_schedule(
                 closes_at
             FROM schedule_windows($1, $2, $3)
         "#,
-        offering,
+        space,
         exercise,
         author.uuid()
     )
@@ -41,7 +41,7 @@ pub async fn read_schedule(
                     .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
                 schedule.group = Some(GroupWindow { id, window });
             }
-            (false, None) => schedule.offering = Some(window),
+            (false, None) => schedule.space = Some(window),
         }
     }
 
@@ -71,7 +71,7 @@ mod tests {
         .unwrap();
         sqlx::query(
             r#"
-                INSERT INTO schedules (offering, activity, group_id, account, opens_at) VALUES
+                INSERT INTO schedules (space, activity, group_id, account, opens_at) VALUES
                     ('log200', 'sum', NULL, NULL, now() + interval '1 hour'),
                     ('log200', 'sum', 'g01', NULL, now() - interval '1 hour'),
                     ('log200', 'sum', NULL, $1, now() - interval '1 hour')
@@ -99,7 +99,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn judge_reads_the_author_group_window(pool: PgPool) {
@@ -110,7 +110,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn judge_reads_the_author_extension(pool: PgPool) {
@@ -121,7 +121,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn exercise_without_a_row_stays_closed(pool: PgPool) {

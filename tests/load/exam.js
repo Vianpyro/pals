@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 const SUBMIT_EVERY = 180;
 const DRAFT_EVERY = 2.5; // The document's 0.4 writes per second per student, all counted as drafts
-const OFFERING = "log200-a26";
+const SPACE = "log200-a26";
 const EXERCISE = "sum";
 
 const [url, studentsArg, mode, secondsArg, pack, sourceFile, path] = process.argv.slice(2);
@@ -39,7 +39,7 @@ async function request(student, path, method, body) {
 }
 
 const submit = (student) => request(student, "/submissions", "POST", {
-    offering: OFFERING,
+    space: SPACE,
     exercise: EXERCISE,
     work: work(source),
 });
@@ -57,7 +57,7 @@ async function every(mean, action) {
 async function drafting(student) {
     let base = 0;
     await every(DRAFT_EVERY, async () => {
-        const saved = await request(student, `/offerings/${OFFERING}/exercises/${EXERCISE}/draft`, "PUT", {
+        const saved = await request(student, `/spaces/${SPACE}/exercises/${EXERCISE}/draft`, "PUT", {
             base,
             work: work(`${source}\n# ${base}`),
         });

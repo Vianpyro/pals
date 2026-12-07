@@ -26,7 +26,7 @@ pub struct GroupWindow {
 pub struct Schedule {
     pub extension: Option<Window>,
     pub group: Option<GroupWindow>,
-    pub offering: Option<Window>,
+    pub space: Option<Window>,
     pub accommodation: Option<Accommodation>,
     pub mode_applies_accommodation: bool,
 }
@@ -34,7 +34,7 @@ pub struct Schedule {
 impl Schedule {
     pub fn window(&self) -> Option<Window> {
         let group = self.group.as_ref().map(|group| group.window);
-        let window = self.extension.or(group).or(self.offering)?;
+        let window = self.extension.or(group).or(self.space)?;
         Some(match self.accommodation {
             Some(accommodation) if self.mode_applies_accommodation => accommodation.apply(window),
             _ => window,
@@ -52,10 +52,10 @@ impl Schedule {
     }
 
     pub fn sitting<'a>(&'a self, student: &'a str) -> Option<Sitting<'a>> {
-        match (&self.extension, &self.group, &self.offering) {
+        match (&self.extension, &self.group, &self.space) {
             (Some(_), _, _) => Some(Sitting::Student(student)),
             (None, Some(group), _) => Some(Sitting::Group(&group.id)),
-            (None, None, Some(_)) => Some(Sitting::Offering),
+            (None, None, Some(_)) => Some(Sitting::Space),
             (None, None, None) => None,
         }
     }
@@ -101,19 +101,19 @@ mod tests {
     fn group_row_seats_its_group() {
         let schedule = Schedule {
             group: g01(between(0, 10)),
-            offering: window(0, 10),
+            space: window(0, 10),
             ..Default::default()
         };
         assert_matches!(schedule.sitting("alice"), Some(Sitting::Group(id)) if id.as_str() == "g01");
     }
 
     #[test]
-    fn offering_row_seats_the_offering() {
+    fn space_row_seats_the_space() {
         let schedule = Schedule {
-            offering: window(0, 10),
+            space: window(0, 10),
             ..Default::default()
         };
-        assert_matches!(schedule.sitting("alice"), Some(Sitting::Offering));
+        assert_matches!(schedule.sitting("alice"), Some(Sitting::Space));
     }
 
     #[test]
@@ -132,10 +132,10 @@ mod tests {
     }
 
     #[test]
-    fn group_wins_over_offering() {
+    fn group_wins_over_space() {
         let schedule = Schedule {
             group: g01(between(20, 30)),
-            offering: window(0, 10),
+            space: window(0, 10),
             ..Default::default()
         };
         assert!(!schedule.is_open(at(5)));
@@ -143,9 +143,9 @@ mod tests {
     }
 
     #[test]
-    fn offering_applies_without_group() {
+    fn space_applies_without_group() {
         let schedule = Schedule {
-            offering: window(0, 10),
+            space: window(0, 10),
             ..Default::default()
         };
         assert!(schedule.is_open(at(5)));
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn closes_on_time() {
         let schedule = Schedule {
-            offering: window(10, 20),
+            space: window(10, 20),
             ..Default::default()
         };
         assert!(!schedule.has_closed(at(19)));
@@ -237,7 +237,7 @@ mod tests {
     fn extension_delays_close() {
         let schedule = Schedule {
             extension: window(10, 30),
-            offering: window(10, 20),
+            space: window(10, 20),
             ..Default::default()
         };
         assert!(!schedule.has_closed(at(25)));
@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn endless_never_closes() {
         let schedule = Schedule {
-            offering: Some(since(10)),
+            space: Some(since(10)),
             ..Default::default()
         };
         assert!(!schedule.has_closed(at(u64::from(u32::MAX))));

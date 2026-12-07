@@ -7,7 +7,7 @@ use sqlx::PgPool;
 // An activity without a row gets no window: closed by default
 pub(super) async fn read(
     pool: &PgPool,
-    offering: &Id,
+    space: &Id,
     activity: &Id,
     account: AccountId,
 ) -> sqlx::Result<Schedule> {
@@ -20,7 +20,7 @@ pub(super) async fn read(
                 closes_at
             FROM schedule_windows($1, $2, $3)
         "#,
-        offering.as_str(),
+        space.as_str(),
         activity.as_str(),
         account.uuid()
     )
@@ -41,7 +41,7 @@ pub(super) async fn read(
                     .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
                 schedule.group = Some(GroupWindow { id, window })
             }
-            (false, None) => schedule.offering = Some(window),
+            (false, None) => schedule.space = Some(window),
         }
     }
 
@@ -63,14 +63,14 @@ mod tests {
         .execute(pool)
         .await
         .unwrap();
-        for (offering, student, group) in [
+        for (space, student, group) in [
             ("log200", "alice", "g01"),
             ("log200", "bob", "g01"),
             ("log200", "carol", "g02"),
             ("log121", "dave", "g01"),
         ] {
             sqlx::query("INSERT INTO group_members VALUES ($1, $2, $3)")
-                .bind(offering)
+                .bind(space)
                 .bind(fixtures::account(pool, student).await.uuid())
                 .bind(group)
                 .execute(pool)
@@ -88,7 +88,7 @@ mod tests {
         };
         sqlx::query(
             r#"
-                INSERT INTO schedules (offering, activity, group_id, account, opens_at)
+                INSERT INTO schedules (space, activity, group_id, account, opens_at)
                 VALUES ('log200', 'sum', $1, $2, now() + $3::interval)
             "#,
         )
@@ -101,10 +101,10 @@ mod tests {
     }
 
     async fn schedule_of(pool: &PgPool, student: &str) -> Schedule {
-        let offering = "log200".parse().unwrap();
+        let space = "log200".parse().unwrap();
         let sum = "sum".parse().unwrap();
         let account = fixtures::account(pool, student).await;
-        read(pool, &offering, &sum, account).await.unwrap()
+        read(pool, &space, &sum, account).await.unwrap()
     }
 
     async fn is_open(pool: &PgPool, student: &str) -> bool {
@@ -113,7 +113,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn sitting_follows_the_winning_row(pool: PgPool) {
@@ -126,12 +126,12 @@ mod tests {
         let carol = schedule_of(&pool, "carol").await;
         assert_matches!(alice.sitting("alice"), Some(Sitting::Group(id)) if id.as_str() == "g01");
         assert_matches!(bob.sitting("bob"), Some(Sitting::Student("bob")));
-        assert_matches!(carol.sitting("carol"), Some(Sitting::Offering));
+        assert_matches!(carol.sitting("carol"), Some(Sitting::Space));
     }
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn open_for_one_group_not_another(pool: PgPool) {
@@ -144,10 +144,10 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn group_row_wins_over_offering_row(pool: PgPool) {
+    async fn group_row_wins_over_space_row(pool: PgPool) {
         groups(&pool).await;
         schedule(&pool, None, None, true).await;
         schedule(&pool, Some("g01"), None, false).await;
@@ -157,7 +157,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn extension_wins_over_group_row(pool: PgPool) {
@@ -170,20 +170,20 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn offering_row_applies_without_a_group(pool: PgPool) {
+    async fn space_row_applies_without_a_group(pool: PgPool) {
         schedule(&pool, None, None, true).await;
         assert!(is_open(&pool, "erin").await);
     }
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn other_offerings_group_is_ignored(pool: PgPool) {
+    async fn other_spaces_group_is_ignored(pool: PgPool) {
         groups(&pool).await;
         schedule(&pool, Some("g01"), None, true).await;
         assert!(!is_open(&pool, "dave").await);

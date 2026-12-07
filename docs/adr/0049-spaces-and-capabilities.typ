@@ -115,6 +115,7 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
   [D16], [Leaving], [Only communities can be left; offering membership follows enrollment], [An academic record is not a community membership], [Red Team], [2026-12-06],
   [D17], [Subjects], [A directory subject is visible ASCII in lowercase, checked in Rust and in SQL], [A roster typed in capitals must not create a second account], [Interview], [2026-12-06],
   [D18], [Names], [`handle` and the display name are added with the first page that shows them], [No row that names an account changes; no personal data is kept before it is used (#ext("law25")[Law 25])], [Interview], [2026-12-06],
+  [D19], [Kinds], [The table of spaces gets its `kind`, its check and the fields of a kind with the first space that is not an offering], [Renaming keys once data exists is costly, adding a kind is not; until then no row or branch exists for a space the platform cannot serve], [Interview], [2026-12-07],
 )
 
 === Dependency Graph & Implementation Order

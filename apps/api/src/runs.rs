@@ -78,10 +78,10 @@ pub(super) async fn one(
 pub(super) async fn latest(pool: &PgPool, author: AccountId) -> Result<Vec<Run>, StatusCode> {
     sqlx::query!(
         r#"
-            SELECT DISTINCT ON (offering, exercise)
+            SELECT DISTINCT ON (space, exercise)
                 id AS "id!", kind AS "kind!: JobKind", state AS "state!: JobState", passed, enqueued_at AS "enqueued_at!"
                 FROM runs WHERE author = $1
-                ORDER BY offering, exercise, enqueued_at DESC, id DESC
+                ORDER BY space, exercise, enqueued_at DESC, id DESC
         "#,
         author.uuid()
     )
@@ -107,17 +107,17 @@ pub(super) async fn progress(
 pub(super) async fn history(
     Account(author): Account,
     State(pool): State<PgPool>,
-    Path((offering, exercise)): Path<(Id, Id)>,
+    Path((space, exercise)): Path<(Id, Id)>,
 ) -> Result<Json<Vec<Run>>, StatusCode> {
     sqlx::query!(
         r#"
             SELECT id AS "id!", kind AS "kind!: JobKind", state AS "state!: JobState", passed, enqueued_at AS "enqueued_at!"
             FROM runs
-            WHERE author = $1 AND offering = $2::text AND exercise = $3::text
+            WHERE author = $1 AND space = $2::text AND exercise = $3::text
             ORDER BY enqueued_at DESC, id DESC
         "#,
         author.uuid(),
-        offering.as_str(),
+        space.as_str(),
         exercise.as_str()
     )
     .fetch_all(&pool)

@@ -30,17 +30,17 @@ fn replayed(write: &DraftWrite, current: &Draft) -> bool {
 async fn current(
     pool: &PgPool,
     author: AccountId,
-    offering: &Id,
+    space: &Id,
     activity: &Id,
     exercise: &Id,
 ) -> Result<Draft, StatusCode> {
     let Some(row) = sqlx::query!(
         r#"
             SELECT revision, work AS "work: Jsonb<Work>"
-            FROM drafts WHERE author = $1 AND offering = $2::text AND activity = $3::text AND exercise = $4::text
+            FROM drafts WHERE author = $1 AND space = $2::text AND activity = $3::text AND exercise = $4::text
         "#,
         author.uuid(),
-        offering.as_str(),
+        space.as_str(),
         activity.as_str(),
         exercise.as_str(),
     )
@@ -60,22 +60,22 @@ async fn current(
 async fn apply(
     pool: &PgPool,
     author: AccountId,
-    offering: &Id,
+    space: &Id,
     activity: &Id,
     exercise: &Id,
     write: &DraftWrite,
 ) -> Result<Option<u32>, StatusCode> {
     sqlx::query_scalar!(
         r#"
-            INSERT INTO drafts (author, offering, activity, exercise, revision, work)
+            INSERT INTO drafts (author, space, activity, exercise, revision, work)
             VALUES ($1, $2::text, $3::text, $4::text, $5::bigint + 1, $6)
-            ON CONFLICT (author, offering, activity, exercise) DO UPDATE
+            ON CONFLICT (author, space, activity, exercise) DO UPDATE
                 SET revision = excluded.revision, work = excluded.work, saved_at = now()
                 WHERE drafts.revision = $5::bigint
             RETURNING revision
         "#,
         author.uuid(),
-        offering.as_str(),
+        space.as_str(),
         activity.as_str(),
         exercise.as_str(),
         i64::from(write.base),
@@ -93,10 +93,10 @@ pub(super) async fn draft(
     Account(author): Account,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
-    Path((offering, exercise)): Path<(Id, Id)>,
+    Path((space, exercise)): Path<(Id, Id)>,
 ) -> Result<Json<Draft>, StatusCode> {
-    gate::open_exercise(&pool, &courses, author, &offering, &exercise).await?;
-    current(&pool, author, &offering, &exercise, &exercise)
+    gate::open_exercise(&pool, &courses, author, &space, &exercise).await?;
+    current(&pool, author, &space, &exercise, &exercise)
         .await
         .map(Json)
 }
@@ -105,16 +105,16 @@ pub(super) async fn save(
     Account(author): Account,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
-    Path((offering, exercise)): Path<(Id, Id)>,
+    Path((space, exercise)): Path<(Id, Id)>,
     Json(write): Json<DraftWrite>,
 ) -> Result<Response, StatusCode> {
-    gate::open_exercise(&pool, &courses, author, &offering, &exercise).await?;
+    gate::open_exercise(&pool, &courses, author, &space, &exercise).await?;
 
-    if let Some(revision) = apply(&pool, author, &offering, &exercise, &exercise, &write).await? {
+    if let Some(revision) = apply(&pool, author, &space, &exercise, &exercise, &write).await? {
         return Ok(Json(DraftSaved { revision }).into_response());
     }
 
-    let current = current(&pool, author, &offering, &exercise, &exercise).await?;
+    let current = current(&pool, author, &space, &exercise, &exercise).await?;
     if replayed(&write, &current) {
         return Ok(Json(DraftSaved {
             revision: current.revision,

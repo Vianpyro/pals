@@ -40,7 +40,7 @@ pub struct Contest {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Sitting<'a> {
-    Offering,
+    Space,
     Group(&'a Id),
     Student(&'a str),
 }
@@ -49,7 +49,7 @@ impl Sitting<'_> {
     // Prefixed: a group and a student with the same name never share a draw
     fn seed(self) -> String {
         match self {
-            Sitting::Offering => "offering".to_owned(),
+            Sitting::Space => "space".to_owned(),
             Sitting::Group(group) => format!("group/{}", group.as_str()),
             Sitting::Student(student) => format!("student/{student}"),
         }
@@ -57,23 +57,17 @@ impl Sitting<'_> {
 }
 
 impl Contest {
-    pub fn drawn(&self, offering: &str, contest: &Id, sitting: Sitting<'_>) -> [&Id; 3] {
-        let words = words(&[offering, contest.as_str(), &sitting.seed()]);
+    pub fn drawn(&self, space: &str, contest: &Id, sitting: Sitting<'_>) -> [&Id; 3] {
+        let words = words(&[space, contest.as_str(), &sitting.seed()]);
         std::array::from_fn(|slot| {
             let pool = &self.slots[slot].pool;
             &pool[(words[slot] % pool.len() as u64) as usize]
         })
     }
 
-    pub fn draw(
-        &self,
-        offering: &str,
-        contest: &Id,
-        sitting: Sitting<'_>,
-        student: &str,
-    ) -> [&Id; 3] {
-        let drawn = self.drawn(offering, contest, sitting);
-        let order = words(&[offering, contest.as_str(), &sitting.seed(), student])[0];
+    pub fn draw(&self, space: &str, contest: &Id, sitting: Sitting<'_>, student: &str) -> [&Id; 3] {
+        let drawn = self.drawn(space, contest, sitting);
+        let order = words(&[space, contest.as_str(), &sitting.seed(), student])[0];
         ORDERS[(order % 6) as usize].map(|slot| drawn[slot])
     }
 
@@ -301,9 +295,6 @@ mod tests {
             Sitting::Group(&alice).seed(),
             Sitting::Student("alice").seed()
         );
-        assert_ne!(
-            Sitting::Offering.seed(),
-            Sitting::Student("offering").seed()
-        );
+        assert_ne!(Sitting::Space.seed(), Sitting::Student("space").seed());
     }
 }

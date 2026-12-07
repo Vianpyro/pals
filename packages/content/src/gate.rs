@@ -12,7 +12,7 @@ use crate::{Schedule, Sitting, active_release, contest, exercise::exercise_dir};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Seat<'a> {
-    pub offering: &'a str,
+    pub space: &'a str,
     pub sitting: Sitting<'a>,
     pub student: &'a str,
 }
@@ -37,7 +37,7 @@ pub fn contest_exercise(
     now: SystemTime,
 ) -> io::Result<PathBuf> {
     let drawn = contest(course_dir, contest_id)?
-        .draw(seat.offering, contest_id, seat.sitting, seat.student)
+        .draw(seat.space, contest_id, seat.sitting, seat.student)
         .contains(&exercise);
     // Same error as a closed exercise: a student must not learn what the pools hold
     drawn.ok_or_else(|| closed(exercise))?;
@@ -64,8 +64,8 @@ mod tests {
     };
 
     const ALICE: Seat = Seat {
-        offering: "log200-a26",
-        sitting: Sitting::Offering,
+        space: "log200-a26",
+        sitting: Sitting::Space,
         student: "alice",
     };
 
@@ -82,7 +82,7 @@ mod tests {
 
     fn open() -> Schedule {
         Schedule {
-            offering: Some(Window {
+            space: Some(Window {
                 opens_at: UNIX_EPOCH,
                 closes_at: Some(UNIX_EPOCH + Duration::from_mins(1)),
             }),

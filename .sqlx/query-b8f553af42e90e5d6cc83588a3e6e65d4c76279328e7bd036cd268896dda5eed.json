@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO drafts (author, space, activity, exercise, revision, work)\n            VALUES ($1, $2::text, $3::text, $4::text, $5::bigint + 1, $6)\n            ON CONFLICT (author, space, activity, exercise) DO UPDATE\n                SET revision = excluded.revision, work = excluded.work, saved_at = now()\n                WHERE drafts.revision = $5::bigint\n            RETURNING revision\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "drafts",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b8f553af42e90e5d6cc83588a3e6e65d4c76279328e7bd036cd268896dda5eed"
+}

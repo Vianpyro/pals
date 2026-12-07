@@ -93,7 +93,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn session_is_found_by_its_token(pool: PgPool) {
@@ -104,7 +104,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn unknown_token_has_no_session(pool: PgPool) {
@@ -116,7 +116,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn each_session_has_its_own_token(pool: PgPool) {

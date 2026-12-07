@@ -19,7 +19,7 @@ pub struct Job {
     pub id: Uuid,
     pub contract: i32,
     pub kind: JobKind,
-    pub offering: String,
+    pub space: String,
     pub course: String,
     pub exercise: String,
     pub author: AccountId,
@@ -37,7 +37,7 @@ pub async fn claim(connection: &mut PgConnection) -> sqlx::Result<Option<Job>> {
                 id AS "id!",
                 contract AS "contract!",
                 kind AS "kind!: JobKind",
-                offering AS "offering!: String",
+                space AS "space!: String",
                 course AS "course!: String",
                 exercise AS "exercise!: String",
                 author AS "author!",
@@ -204,7 +204,7 @@ pub async fn fail(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<bool
 
 pub async fn enqueue_finals(connection: &mut PgConnection) -> sqlx::Result<i32> {
     let candidates = sqlx::query!(
-        r#"SELECT offering AS "offering!", activity AS "activity!", author as "author!" FROM final_candidates()"#
+        r#"SELECT space AS "space!", activity AS "activity!", author as "author!" FROM final_candidates()"#
     )
     .fetch_all(&mut *connection)
     .await?;
@@ -215,7 +215,7 @@ pub async fn enqueue_finals(connection: &mut PgConnection) -> sqlx::Result<i32> 
     for candidate in candidates {
         let schedule = read_schedule(
             connection,
-            &candidate.offering,
+            &candidate.space,
             &candidate.activity,
             candidate.author.into(),
         )
@@ -224,7 +224,7 @@ pub async fn enqueue_finals(connection: &mut PgConnection) -> sqlx::Result<i32> 
         if schedule.has_closed(now) {
             queued += sqlx::query_scalar!(
                 r#"SELECT enqueue_final($1, $2, $3) AS "queued!""#,
-                candidate.offering,
+                candidate.space,
                 candidate.activity,
                 candidate.author
             )
@@ -249,7 +249,7 @@ mod tests {
     async fn enqueue(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, activity, exercise, work, author)
+                INSERT INTO jobs (contract, space, activity, exercise, work, author)
                 VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
                 RETURNING id
             "#,
@@ -263,7 +263,7 @@ mod tests {
     async fn enqueue_kind(pool: &PgPool, kind: JobKind) {
         sqlx::query(
             r#"
-                INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
+                INSERT INTO jobs (contract, kind, space, activity, exercise, work, author)
                 VALUES (1, $1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $2)
             "#,
         )
@@ -345,7 +345,7 @@ mod tests {
 
     async fn schedule_sum(pool: &PgPool, closes_in: &str) {
         sqlx::query(
-            "INSERT INTO schedules (offering, activity, opens_at, closes_at) VALUES ('log200', 'sum', now() - interval '1 day', now() + $1::interval)",
+            "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200', 'sum', now() - interval '1 day', now() + $1::interval)",
         )
         .bind(closes_in)
         .execute(pool)
@@ -369,7 +369,7 @@ mod tests {
     async fn save_work_in(pool: &PgPool, activity: &str, author: &str, work: Value) {
         sqlx::query(
             r#"
-                INSERT INTO drafts (author, offering, activity, exercise, revision, work)
+                INSERT INTO drafts (author, space, activity, exercise, revision, work)
                 VALUES ($1, 'log200', $2, 'sum', 1, $3::text::jsonb)
             "#,
         )
@@ -396,7 +396,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn empty_queue_has_nothing_to_claim(pool: PgPool) {
@@ -405,7 +405,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn claimed_oldest_first_once(pool: PgPool) {
@@ -418,7 +418,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn claimed_job_holds_its_kind(pool: PgPool) {
@@ -430,7 +430,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn missing_kind_is_a_check(pool: PgPool) {
@@ -441,7 +441,7 @@ mod tests {
     // The judge reads the schedule of the job's author (ADR-0020)
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn claimed_job_holds_its_author(pool: PgPool) {
@@ -453,7 +453,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn claimed_job_holds_its_work(pool: PgPool) {
@@ -473,7 +473,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn precheck_must_be_code(pool: PgPool) {
@@ -485,7 +485,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn concurrent_judges_skip_a_locked_job(pool: PgPool) {
@@ -503,7 +503,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn judge_cannot_touch_jobs(pool: PgPool) {
@@ -523,7 +523,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_the_judge_can_claim(pool: PgPool) {
@@ -534,7 +534,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn claimed_job_is_finished_once(pool: PgPool) {
@@ -552,7 +552,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn result_keeps_cases_not_run(pool: PgPool) {
@@ -569,7 +569,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn test_report_is_checked(pool: PgPool) {
@@ -606,7 +606,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn test_report_keeps_name(pool: PgPool) {
@@ -643,7 +643,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn result_keeps_each_test(pool: PgPool) {
@@ -674,7 +674,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_the_judge_finishes_tests(pool: PgPool) {
@@ -690,7 +690,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn case_not_run_is_never_reported(pool: PgPool) {
@@ -710,7 +710,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn waiting_job_cannot_be_finished(pool: PgPool) {
@@ -721,7 +721,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn job_without_verdict_is_not_finished(pool: PgPool) {
@@ -733,7 +733,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_the_judge_can_finish(pool: PgPool) {
@@ -749,7 +749,7 @@ mod tests {
     async fn enqueue_choice(pool: &PgPool, kind: JobKind) -> sqlx::Result<Uuid> {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
+                INSERT INTO jobs (contract, kind, space, activity, exercise, work, author)
                 VALUES (1, $1, 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', $2)
                 RETURNING id
             "#,
@@ -773,7 +773,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn final_job_keeps_its_choice_score(pool: PgPool) {
@@ -789,7 +789,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn check_job_keeps_its_score(pool: PgPool) {
@@ -804,7 +804,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn code_job_cannot_be_scored(pool: PgPool) {
@@ -816,7 +816,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn choice_score_above_100_is_refused(pool: PgPool) {
@@ -828,7 +828,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_the_judge_can_score(pool: PgPool) {
@@ -856,7 +856,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn claimed_job_fails_once(pool: PgPool) {
@@ -869,7 +869,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn waiting_job_cannot_fail(pool: PgPool) {
@@ -880,7 +880,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_the_judge_can_fail(pool: PgPool) {
@@ -892,7 +892,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn leased_job_is_not_reclaimed(pool: PgPool) {
@@ -904,7 +904,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn abandoned_job_is_reclaimed_first(pool: PgPool) {
@@ -933,7 +933,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn renewed_job_is_not_reclaimed(pool: PgPool) {
@@ -948,7 +948,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_running_job_renews(pool: PgPool) {
@@ -961,7 +961,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_the_judge_can_renew(pool: PgPool) {
@@ -973,7 +973,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn long_work_keeps_its_job(pool: PgPool) {
@@ -992,7 +992,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn job_abandoned_three_times_fails(pool: PgPool) {
@@ -1006,7 +1006,7 @@ mod tests {
     }
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn running_job_reports_its_cases(pool: PgPool) {
@@ -1022,7 +1022,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn case_reported_twice_keeps_last(pool: PgPool) {
@@ -1042,7 +1042,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_a_running_job_reports(pool: PgPool) {
@@ -1058,7 +1058,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_the_judge_can_report(pool: PgPool) {
@@ -1073,7 +1073,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn judge_cannot_touch_case_rows(pool: PgPool) {
@@ -1087,7 +1087,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn reclaimed_job_loses_its_cases(pool: PgPool) {
@@ -1101,7 +1101,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn claiming_keeps_other_jobs_cases(pool: PgPool) {
@@ -1117,7 +1117,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn a_case_is_deleted_with_its_job(pool: PgPool) {
@@ -1134,7 +1134,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn reclaimed_job_can_still_finish(pool: PgPool) {
@@ -1148,7 +1148,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn a_closed_draft_becomes_one_final_job(pool: PgPool) {
@@ -1169,12 +1169,12 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn each_activity_gets_its_final(pool: PgPool) {
         schedule_sum(&pool, "-1 minute").await;
-        sqlx::query("INSERT INTO schedules (offering, activity, opens_at, closes_at) VALUES ('log200', 'weekly', now() - interval '1 day', now() - interval '1 minute')")
+        sqlx::query("INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200', 'weekly', now() - interval '1 day', now() - interval '1 minute')")
             .execute(&pool)
             .await
             .unwrap();
@@ -1185,7 +1185,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn an_open_draft_is_not_final(pool: PgPool) {
@@ -1196,7 +1196,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn choice_draft_becomes_final(pool: PgPool) {
@@ -1222,7 +1222,7 @@ mod tests {
             None => None,
         };
         sqlx::query(
-            "INSERT INTO schedules (offering, activity, group_id, account, opens_at, closes_at) VALUES ('log200', 'sum', $1, $2, now() - interval '1 day', now() + $3::interval)",
+            "INSERT INTO schedules (space, activity, group_id, account, opens_at, closes_at) VALUES ('log200', 'sum', $1, $2, now() - interval '1 day', now() + $3::interval)",
         )
         .bind(group)
         .bind(account)
@@ -1258,7 +1258,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn closed_group_gets_final(pool: PgPool) {
@@ -1271,7 +1271,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn open_extension_waits(pool: PgPool) {
@@ -1285,7 +1285,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn closed_extension_gets_final(pool: PgPool) {
@@ -1321,7 +1321,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn running_job_reports_build(pool: PgPool) {
@@ -1337,7 +1337,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn timed_out_build_says_nothing(pool: PgPool) {
@@ -1352,7 +1352,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn build_row_is_checked(pool: PgPool) {
@@ -1378,7 +1378,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_running_job_builds(pool: PgPool) {
@@ -1394,7 +1394,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn only_the_judge_reports_build(pool: PgPool) {
@@ -1409,7 +1409,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn reclaimed_job_loses_build(pool: PgPool) {

@@ -19,7 +19,7 @@ pub enum RunKind {
 #[derive(Deserialize, TS)]
 #[ts(export)]
 pub struct Submission {
-    pub offering: Id,
+    pub space: Id,
     pub exercise: Id,
     pub work: Work,
     #[serde(default)]
@@ -40,7 +40,7 @@ mod tests {
 
     fn submission(kind: Option<&str>) -> serde_json::Result<Submission> {
         let mut body = json!({
-            "offering": "log200",
+            "space": "log200",
             "exercise": "sum",
             "work": {
                 "type": "code",
@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn files_belong_to_work() {
-        let body = json!({"offering": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]});
+        let body = json!({"space": "log200", "exercise": "sum", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]});
         assert!(serde_json::from_value::<Submission>(body).is_err());
     }
 

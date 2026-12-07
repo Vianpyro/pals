@@ -13,16 +13,16 @@ import type { KeyValues } from "./storage.ts";
 /** Shown on the page: a demo account, never anyone's real password. */
 export const PASSWORD = "log791-dev";
 
-type Content = { offering: string; exercises: readonly Exercise[] };
+type Content = { space: string; exercises: readonly Exercise[] };
 
 const ok = <T>(value: T): Api.Outcome<T> => ({ ok: true, value });
 const refused = (status: number): Api.Outcome<never> => ({ ok: false, failure: { kind: "status", status } });
 
-const findExercise = (content: Content, offering: string, id: string) =>
-    offering === content.offering ? content.exercises.find((known) => known.id === id) : undefined;
+const findExercise = (content: Content, space: string, id: string) =>
+    space === content.space ? content.exercises.find((known) => known.id === id) : undefined;
 
 // A key of its own: the drafts kept before held a source, not a work
-const draftKey = (student: string, offering: string, id: string) => `draft-work:${student}:${offering}:${id}`;
+const draftKey = (student: string, space: string, id: string) => `draft-work:${student}:${space}:${id}`;
 
 // What Pyodide runs: one Python file, the pack's; a blank one is refused, as by the API
 function program(work: Work): string | undefined {
@@ -46,9 +46,9 @@ export function createServer(
     }
 
     /** Refuses as the API does: no session first, then no such exercise. */
-    const gate = <T>(offering: string, id: string, answer: (student: string, exercise: Exercise) => Api.Outcome<T>) =>
+    const gate = <T>(space: string, id: string, answer: (student: string, exercise: Exercise) => Api.Outcome<T>) =>
         signedIn((student) => {
-            const exercise = findExercise(content, offering, id);
+            const exercise = findExercise(content, space, id);
             return exercise ? answer(student, exercise) : refused(404);
         });
 
@@ -65,35 +65,35 @@ export function createServer(
             return ok(undefined);
         },
 
-        catalog: async (offering) =>
+        catalog: async (space) =>
             signedIn(() => {
-                if (offering !== content.offering) return refused(404);
+                if (space !== content.space) return refused(404);
                 return ok(content.exercises.map(({ id }) => ({ id, open: true, opens_at: null, closes_at: null })));
             }),
 
-        statement: async (offering, id) => gate(offering, id, (_, exercise) => ok(exercise.statement)),
+        statement: async (space, id) => gate(space, id, (_, exercise) => ok(exercise.statement)),
 
-        visibleCases: async (offering, id) =>
-            gate(offering, id, (_, exercise) =>
+        visibleCases: async (space, id) =>
+            gate(space, id, (_, exercise) =>
                 ok(exercise.cases.filter(({ visible }) => visible).map(({ title, input, expected }) => ({ title, input, expected }))),
             ),
 
-        history: async (offering, id) => gate(offering, id, (student) => ok(runs.of({ student, offering, exercise: id }))),
+        history: async (space, id) => gate(space, id, (student) => ok(runs.of({ student, space, exercise: id }))),
 
-        draft: async (offering, id) => gate(offering, id, (student) => ok(readDraft(records, draftKey(student, offering, id)))),
+        draft: async (space, id) => gate(space, id, (student) => ok(readDraft(records, draftKey(student, space, id)))),
 
-        saveDraft: async (offering, id, write) =>
-            gate(offering, id, (student) => {
-                const saved = writeDraft(records, draftKey(student, offering, id), write);
+        saveDraft: async (space, id, write) =>
+            gate(space, id, (student) => {
+                const saved = writeDraft(records, draftKey(student, space, id), write);
                 // 422 is how the API refuses a draft that is too large, and the page says so
                 return saved ? ok(saved) : refused(422);
             }),
 
-        submit: async ({ offering, exercise: id, work }) =>
-            gate(offering, id, (student, exercise) => {
+        submit: async ({ space, exercise: id, work }) =>
+            gate(space, id, (student, exercise) => {
                 const source = program(work);
                 if (source === undefined) return refused(422);
-                return ok({ id: runs.start({ student, offering, exercise: id }, exercise.cases, source) });
+                return ok({ id: runs.start({ student, space, exercise: id }, exercise.cases, source) });
             }),
 
         progress: async (id) =>

@@ -1,4 +1,4 @@
-//! An offering's roster, imported from a CSV file when Moodle is not available (ADR-0012)
+//! A space's roster, imported from a CSV file when Moodle is not available (ADR-0012)
 
 use std::{collections::BTreeMap, error::Error, fmt};
 
@@ -80,12 +80,12 @@ fn enrollment(line: &str) -> Option<(DirectoryId, OfferingRole)> {
     Some((account.parse().ok()?, role))
 }
 
-pub(super) async fn replace(pool: &PgPool, offering: &Id, roster: &Roster) -> sqlx::Result<()> {
+pub(super) async fn replace(pool: &PgPool, space: &Id, roster: &Roster) -> sqlx::Result<()> {
     let mut transaction = pool.begin().await?;
 
     sqlx::query!(
-        "DELETE FROM offering_roles WHERE offering = $1::text",
-        offering.as_str()
+        "DELETE FROM offering_roles WHERE space = $1::text",
+        space.as_str()
     )
     .execute(&mut *transaction)
     .await?;
@@ -93,8 +93,8 @@ pub(super) async fn replace(pool: &PgPool, offering: &Id, roster: &Roster) -> sq
     for (person, role) in roster {
         let account = accounts::find_or_create(&mut transaction, person).await?;
         sqlx::query!(
-            "INSERT INTO offering_roles (offering, account, role) VALUES ($1::text, $2, $3)",
-            offering.as_str(),
+            "INSERT INTO offering_roles (space, account, role) VALUES ($1::text, $2, $3)",
+            space.as_str(),
             account.uuid(),
             *role as OfferingRole,
         )
@@ -206,35 +206,35 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn replace_leaves_exactly_the_roster(pool: PgPool) {
-        for (offering, student) in [
+        for (space, student) in [
             ("log200", "parti"),
             ("log200", "etudiant1"),
             ("log121", "parti"),
         ] {
             sqlx::query("INSERT INTO offering_roles VALUES ($1, $2, 'student')")
-                .bind(offering)
+                .bind(space)
                 .bind(fixtures::account(&pool, student).await.uuid())
                 .execute(&pool)
                 .await
                 .unwrap();
         }
-        let offering: Id = "log200".parse().unwrap();
+        let space: Id = "log200".parse().unwrap();
         let roster = parse("account,role\netudiant1,ta\nETUDIANT2,student\n").unwrap();
 
         // A second import of the same roster changes nothing
         for _ in 0..2 {
-            replace(&pool, &offering, &roster).await.unwrap();
+            replace(&pool, &space, &roster).await.unwrap();
         }
 
         let rows: Vec<(String, String, String)> = sqlx::query_as(
             r#"
-                SELECT offering::text, subject, role::text
+                SELECT space::text, subject, role::text
                 FROM offering_roles JOIN identities USING (account)
-                ORDER BY offering, subject
+                ORDER BY space, subject
             "#,
         )
         .fetch_all(&pool)
@@ -245,16 +245,14 @@ mod tests {
             ("log200", "etudiant1", "ta"),
             ("log200", "etudiant2", "student"),
         ]
-        .map(|(offering, subject, role)| {
-            (offering.to_owned(), subject.to_owned(), role.to_owned())
-        });
+        .map(|(space, subject, role)| (space.to_owned(), subject.to_owned(), role.to_owned()));
         assert_eq!(rows, expected);
         assert_eq!(subjects(&pool).await, ["etudiant1", "etudiant2", "parti"]);
     }
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn failed_import_leaves_no_account(pool: PgPool) {

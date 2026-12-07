@@ -16,11 +16,11 @@ CREATE TABLE identities (
     CONSTRAINT identities_ldap_lowercase CHECK (provider <> 'ets-ldap' OR subject = lower(subject))
 );
 
--- A course given in one term: everything a term holds is keyed by its offering (ADR-0012)
+-- What everything belongs to: for now, a course given in one term (ADR-0049)
 
 CREATE DOMAIN identifier AS text CHECK (value ~ '^[a-z0-9-]+$');
 
-CREATE TABLE offerings (
+CREATE TABLE spaces (
     id identifier PRIMARY KEY,
     course identifier NOT NULL, -- names the content directory courses/<course>
     term identifier NOT NULL,

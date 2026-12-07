@@ -14,8 +14,8 @@
 
     let { t }: { t: Translate } = $props();
 
-    // shortcut: one offering picked by the URL, until the API lists a student's offerings (ADR-0012)
-    const offering = new URLSearchParams(location.search).get("offering") ?? "log200-a26";
+    // shortcut: one space picked by the URL, until the API lists a student's spaces (ADR-0012)
+    const space = new URLSearchParams(location.search).get("space") ?? "log200-a26";
 
     let view: "loading" | "sign-in" | "course" = $state("loading");
     let entries: CatalogEntry[] = $state([]);
@@ -47,7 +47,7 @@
     });
 
     async function openCourse() {
-        const outcome = await catalog(offering);
+        const outcome = await catalog(space);
         if (!outcome.ok) {
             if (isSignedOut(outcome.failure)) view = "sign-in";
             else say(failureText(t, outcome.failure, { 403: "catalog.notEnrolled", 404: "catalog.unknownCourse" }));
@@ -61,7 +61,7 @@
     async function openExercise(id: string) {
         // Saved first: reopening the same exercise must read this draft, not the one before it
         await shown?.flush();
-        const outcome = await statement(offering, id);
+        const outcome = await statement(space, id);
         if (!outcome.ok) {
             if (isSignedOut(outcome.failure)) view = "sign-in";
             else say(failureText(t, outcome.failure, { 403: "exercise.notOpen", 404: "exercise.notFound" }));
@@ -105,7 +105,7 @@
                         bind:this={shown}
                         {t}
                         {say}
-                        {offering}
+                        {space}
                         {live}
                         {builds}
                         {cases}

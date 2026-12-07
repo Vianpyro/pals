@@ -6,7 +6,7 @@ RETURNS TABLE (
     id uuid,
     contract integer,
     kind job_kind,
-    offering identifier,
+    space identifier,
     course identifier,
     exercise identifier,
     author uuid,
@@ -29,13 +29,13 @@ BEGIN ATOMIC
     WHERE jobs.state = 'running' AND jobs.renewed_at < now() - interval '2 minutes';
 
     UPDATE public.jobs SET state = 'running', claimed_at = now(), renewed_at = now(), claims = jobs.claims + 1
-    FROM public.offerings
-    WHERE offerings.id = jobs.offering AND jobs.id = (
+    FROM public.spaces
+    WHERE spaces.id = jobs.space AND jobs.id = (
         SELECT j.id FROM public.jobs j
         WHERE j.state = 'waiting'
         ORDER BY j.enqueued_at, j.id LIMIT 1 FOR UPDATE SKIP LOCKED
     )
-    RETURNING jobs.id, jobs.contract, jobs.kind, jobs.offering, offerings.course, jobs.exercise, jobs.author, jobs.work, jobs.enqueued_at;
+    RETURNING jobs.id, jobs.contract, jobs.kind, jobs.space, spaces.course, jobs.exercise, jobs.author, jobs.work, jobs.enqueued_at;
 END;
 
 REVOKE EXECUTE ON FUNCTION claim_job() FROM PUBLIC;

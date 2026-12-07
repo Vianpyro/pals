@@ -53,22 +53,22 @@ async function call<T>(
     }
 }
 
-const exercise = (offering: Id, id: Id) =>
-    `/offerings/${encodeURIComponent(offering)}/exercises/${encodeURIComponent(id)}`;
+const exercise = (space: Id, id: Id) =>
+    `/spaces/${encodeURIComponent(space)}/exercises/${encodeURIComponent(id)}`;
 
 export const signIn = (credentials: Credentials) => call("POST", "/sessions", json<Identity>, credentials);
 export const signOut = () => call("DELETE", "/sessions", nothing);
 
-export const catalog = (offering: Id) =>
-    call("GET", `/offerings/${encodeURIComponent(offering)}/exercises`, json<CatalogEntry[]>);
-export const statement = (offering: Id, id: Id) => call("GET", `${exercise(offering, id)}/statement`, text);
+export const catalog = (space: Id) =>
+    call("GET", `/spaces/${encodeURIComponent(space)}/exercises`, json<CatalogEntry[]>);
+export const statement = (space: Id, id: Id) => call("GET", `${exercise(space, id)}/statement`, text);
 /** In the judge's order: a case result's position is its index here. 404 for a release published before them. */
-export const visibleCases = (offering: Id, id: Id) => call("GET", `${exercise(offering, id)}/cases`, json<VisibleCase[]>);
+export const visibleCases = (space: Id, id: Id) => call("GET", `${exercise(space, id)}/cases`, json<VisibleCase[]>);
 /** The student's own runs on an exercise, newest first */
-export const history = (offering: Id, id: Id) => call("GET", `${exercise(offering, id)}/submissions`, json<Run[]>);
+export const history = (space: Id, id: Id) => call("GET", `${exercise(space, id)}/submissions`, json<Run[]>);
 
 /** The student's draft of an exercise: revision 0 and no work when never written (ADR-0038) */
-export const draft = (offering: Id, id: Id) => call("GET", `${exercise(offering, id)}/draft`, json<Draft>);
+export const draft = (space: Id, id: Id) => call("GET", `${exercise(space, id)}/draft`, json<Draft>);
 
 /** A draft write applied as a new revision, or refused because it was based on an older one. */
 export type DraftSave = { kind: "saved"; revision: number } | { kind: "conflict"; current: Draft };
@@ -79,8 +79,8 @@ const savedOrCurrent = async (response: Response): Promise<DraftSave> =>
         : { kind: "saved", revision: (await json<DraftSaved>(response)).revision };
 
 // A 409 is an answer, not a failure: it carries the current draft for the student to choose from
-export const saveDraft = (offering: Id, id: Id, write: DraftWrite) =>
-    call("PUT", `${exercise(offering, id)}/draft`, savedOrCurrent, write, [409]);
+export const saveDraft = (space: Id, id: Id, write: DraftWrite) =>
+    call("PUT", `${exercise(space, id)}/draft`, savedOrCurrent, write, [409]);
 
 export const submit = (submission: Submission) => call("POST", "/submissions", json<Submitted>, submission);
 export const progress = (run: string) => call("GET", `/submissions/${encodeURIComponent(run)}`, json<RunStatus>);

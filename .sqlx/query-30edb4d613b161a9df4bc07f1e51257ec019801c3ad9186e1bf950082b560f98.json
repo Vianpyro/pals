@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT offering AS \"offering!\", activity AS \"activity!\", author as \"author!\" FROM final_candidates()",
+  "query": "SELECT space AS \"space!\", activity AS \"activity!\", author as \"author!\" FROM final_candidates()",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "offering!",
+        "name": "space!",
         "type_info": "Text",
         "origin": "Expression"
       },
@@ -31,5 +31,5 @@
       null
     ]
   },
-  "hash": "1809bd19d454664294336ec5e6324121d8b144134a95676b4c7fb8f69d51a1fc"
+  "hash": "30edb4d613b161a9df4bc07f1e51257ec019801c3ad9186e1bf950082b560f98"
 }

@@ -1,49 +1,49 @@
 -- When an activity opens: entered in the platform, never in the content (ADR-0020)
 
--- A student is in exactly one group per offering
+-- A student is in exactly one group per space
 CREATE TABLE groups (
-    offering identifier NOT NULL REFERENCES offerings ON DELETE CASCADE,
+    space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
     id identifier NOT NULL,
 
-    PRIMARY KEY (offering, id)
+    PRIMARY KEY (space, id)
 );
 
 CREATE TABLE group_members (
-    offering identifier NOT NULL,
+    space identifier NOT NULL,
     account uuid NOT NULL REFERENCES accounts,
     group_id identifier NOT NULL,
 
-    PRIMARY KEY (offering, account),
-    FOREIGN KEY (offering, group_id) REFERENCES groups ON DELETE CASCADE
+    PRIMARY KEY (space, account),
+    FOREIGN KEY (space, group_id) REFERENCES groups ON DELETE CASCADE
 );
 
 CREATE TABLE schedules (
-    offering identifier NOT NULL REFERENCES offerings ON DELETE CASCADE,
+    space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
     activity identifier NOT NULL,
     group_id identifier NULL,
     account uuid NULL REFERENCES accounts,
     opens_at timestamptz NOT NULL,
     closes_at timestamptz NULL,
 
-    UNIQUE NULLS NOT DISTINCT (offering, activity, group_id, account),
-    FOREIGN KEY (offering, group_id) REFERENCES groups ON DELETE CASCADE,
+    UNIQUE NULLS NOT DISTINCT (space, activity, group_id, account),
+    FOREIGN KEY (space, group_id) REFERENCES groups ON DELETE CASCADE,
     CONSTRAINT schedules_group_or_account CHECK (group_id IS NULL OR account IS NULL),
     CONSTRAINT schedules_closes_after_opening CHECK (closes_at > opens_at)
 );
 
--- The rows that apply to one student: their extension, their group's row and the offering's row
-CREATE FUNCTION schedule_windows(offering text, activity text, account uuid)
+-- The rows that apply to one student: their extension, their group's row and the space's row
+CREATE FUNCTION schedule_windows(space text, activity text, account uuid)
 RETURNS TABLE (extension boolean, group_id text, opens_at timestamptz, closes_at timestamptz)
 LANGUAGE sql STABLE
 BEGIN ATOMIC
     SELECT s.account IS NOT NULL, s.group_id::text, s.opens_at, s.closes_at
     FROM public.schedules s
-    WHERE s.offering = schedule_windows.offering AND s.activity = schedule_windows.activity
+    WHERE s.space = schedule_windows.space AND s.activity = schedule_windows.activity
         AND (
             s.account = schedule_windows.account
             OR s.group_id = (
                 SELECT m.group_id FROM public.group_members m
-                WHERE m.offering = schedule_windows.offering AND m.account = schedule_windows.account
+                WHERE m.space = schedule_windows.space AND m.account = schedule_windows.account
             )
             OR (s.group_id IS NULL AND s.account IS NULL)
         );

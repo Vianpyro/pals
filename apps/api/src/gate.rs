@@ -16,15 +16,13 @@ use super::{roles, schedule};
 pub(super) async fn course_dir(
     pool: &PgPool,
     courses: &Path,
-    offering: &Id,
+    space: &Id,
     account: AccountId,
 ) -> Result<PathBuf, StatusCode> {
-    let course = roles::course(pool, offering, account)
-        .await
-        .map_err(|error| {
-            eprintln!("api: roles: {error}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    let course = roles::course(pool, space, account).await.map_err(|error| {
+        eprintln!("api: roles: {error}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
     // Safe in a path: the identifier domain allows only [a-z0-9-] (ADR-0023)
     course
         .map(|course| courses.join(course))
@@ -35,12 +33,12 @@ pub(super) async fn open_exercise(
     pool: &PgPool,
     courses: &Path,
     account: AccountId,
-    offering: &Id,
+    space: &Id,
     exercise: &Id,
 ) -> Result<PathBuf, StatusCode> {
-    let course_dir = course_dir(pool, courses, offering, account).await?;
+    let course_dir = course_dir(pool, courses, space, account).await?;
 
-    let schedule = schedule::read(pool, offering, exercise, account)
+    let schedule = schedule::read(pool, space, exercise, account)
         .await
         .map_err(|error| {
             eprintln!("api: schedule: {error}");

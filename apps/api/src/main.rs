@@ -1,4 +1,4 @@
-//! Sign-in, sessions, offerings, submissions and verdict notifications.
+//! Sign-in, sessions, spaces, submissions and verdict notifications.
 
 use std::{
     env,
@@ -70,13 +70,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
 }
 
 async fn enroll(pool: &PgPool) -> Result<(), Box<dyn Error>> {
-    let offering: Id = env::args()
+    let space: Id = env::args()
         .nth(2)
-        .ok_or("usage: api enroll <offering> < roster.csv")?
+        .ok_or("usage: api enroll <space> < roster.csv")?
         .parse()?;
     let roster = roster::parse(&io::read_to_string(io::stdin())?)?;
-    roster::replace(pool, &offering, &roster).await?;
-    println!("{}: {} enrollments", offering.as_str(), roster.len());
+    roster::replace(pool, &space, &roster).await?;
+    println!("{}: {} enrollments", space.as_str(), roster.len());
     Ok(())
 }
 
@@ -125,21 +125,21 @@ fn app(
         runs,
     };
     Router::new()
-        .route("/offerings/{offering}/exercises", get(catalog::catalog))
+        .route("/spaces/{space}/exercises", get(catalog::catalog))
         .route(
-            "/offerings/{offering}/exercises/{exercise}/cases",
+            "/spaces/{space}/exercises/{exercise}/cases",
             get(visible_cases),
         )
         .route(
-            "/offerings/{offering}/exercises/{exercise}/draft",
+            "/spaces/{space}/exercises/{exercise}/draft",
             get(drafts::draft).put(drafts::save),
         )
         .route(
-            "/offerings/{offering}/exercises/{exercise}/statement",
+            "/spaces/{space}/exercises/{exercise}/statement",
             get(statement),
         )
         .route(
-            "/offerings/{offering}/exercises/{exercise}/submissions",
+            "/spaces/{space}/exercises/{exercise}/submissions",
             get(runs::history),
         )
         .route("/events", get(events::events))
@@ -195,9 +195,9 @@ async fn statement(
     Account(account): Account,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
-    Path((offering, exercise)): Path<(Id, Id)>,
+    Path((space, exercise)): Path<(Id, Id)>,
 ) -> Result<String, StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, account, &offering, &exercise).await?;
+    let dir = gate::open_exercise(&pool, &courses, account, &space, &exercise).await?;
     fs::read_to_string(dir.join("statement.md")).map_err(gate::status_of)
 }
 
@@ -205,9 +205,9 @@ async fn visible_cases(
     Account(account): Account,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
-    Path((offering, exercise)): Path<(Id, Id)>,
+    Path((space, exercise)): Path<(Id, Id)>,
 ) -> Result<([(HeaderName, &'static str); 1], Vec<u8>), StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, account, &offering, &exercise).await?;
+    let dir = gate::open_exercise(&pool, &courses, account, &space, &exercise).await?;
     let cases = content::published_cases(&dir).map_err(gate::status_of)?;
     Ok(([(header::CONTENT_TYPE, "application/json")], cases))
 }
@@ -227,7 +227,7 @@ async fn submit(
         &pool,
         &courses,
         author,
-        &submission.offering,
+        &submission.space,
         &submission.exercise,
     )
     .await?;
@@ -249,7 +249,7 @@ async fn enqueue_replacing(
     submission: Submission,
 ) -> sqlx::Result<Uuid> {
     let Submission {
-        offering,
+        space,
         exercise,
         work,
         kind,
@@ -271,12 +271,12 @@ async fn enqueue_replacing(
 
     let id = sqlx::query_scalar!(
         r#"
-        INSERT INTO jobs (contract, offering, activity, exercise, work, author, kind)
+        INSERT INTO jobs (contract, space, activity, exercise, work, author, kind)
         VALUES ($1, $2::text, $3, $4::text, $5, $6, $7)
         RETURNING id AS "id!"
         "#,
         CONTRACT,
-        offering.as_str(),
+        space.as_str(),
         exercise.as_str(),
         exercise.as_str(),
         sqlx::types::Json(work) as _,
@@ -303,7 +303,7 @@ mod tests {
 
     const RIGHT_PASSWORD: &str = r#"{"id": "etudiant1", "password": "log791-dev"}"#;
     const WRONG_PASSWORD: &str = r#"{"id": "etudiant1", "password": "wrong"}"#;
-    const SUM: &str = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+    const SUM: &str = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
 
     // A router without the queue's notifications. Tests build one per request, and each listener
     // would hold one of the test pool's 5 connections until the test ends (sqlx::test)
@@ -404,9 +404,9 @@ mod tests {
         signed_in_as(pool, "etudiant1").await
     }
 
-    async fn give_role(pool: &PgPool, offering: &str, student: &str) {
+    async fn give_role(pool: &PgPool, space: &str, student: &str) {
         sqlx::query("INSERT INTO offering_roles VALUES ($1, $2, 'student') ON CONFLICT DO NOTHING")
-            .bind(offering)
+            .bind(space)
             .bind(account(pool, student).await.uuid())
             .execute(pool)
             .await
@@ -479,7 +479,7 @@ mod tests {
 
     const SUM_CASES: &str = r#"[{"input":"3 5\n","expected":"8\n"}]"#;
 
-    // The log200 offering with the sum exercise, as the publisher leaves it
+    // The log200 space with the sum exercise, as the publisher leaves it
     fn published_courses(name: &str) -> PathBuf {
         let courses = env::temp_dir().join("api-tests").join(name);
         let sum = courses.join("log200/releases/abc123/exercises/sum");
@@ -497,13 +497,13 @@ mod tests {
         exercise: &str,
     ) -> (StatusCode, String) {
         let router = app(pool.clone(), Directory::unreachable(), courses);
-        let uri = format!("/offerings/log200/exercises/{exercise}/statement");
+        let uri = format!("/spaces/log200/exercises/{exercise}/statement");
         fetch(router, cookie, &uri).await
     }
 
     async fn schedule_sum(pool: &PgPool, opens_in: &str, closes_in: Option<&str>) {
         sqlx::query(
-            "INSERT INTO schedules (offering, activity, opens_at, closes_at) VALUES ('log200', 'sum', now() + $1::interval, now() + $2::interval)",
+            "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200', 'sum', now() + $1::interval, now() + $2::interval)",
         )
         .bind(opens_in)
         .bind(closes_in)
@@ -529,7 +529,7 @@ mod tests {
     async fn enqueue(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, activity, exercise, work, author)
+                INSERT INTO jobs (contract, space, activity, exercise, work, author)
                 VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
                 RETURNING id
             "#,
@@ -543,7 +543,7 @@ mod tests {
     async fn enqueue_at(pool: &PgPool, author: &str, exercise: &str, at: &str) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, activity, exercise, work, author, enqueued_at)
+                INSERT INTO jobs (contract, space, activity, exercise, work, author, enqueued_at)
                 VALUES (1, 'log200', $1, $1, '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $2, $3::timestamptz)
                 RETURNING id
             "#,
@@ -558,12 +558,7 @@ mod tests {
 
     async fn get_history(pool: &PgPool, cookie: &str) -> (StatusCode, String) {
         let router = app(pool.clone(), Directory::unreachable(), PathBuf::new());
-        fetch(
-            router,
-            cookie,
-            "/offerings/log200/exercises/sum/submissions",
-        )
-        .await
+        fetch(router, cookie, "/spaces/log200/exercises/sum/submissions").await
     }
 
     async fn claim(pool: &PgPool) {
@@ -619,7 +614,7 @@ mod tests {
     async fn enqueue_choice_at(pool: &PgPool, at: &str) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, offering, activity, exercise, work, author, enqueued_at)
+                INSERT INTO jobs (contract, space, activity, exercise, work, author, enqueued_at)
                 VALUES (1, 'log200', 'sum', 'sum', '{"type":"choice","selected":[1]}', $1, $2::timestamptz)
                 RETURNING id
             "#,
@@ -702,7 +697,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn open_exercise_shows_its_statement(pool: PgPool) {
@@ -715,7 +710,7 @@ mod tests {
     }
 
     async fn get_cases(pool: &PgPool, courses: PathBuf) -> Response {
-        let request = Request::get("/offerings/log200/exercises/sum/cases")
+        let request = Request::get("/spaces/log200/exercises/sum/cases")
             .header(header::COOKIE, signed_in(pool).await)
             .body(Body::empty())
             .unwrap();
@@ -727,7 +722,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn open_exercise_lists_its_cases(pool: PgPool) {
@@ -738,7 +733,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn closed_exercise_hides_cases(pool: PgPool) {
@@ -749,7 +744,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn release_without_cases_is_404(pool: PgPool) {
@@ -763,16 +758,16 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn offering_reads_its_course_content(pool: PgPool) {
-        sqlx::query("INSERT INTO offerings VALUES ('log200-h27', 'log200', 'h27')")
+    async fn space_reads_its_course_content(pool: PgPool) {
+        sqlx::query("INSERT INTO spaces VALUES ('log200-h27', 'log200', 'h27')")
             .execute(&pool)
             .await
             .unwrap();
         sqlx::query(
-            "INSERT INTO schedules (offering, activity, opens_at, closes_at) VALUES ('log200-h27', 'sum', now() - interval '1 hour', NULL)",
+            "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-h27', 'sum', now() - interval '1 hour', NULL)",
         )
         .execute(&pool)
         .await
@@ -782,12 +777,12 @@ mod tests {
         let router = app(
             pool.clone(),
             Directory::unreachable(),
-            published_courses("statement-offering"),
+            published_courses("statement-space"),
         );
         let (status, body) = fetch(
             router,
             &cookie,
-            "/offerings/log200-h27/exercises/sum/statement",
+            "/spaces/log200-h27/exercises/sum/statement",
         )
         .await;
         assert_eq!((status, body.as_str()), (StatusCode::OK, "# Somme"));
@@ -795,7 +790,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn exercise_without_closing_stays_open(pool: PgPool) {
@@ -811,7 +806,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn exercise_not_yet_open_is_forbidden(pool: PgPool) {
@@ -827,7 +822,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn unscheduled_exercise_is_forbidden(pool: PgPool) {
@@ -842,7 +837,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn unknown_exercise_is_not_found(pool: PgPool) {
@@ -857,7 +852,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn path_escape_is_bad_request(pool: PgPool) {
@@ -872,7 +867,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn statement_requires_session(pool: PgPool) {
@@ -894,11 +889,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn submission_is_queued(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
         assert_eq!(
             post_submission(
                 &pool,
@@ -914,11 +909,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn precheck_is_queued_as_a_precheck(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}, "kind": "precheck"}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}, "kind": "precheck"}"#;
         let courses = open_sum(&pool, "submission-precheck").await;
         let cookie = signed_in(&pool).await;
         assert_eq!(
@@ -930,7 +925,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn missing_kind_is_a_check(pool: PgPool) {
@@ -945,11 +940,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn final_submission_cannot_be_requested(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}, "kind": "final"}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}, "kind": "final"}"#;
         let courses = open_sum(&pool, "submission-final").await;
         let cookie = signed_in(&pool).await;
         assert_eq!(
@@ -961,11 +956,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn invalid_identifier_is_rejected(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "../sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        let body = r#"{"space": "log200", "exercise": "../sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
         assert_eq!(
             post_submission(&pool, PathBuf::new(), &signed_in(&pool).await, body).await,
             StatusCode::UNPROCESSABLE_ENTITY
@@ -975,14 +970,14 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn blank_work_is_rejected(pool: PgPool) {
         let cookie = signed_in(&pool).await;
         for body in [
-            r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": ""}]}}"#,
-            r#"{"offering": "log200", "exercise": "sum", "work": {"type": "choice", "selected": []}}"#,
+            r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": ""}]}}"#,
+            r#"{"space": "log200", "exercise": "sum", "work": {"type": "choice", "selected": []}}"#,
         ] {
             assert_eq!(
                 post_submission(&pool, PathBuf::new(), &cookie, body).await,
@@ -995,16 +990,16 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn bad_paths_are_rejected(pool: PgPool) {
         let cookie = signed_in(&pool).await;
         for body in [
-            r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "../x", "source": "x"}]}}"#,
-            r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "/x", "source": "x"}]}}"#,
-            r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": ".hidden", "source": "x"}]}}"#,
-            r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "a.py", "source": "x"}, {"path": "A.py", "source": "x"}]}}"#,
+            r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "../x", "source": "x"}]}}"#,
+            r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "/x", "source": "x"}]}}"#,
+            r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": ".hidden", "source": "x"}]}}"#,
+            r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "a.py", "source": "x"}, {"path": "A.py", "source": "x"}]}}"#,
         ] {
             assert_eq!(
                 post_submission(&pool, PathBuf::new(), &cookie, body).await,
@@ -1017,11 +1012,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn job_keeps_its_files(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "from lib import x"}, {"path": "lib/x.py", "source": "x = 1"}]}}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "from lib import x"}, {"path": "lib/x.py", "source": "x = 1"}]}}"#;
         let courses = open_sum(&pool, "job-keeps-files").await;
         assert_eq!(
             post_submission(&pool, courses, &signed_in(&pool).await, body).await,
@@ -1044,11 +1039,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn choice_can_be_checked(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "choice", "selected": [2, 0]}}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "choice", "selected": [2, 0]}}"#;
         let courses = open_sum(&pool, "choice-checked").await;
         assert_eq!(
             post_submission(&pool, courses, &signed_in(&pool).await, body).await,
@@ -1065,11 +1060,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn choice_precheck_is_rejected(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "choice", "selected": [1]}, "kind": "precheck"}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "choice", "selected": [1]}, "kind": "precheck"}"#;
         let courses = open_sum(&pool, "choice-precheck").await;
         assert_eq!(
             post_submission(&pool, courses, &signed_in(&pool).await, body).await,
@@ -1080,7 +1075,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn malformed_id_is_a_bad_request(pool: PgPool) {
@@ -1094,7 +1089,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn unknown_submission_is_not_found(pool: PgPool) {
@@ -1106,11 +1101,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn job_records_author_and_activity(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
         let cookie = signed_in_as(&pool, "etudiant2").await;
         assert_eq!(
             post_submission(
@@ -1132,7 +1127,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn others_submission_is_not_found(pool: PgPool) {
@@ -1146,7 +1141,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn queued_submission_is_waiting(pool: PgPool) {
@@ -1159,7 +1154,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn judged_submission_hides_cases(pool: PgPool) {
@@ -1186,11 +1181,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn submission_requires_session(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
         assert_eq!(
             post_submission(&pool, PathBuf::new(), "", body).await,
             StatusCode::UNAUTHORIZED
@@ -1200,7 +1195,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn expired_session_is_unauthorized(pool: PgPool) {
@@ -1210,7 +1205,7 @@ mod tests {
         )
         .execute(&pool).await.unwrap();
 
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
         assert_eq!(
             post_submission(&pool, PathBuf::new(), &cookie, body).await,
             StatusCode::UNAUTHORIZED
@@ -1220,12 +1215,12 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn session_cookie_is_found_among_others(pool: PgPool) {
         let cookie = format!("theme=dark; {}", signed_in(&pool).await);
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
         assert_eq!(
             post_submission(
                 &pool,
@@ -1241,7 +1236,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL and LDAP"]
     async fn right_password_opens_a_session(pool: PgPool) {
@@ -1270,7 +1265,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL and LDAP"]
     async fn wrong_password_opens_no_session(pool: PgPool) {
@@ -1283,7 +1278,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL and LDAP"]
     async fn sign_ins_share_one_account(pool: PgPool) {
@@ -1298,13 +1293,13 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn submit_to_closed_is_forbidden(pool: PgPool) {
         schedule_sum(&pool, "-2 hours", Some("-1 hour")).await;
         let courses = published_courses("submission-closed");
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
         assert_eq!(
             post_submission(&pool, courses, &signed_in(&pool).await, body).await,
             StatusCode::FORBIDDEN
@@ -1314,12 +1309,12 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn submit_to_unpublished_is_not_found(pool: PgPool) {
         let courses = published_courses("submission-unpublished");
-        let body = r#"{"offering": "log200", "exercise": "missing", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        let body = r#"{"space": "log200", "exercise": "missing", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
         assert_eq!(
             post_submission(&pool, courses, &signed_in(&pool).await, body).await,
             StatusCode::NOT_FOUND
@@ -1329,7 +1324,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn sign_out_closes_only_its_session(pool: PgPool) {
@@ -1354,7 +1349,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn signing_out_twice_is_no_content(pool: PgPool) {
@@ -1368,7 +1363,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn new_submission_replaces_waiting(pool: PgPool) {
@@ -1388,13 +1383,13 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn new_submission_keeps_a_waiting_final(pool: PgPool) {
         sqlx::query(
             r#"
-                INSERT INTO jobs (contract, kind, offering, activity, exercise, work, author)
+                INSERT INTO jobs (contract, kind, space, activity, exercise, work, author)
                 VALUES (1, 'final', 'log200', 'other', 'other', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
             "#,
         )
@@ -1413,7 +1408,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn running_submission_is_not_replaced(pool: PgPool) {
@@ -1436,7 +1431,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn others_waiting_run_stays(pool: PgPool) {
@@ -1452,11 +1447,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn catalog_lists_open_and_locked(pool: PgPool) {
-        sqlx::query("INSERT INTO schedules (offering, activity, opens_at, closes_at) VALUES ('log200', 'sum', '2000-01-01T00:00:00Z', NULL)")
+        sqlx::query("INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200', 'sum', '2000-01-01T00:00:00Z', NULL)")
             .execute(&pool)
             .await
             .unwrap();
@@ -1466,7 +1461,7 @@ mod tests {
         let router = app(pool.clone(), Directory::unreachable(), courses);
         let cookie = signed_in(&pool).await;
         assert_eq!(
-            fetch(router, &cookie, "/offerings/log200/exercises").await,
+            fetch(router, &cookie, "/spaces/log200/exercises").await,
             (
                 StatusCode::OK,
                 concat!(
@@ -1480,7 +1475,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn catalog_requires_session(pool: PgPool) {
@@ -1490,14 +1485,14 @@ mod tests {
             published_courses("catalog-anonymous"),
         );
         assert_eq!(
-            fetch(router, "", "/offerings/log200/exercises").await.0,
+            fetch(router, "", "/spaces/log200/exercises").await.0,
             StatusCode::UNAUTHORIZED
         );
     }
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn statement_requires_role(pool: PgPool) {
@@ -1511,12 +1506,12 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn role_elsewhere_is_forbidden(pool: PgPool) {
         give_role(&pool, "log121", "visiteur").await;
-        let courses = open_sum(&pool, "role-other-offering").await;
+        let courses = open_sum(&pool, "role-other-space").await;
         let cookie = signed_in_without_role(&pool, "visiteur").await;
         assert_eq!(
             get_statement(&pool, courses, &cookie, "sum").await.0,
@@ -1526,7 +1521,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn submission_requires_role(pool: PgPool) {
@@ -1541,7 +1536,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn draft_requires_role(pool: PgPool) {
@@ -1560,7 +1555,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn catalog_requires_role(pool: PgPool) {
@@ -1568,16 +1563,14 @@ mod tests {
         let router = app(pool.clone(), Directory::unreachable(), courses);
         let cookie = signed_in_without_role(&pool, "visiteur").await;
         assert_eq!(
-            fetch(router, &cookie, "/offerings/log200/exercises")
-                .await
-                .0,
+            fetch(router, &cookie, "/spaces/log200/exercises").await.0,
             StatusCode::FORBIDDEN
         );
     }
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn unknown_course_is_not_found(pool: PgPool) {
@@ -1589,20 +1582,16 @@ mod tests {
             published_courses("catalog-unknown"),
         );
         assert_eq!(
-            fetch(
-                router,
-                &signed_in(&pool).await,
-                "/offerings/log121/exercises"
-            )
-            .await
-            .0,
+            fetch(router, &signed_in(&pool).await, "/spaces/log121/exercises")
+                .await
+                .0,
             StatusCode::NOT_FOUND
         );
     }
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn history_lists_own_runs_newest_first(pool: PgPool) {
@@ -1628,7 +1617,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn history_is_per_student_and_exercise(pool: PgPool) {
@@ -1642,11 +1631,11 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn history_says_which_kind_each_run_is(pool: PgPool) {
-        let body = r#"{"offering": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}, "kind": "precheck"}"#;
+        let body = r#"{"space": "log200", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}, "kind": "precheck"}"#;
         let courses = open_sum(&pool, "history-kind").await;
         let cookie = signed_in(&pool).await;
         assert_eq!(
@@ -1662,7 +1651,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn choice_check_shows_if_right(pool: PgPool) {
@@ -1689,7 +1678,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn a_final_submission_is_not_a_run(pool: PgPool) {
@@ -1708,7 +1697,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn history_requires_session(pool: PgPool) {
@@ -1717,7 +1706,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn events_start_with_latest_runs(pool: PgPool) {
@@ -1728,7 +1717,7 @@ mod tests {
 
         let (status, mut events) = Events::open(&pool, &signed_in(&pool).await).await;
         assert_eq!(status, StatusCode::OK);
-        // By offering, then exercise: product before sum
+        // By space, then exercise: product before sum
         assert_eq!(
             events.next().await,
             Some(format!(
@@ -1746,7 +1735,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn events_follow_own_runs_only(pool: PgPool) {
@@ -1781,7 +1770,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn events_send_own_cases(pool: PgPool) {
@@ -1805,7 +1794,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn events_replay_cases(pool: PgPool) {
@@ -1831,7 +1820,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn events_replay_tests(pool: PgPool) {
@@ -1870,7 +1859,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn events_send_own_build(pool: PgPool) {
@@ -1894,7 +1883,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn events_replay_build(pool: PgPool) {
@@ -1911,7 +1900,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn others_build_is_not_found(pool: PgPool) {
@@ -1927,7 +1916,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn others_cases_are_not_found(pool: PgPool) {
@@ -1948,7 +1937,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn events_require_session(pool: PgPool) {
@@ -1961,7 +1950,7 @@ mod tests {
         cookie: &str,
         body: impl Into<Body>,
     ) -> (StatusCode, String) {
-        let request = Request::put("/offerings/log200/exercises/sum/draft")
+        let request = Request::put("/spaces/log200/exercises/sum/draft")
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::COOKIE, cookie)
             .body(body.into())
@@ -1972,7 +1961,7 @@ mod tests {
 
     async fn get_draft(pool: &PgPool, courses: PathBuf, cookie: &str) -> (StatusCode, String) {
         let router = app(pool.clone(), Directory::unreachable(), courses);
-        fetch(router, cookie, "/offerings/log200/exercises/sum/draft").await
+        fetch(router, cookie, "/spaces/log200/exercises/sum/draft").await
     }
 
     fn answer(status: StatusCode, body: &str) -> (StatusCode, String) {
@@ -1981,7 +1970,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn no_draft_yet_is_revision_zero(pool: PgPool) {
@@ -1994,7 +1983,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn a_saved_draft_is_read_back(pool: PgPool) {
@@ -2021,7 +2010,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn a_stale_write_gets_the_current_draft(pool: PgPool) {
@@ -2058,7 +2047,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn replayed_write_is_acknowledged(pool: PgPool) {
@@ -2075,7 +2064,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn racing_writes_apply_once(pool: PgPool) {
@@ -2102,7 +2091,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn drafts_are_per_student(pool: PgPool) {
@@ -2123,7 +2112,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn renamed_person_keeps_draft(pool: PgPool) {
@@ -2146,7 +2135,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn contest_draft_is_not_exercise_draft(pool: PgPool) {
@@ -2154,7 +2143,7 @@ mod tests {
         let cookie = signed_in(&pool).await;
         sqlx::query(
             r#"
-                INSERT INTO drafts (author, offering, activity, exercise, revision, work)
+                INSERT INTO drafts (author, space, activity, exercise, revision, work)
                 VALUES ($1, 'log200', 'weekly', 'sum', 3, '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(3)"}]}')
             "#,
         )
@@ -2180,7 +2169,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn draft_of_closed_is_forbidden(pool: PgPool) {
@@ -2200,7 +2189,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn an_oversized_draft_is_rejected(pool: PgPool) {
@@ -2219,7 +2208,7 @@ mod tests {
 
     #[sqlx::test(
         migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
     async fn choice_draft_is_kept(pool: PgPool) {

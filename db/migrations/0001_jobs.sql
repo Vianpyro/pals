@@ -33,7 +33,7 @@ CREATE TABLE jobs (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     contract integer NOT NULL CHECK (contract > 0),
     kind job_kind NOT NULL DEFAULT 'check',
-    offering identifier NOT NULL REFERENCES offerings ON DELETE CASCADE,
+    space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
     activity identifier NOT NULL, -- (ADR-0043)
     exercise identifier NOT NULL,
     author uuid NOT NULL REFERENCES accounts,

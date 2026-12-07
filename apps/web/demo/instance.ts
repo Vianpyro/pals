@@ -15,5 +15,5 @@ const python = createPython(
     { runMs: 10_000, loadMs: 120_000 },
 );
 
-// The offering .devcontainer/demo.sh opens the examples in, and App.svelte opens by default
-export const server = createServer(browserStorage(), { offering: "log200-a26", exercises: readExercises(files) }, python);
+// The space .devcontainer/demo.sh opens the examples in, and App.svelte opens by default
+export const server = createServer(browserStorage(), { space: "log200-a26", exercises: readExercises(files) }, python);

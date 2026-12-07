@@ -13,7 +13,7 @@
     let {
         t,
         say,
-        offering,
+        space,
         live,
         builds,
         cases,
@@ -24,7 +24,7 @@
     }: {
         t: Translate;
         say: (text: string) => void;
-        offering: string;
+        space: string;
         /** The runs as the event stream last told them, by id (App.svelte) */
         live: Record<string, Run>;
         /** The build the event stream reported, by run (App.svelte) */
@@ -67,7 +67,7 @@
     });
 
     async function showHistory() {
-        const outcome = await history(offering, id);
+        const outcome = await history(space, id);
         if (!outcome.ok && isSignedOut(outcome.failure)) return onSignedOut();
         // Emptied on error too: the list of the exercise shown before must not stay under this one
         runs = outcome.ok ? outcome.value : [];
@@ -78,7 +78,7 @@
     }
 
     async function showCases() {
-        const outcome = await visibleCases(offering, id);
+        const outcome = await visibleCases(space, id);
         if (!outcome.ok && isSignedOut(outcome.failure)) return onSignedOut();
         visible = outcome.ok ? outcome.value : [];
     }
@@ -93,13 +93,13 @@
     }
 
     async function openDraft() {
-        const outcome = await draft(offering, id);
+        const outcome = await draft(space, id);
         if (!outcome.ok && isSignedOut(outcome.failure)) return onSignedOut();
         if (!outcome.ok) say(failureText(t, outcome.failure, { 403: "exercise.notOpen", 404: "exercise.notFound" }));
         // Without the server's copy, from revision 0: a save over the one it holds then shows both (ADR-0038)
         const start: Draft = outcome.ok ? outcome.value : { revision: 0, work: null };
         source = sourceOf(start.work);
-        saver = new Autosave(start, (write) => saveDraft(offering, id, write), showDraftState);
+        saver = new Autosave(start, (write) => saveDraft(space, id, write), showDraftState);
         loading = false;
     }
 
@@ -129,7 +129,7 @@
         // The submitted code is also the draft to find again; the submission does not wait for it
         void saver?.flush();
         try {
-            const outcome = await submit({ offering, exercise: id, work: codeWork(source) });
+            const outcome = await submit({ space, exercise: id, work: codeWork(source) });
             if (!outcome.ok) {
                 if (isSignedOut(outcome.failure)) {
                     say(t("submission.sessionExpired"));
