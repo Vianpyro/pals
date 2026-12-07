@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT renew_job($1) AS \"renewed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "renewed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dee0ccf278d567e5430e7d5daf1707491289191a05052966a8c7f66059e94418"
+}

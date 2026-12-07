@@ -50,6 +50,7 @@ The queue is implemented in PostgreSQL. Judges pull jobs with `SELECT … FOR UP
 
 - The queue acts as the dispatcher: capacity is adjusted through the number of judges, without a load balancer.
 - A job and its verdict are written atomically with the pedagogical state.
+- A judge holds a job for two minutes and renews it every 30 seconds while it works, however long the job takes. A judge that dies stops renewing, and another one reclaims the job.
 - A job the judge cannot judge (unsupported language pack, missing exercise, invalid cases) ends `failed` and is never reclaimed. An infrastructure failure (sandbox runtime) stops the judge instead, so a broken judge cannot fail the whole queue.
 - Judges need access to the database. Their privileges must be restricted to the queue tables (see the threat model).
 

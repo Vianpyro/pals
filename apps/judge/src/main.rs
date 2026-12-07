@@ -18,7 +18,7 @@ use contracts::{Files, Id, Work};
 use judge::{
     CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, TestReport, TestResult, Tested,
     Tests, Verdict, claim, enqueue_finals, fail, finish, finish_choice, finish_tests, grade,
-    judge_cases, judge_tests, read_choice_key, read_packs, read_schedule, report_build,
+    judge_cases, judge_tests, leased, read_choice_key, read_packs, read_schedule, report_build,
     report_case, report_test,
 };
 use sqlx::{Connection, PgConnection, types::Uuid};
@@ -26,6 +26,7 @@ use tokio::time;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_secs(1);
+const RENEWAL: Duration = Duration::from_secs(30);
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -36,6 +37,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let packs = read_packs(packs.as_ref())?;
     let mut stop = stop_signal()?;
     let mut connection = PgConnection::connect(&database).await?;
+    let mut lease = PgConnection::connect(&database).await?;
 
     loop {
         tokio::select! {
@@ -103,7 +105,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         // A sandbox failure stops the judge rather than failing every job it claims
         let finished = match plan {
             Plan::Cases(cases) => {
-                let verdicts = judge(&job, pack, files, &cases, async |reported| {
+                let judged = judge(&job, pack, files, &cases, async |reported| {
                     match reported {
                         Reported::Build(build) => {
                             report_build(&mut connection, job.id, &build).await
@@ -112,8 +114,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     }
                     .map_err(io::Error::other)?;
                     Ok(())
-                })
-                .await?;
+                });
+                let verdicts = leased(&mut lease, job.id, RENEWAL, judged).await??;
+
                 finish(&mut connection, job.id, &verdicts).await?
             }
             Plan::Tests { dir, suites } => {
@@ -121,7 +124,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     dir: &dir,
                     suites: &suites,
                 };
-                let reports = unit_tests(&job, pack, files, tests, async |reported| {
+                let tested = unit_tests(&job, pack, files, tests, async |reported| {
                     match reported {
                         Reported::Build(build) => {
                             report_build(&mut connection, job.id, &build).await
@@ -132,8 +135,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     }
                     .map_err(io::Error::other)?;
                     Ok(())
-                })
-                .await?;
+                });
+                let reports = leased(&mut lease, job.id, RENEWAL, tested).await??;
                 finish_tests(&mut connection, job.id, &reports).await?
             }
         };

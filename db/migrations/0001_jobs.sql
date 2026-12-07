@@ -41,6 +41,7 @@ CREATE TABLE jobs (
     state job_state NOT NULL DEFAULT 'waiting',
     enqueued_at timestamptz NOT NULL DEFAULT now(),
     claimed_at timestamptz,
+    renewed_at timestamptz, -- The judge still works on it (ADR-0001)
     claims integer NOT NULL DEFAULT 0 CHECK (claims >= 0),
     finished_at timestamptz,
     result jsonb,
@@ -50,6 +51,7 @@ CREATE TABLE jobs (
     CONSTRAINT jobs_finished_when_over CHECK ((finished_at IS NOT NULL) = (state IN ('done', 'replaced', 'failed'))),
     CONSTRAINT jobs_result_when_done CHECK ((result IS NOT NULL) = (state = 'done')),
     CONSTRAINT jobs_claimed_after_enqueued CHECK (claimed_at >= enqueued_at),
+    CONSTRAINT jobs_renewed_once_claimed CHECK ((renewed_at IS NULL) = (claimed_at IS NULL) AND renewed_at >= claimed_at),
     CONSTRAINT jobs_finished_after_start CHECK (finished_at >= coalesce(claimed_at, enqueued_at))
 );
 
@@ -80,4 +82,4 @@ CREATE TABLE job_builds (
 );
 
 CREATE INDEX jobs_waiting_idx ON jobs (enqueued_at, id) WHERE state = 'waiting';
-CREATE INDEX jobs_running_idx ON jobs (claimed_at) WHERE state = 'running';
+CREATE INDEX jobs_running_idx ON jobs (renewed_at) WHERE state = 'running';

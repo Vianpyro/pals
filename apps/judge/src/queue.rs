@@ -1,11 +1,15 @@
 //! Jobs claimed from the PostgreSQL queue (ADR-0001)
 
-use std::time::SystemTime;
+use std::{
+    pin::pin,
+    time::{Duration, SystemTime},
+};
 
 use sqlx::{
     PgConnection,
     types::{Uuid, time::OffsetDateTime},
 };
+use tokio::time::{self, Instant};
 
 use crate::{BuildReport, CaseReport, JobKind, TestReport, Verdict, read_schedule};
 
@@ -43,6 +47,29 @@ pub async fn claim(connection: &mut PgConnection) -> sqlx::Result<Option<Job>> {
     )
     .fetch_optional(connection)
     .await
+}
+
+async fn renew(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(r#"SELECT renew_job($1) AS "renewed!""#, job)
+        .fetch_one(connection)
+        .await
+}
+
+/// The output of `work`, the job renewed every `period` so that no other judge reclaims it
+pub async fn leased<T>(
+    connection: &mut PgConnection,
+    job: Uuid,
+    period: Duration,
+    work: impl Future<Output = T>,
+) -> sqlx::Result<T> {
+    let mut work = pin!(work);
+    let mut renewals = time::interval_at(Instant::now() + period, period);
+    loop {
+        tokio::select! {
+            output = &mut work => return Ok(output),
+                _ = renewals.tick() => renew(connection, job).await?,
+        };
+    }
 }
 
 pub async fn finish(
@@ -214,8 +241,6 @@ mod tests {
     use crate::TestResult;
     use serde_json::{Value, json};
     use sqlx::{PgPool, Postgres, Transaction};
-    use std::time::Duration;
-    use tokio::time;
 
     const AS_JUDGE: &str = "SET LOCAL ROLE judge";
     const AS_API: &str = "SET LOCAL ROLE api";
@@ -818,7 +843,7 @@ mod tests {
     }
 
     async fn expire(pool: &PgPool, job: Uuid) {
-        sqlx::query("UPDATE jobs SET enqueued_at = enqueued_at - interval '1 hour', claimed_at = claimed_at - interval '1 hour' WHERE id = $1")
+        sqlx::query("UPDATE jobs SET enqueued_at = enqueued_at - interval '1 hour', claimed_at = claimed_at - interval '1 hour', renewed_at = renewed_at - interval '1 hour' WHERE id = $1")
             .bind(job)
             .execute(pool)
             .await
@@ -885,6 +910,80 @@ mod tests {
         expire(&pool, abandoned).await;
         assert_eq!(claim_as_judge(&pool).await, Some(abandoned));
         assert_eq!(claim_as_judge(&pool).await, Some(newer));
+    }
+
+    async fn renew_as_judge(pool: &PgPool, job: Uuid) -> bool {
+        let mut transaction = begin_as(pool, AS_JUDGE).await;
+        let renewed = renew(&mut transaction, job).await.unwrap();
+        transaction.commit().await.unwrap();
+        renewed
+    }
+
+    async fn claimed_at(pool: &PgPool, job: Uuid) -> OffsetDateTime {
+        sqlx::query_scalar("SELECT claimed_at FROM jobs WHERE id = $1")
+            .bind(job)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn renewed_job_is_not_reclaimed(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        expire(&pool, job).await;
+        let claimed = claimed_at(&pool, job).await;
+        assert!(renew_as_judge(&pool, job).await);
+        assert_eq!(claim_as_judge(&pool).await, None);
+        assert_eq!(claimed_at(&pool, job).await, claimed);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn only_running_job_renews(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        assert!(!renew_as_judge(&pool, job).await);
+        claim_as_judge(&pool).await;
+        finish_as_judge(&pool, job, &[Verdict::Passed]).await;
+        assert!(!renew_as_judge(&pool, job).await);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn only_the_judge_can_renew(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let mut transaction = begin_as(&pool, AS_API).await;
+        assert_denied(&renew(&mut transaction, job).await.unwrap_err());
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn long_work_keeps_its_job(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let mut lease = pool.acquire().await.unwrap();
+        let work = async {
+            expire(&pool, job).await;
+            time::sleep(Duration::from_millis(500)).await;
+            claim_as_judge(&pool).await
+        };
+        let period = Duration::from_millis(50);
+        let reclaimed = leased(&mut lease, job, period, work).await.unwrap();
+        assert_eq!(reclaimed, None);
     }
 
     #[sqlx::test(
