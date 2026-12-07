@@ -1,6 +1,6 @@
 //! An exercise's manifest, `exercise.toml` (ADR-0048)
 
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::Duration};
 
 use contracts::Id;
 use serde::Deserialize;
@@ -31,6 +31,7 @@ pub enum Family {
 pub struct Code {
     pub compare: Compare,
     pub visible_cases: VisibleCases,
+    pub time: TimeLimit,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -46,6 +47,38 @@ pub enum VisibleCases {
     #[default]
     Examples,
     Graded,
+}
+
+/// How long each case or unit test may run
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "u64")]
+pub struct TimeLimit(Duration);
+
+impl TimeLimit {
+    const MIN: Duration = Duration::from_secs(1);
+    const MAX: Duration = Duration::from_secs(10);
+
+    pub fn get(self) -> Duration {
+        self.0
+    }
+}
+
+impl Default for TimeLimit {
+    fn default() -> Self {
+        Self(Self::MAX)
+    }
+}
+
+impl TryFrom<u64> for TimeLimit {
+    type Error = &'static str;
+
+    fn try_from(milliseconds: u64) -> Result<Self, Self::Error> {
+        let time = Duration::from_millis(milliseconds);
+        (Self::MIN..=Self::MAX)
+            .contains(&time)
+            .ok_or("expected 1000 to 10000 milliseconds")?;
+        Ok(Self(time))
+    }
 }
 
 #[derive(Deserialize)]
@@ -83,7 +116,8 @@ struct RawCode {
     compare: Compare,
     #[serde(default)]
     visible_cases: VisibleCases,
-    time_ms: Option<Unsupported>,
+    #[serde(default, rename = "time_ms")]
+    time: TimeLimit,
     memory_mib: Option<Unsupported>,
     languages: Option<Unsupported>,
     libraries: Option<Unsupported>,
@@ -98,6 +132,7 @@ impl From<RawCode> for Code {
         Self {
             compare: raw.compare,
             visible_cases: raw.visible_cases,
+            time: raw.time,
         }
     }
 }
@@ -152,6 +187,7 @@ mod tests {
                 family: Family::Code(Code {
                     compare: Compare::Lines,
                     visible_cases: VisibleCases::Examples,
+                    time: TimeLimit::default(),
                 }),
             }
         );
@@ -232,15 +268,25 @@ visible_cases = "graded"
     }
 
     #[test]
-    fn limits_not_yet_supported() {
-        for limit in ["time_ms = 1000", "memory_mib = 256"] {
-            let found = refusal(
-                "manifest-limit",
-                &format!("title = \"Sum\"\n[code]\n{limit}\n"),
-            );
-            assert!(found.message.contains("not yet supported"), "{limit}");
-            assert_eq!(line(&found), Some(3));
+    fn time_limit_has_bounds() {
+        for time in ["1000", "10000"] {
+            let text = format!("title = \"Sum\"\n[code]\ntime_ms = {time}\n");
+            let manifest = read_manifest(&exercise_with("manifest-time", &text)).unwrap();
+            let Family::Code(code) = manifest.family;
+            assert_eq!(code.time.get().as_millis().to_string(), time);
         }
+        for time in ["-1", "0", "999", "10001"] {
+            let text = format!("title = \"Sum\"\n[code]\ntime_ms = {time}\n");
+            assert_eq!(line(&refusal("manifest-no-time", &text)), Some(3), "{time}");
+        }
+    }
+
+    #[test]
+    fn memory_not_yet_supported() {
+        let text = "title = \"Sum\"\n[code]\nmemory_mib = 256\n";
+        let found = refusal("manifest-memory", text);
+        assert!(found.message.contains("not yet supported"));
+        assert_eq!(line(&found), Some(3));
     }
 
     #[test]

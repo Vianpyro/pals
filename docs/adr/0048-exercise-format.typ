@@ -68,7 +68,7 @@ memory_mib = 256
 
 *The family is exactly one table*: `[code]`, and later `[choice]`, `[numerical]`, `[math]`, `[essay]`… Each table accepts only its family's fields, so a choice item with a time limit cannot be written. Only `[code]` is implemented, and `[game]` is defined by #adr("0054"); the other families of #adr("0015") are reserved names that `validate` refuses as "not yet supported". Their private parts will live in `assessment/`, with their family's schema.
 
-*The `[code]` table* holds the existing exercise settings: `compare`, `visible_cases`, `time_ms`, `memory_mib`, `languages` and `libraries` (#adr("0046")), `files` (#adr("0041")), `cpus` and `runs` (#adr("0036")), and `network = "none" | "loopback"` (#adr("0013")), where `loopback` is reserved. Limits stay capped by the pack. `time_ms` and `memory_mib` are refused as "not yet supported" until the judge applies them: its clock still counts the start of the sandbox and, in Java, the compilation that the source launcher repeats for each case. The runner is still inferred from the files (#adr("0045")); no field names it.
+*The `[code]` table* holds the existing exercise settings: `compare`, `visible_cases`, `time_ms`, `memory_mib`, `languages` and `libraries` (#adr("0046")), `files` (#adr("0041")), `cpus` and `runs` (#adr("0036")), and `network = "none" | "loopback"` (#adr("0013")), where `loopback` is reserved. Limits stay capped by the pack. `time_ms` goes from 1000 to 10000, the default, for each case or unit test; neither the compilation nor the start of the sandbox counts. `memory_mib` is refused as "not yet supported" until the judge applies it. The runner is still inferred from the files (#adr("0045")); no field names it.
 
 *Tags are a vocabulary of the course.* `course.toml` declares every tag with its title; an exercise that names an unknown tag is refused, which catches an agent's typing mistakes. Pools of #adr("0015") draw by these tags.
 
@@ -247,6 +247,7 @@ The generator receives the seed, chosen at measurement time (#adr("0007")), then
   [D35], [Early translations], [`cases.<locale>.toml` refused as "not yet supported" until translations exist], [Reserved, never "undeclared"], [Interview], [2026-12-06],
   [D36], [Optional titles], [`title` is optional, amending D5: without one, the case is shown by its number and a unit test by its function name], [A number is enough for most cases; a title is for those worth naming], [Interview], [2026-12-06],
   [D37], [Limits], [`time_ms` and `memory_mib` reserved, refused as "not yet supported" until the judge applies them without counting the start of the sandbox], [A limit that is ignored, or that fails a correct solution, is worse than none], [Interview], [2026-12-06],
+  [D38], [Time limit], [`time_ms` accepted from 1000 to 10000, the default, amending D37; `memory_mib` stays reserved], [Below a second, the start of a language and a busy judge would fail correct solutions], [Interview], [2026-12-07],
 )
 
 === Dependency Graph & Implementation Order

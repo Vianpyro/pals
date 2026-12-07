@@ -11,7 +11,7 @@ const files = import.meta.glob<string>(
 
 const python = createPython(
     () => new Worker(new URL("./python.worker.ts", import.meta.url), { type: "module" }),
-    // runMs: the judge's limit per case (apps/judge/src/main.rs); loadMs: about 12 MB to fetch on a slow network
+    // runMs: an exercise's default time limit (packages/content/src/manifest.rs); loadMs: about 12 MB to fetch on a slow network
     { runMs: 10_000, loadMs: 120_000 },
 );
 

@@ -10,7 +10,7 @@ use std::{
 };
 
 use content::{
-    Family, Schedule, Suite, Suites, Visibility, accessible_exercise,
+    Family, Schedule, Suite, Suites, Visibility, VisibleCases, accessible_exercise,
     assessment::{Case, read_assessment},
     published_suites, read_manifest,
 };
@@ -24,7 +24,6 @@ use judge::{
 use sqlx::{Connection, PgConnection, types::Uuid};
 use tokio::time;
 
-const TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_secs(1);
 const RENEWAL: Duration = Duration::from_secs(30);
 
@@ -94,7 +93,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
         }
 
-        let (pack, files, plan) = match prepare(&packs, &exercise, job.kind, &work) {
+        let Prepared {
+            pack,
+            files,
+            time,
+            plan,
+        } = match prepare(&packs, &exercise, job.kind, &work) {
             Ok(prepared) => prepared,
             Err(error) => {
                 reject(&mut connection, job.id, error).await?;
@@ -105,7 +109,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         // A sandbox failure stops the judge rather than failing every job it claims
         let finished = match plan {
             Plan::Cases(cases) => {
-                let judged = judge(&job, pack, files, &cases, async |reported| {
+                let judged = judge(&job, pack, files, time, &cases, async |reported| {
                     match reported {
                         Reported::Build(build) => {
                             report_build(&mut connection, job.id, &build).await
@@ -124,7 +128,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     dir: &dir,
                     suites: &suites,
                 };
-                let tested = unit_tests(&job, pack, files, tests, async |reported| {
+                let tested = unit_tests(&job, pack, files, time, tests, async |reported| {
                     match reported {
                         Reported::Build(build) => {
                             report_build(&mut connection, job.id, &build).await
@@ -170,12 +174,21 @@ enum Plan {
     Tests { dir: PathBuf, suites: Suites },
 }
 
+/// What judging a job needs, read before any sandbox starts
+#[derive(Debug)]
+struct Prepared<'p, 'w> {
+    pack: &'p Pack,
+    files: &'w Files,
+    time: Duration,
+    plan: Plan,
+}
+
 fn prepare<'p, 'w>(
     packs: &'p HashMap<Id, Pack>,
     exercise: &Exercise,
     kind: JobKind,
     work: &'w Work,
-) -> io::Result<(&'p Pack, &'w Files, Plan)> {
+) -> io::Result<Prepared<'p, 'w>> {
     let Work::Code {
         language_pack,
         files,
@@ -194,6 +207,7 @@ fn prepare<'p, 'w>(
         )
     })?;
 
+    let Family::Code(code) = read_manifest(&exercise.authored)?.family;
     let plan = match published_suites(&exercise.released)?.remove(language_pack) {
         Some(suites) => {
             pack.unit().ok_or_else(|| {
@@ -215,15 +229,24 @@ fn prepare<'p, 'w>(
                 suites,
             }
         }
-        None => Plan::Cases(stdio_cases(pack, files, &exercise.authored, kind)?),
+        None => {
+            let mode = code.visible_cases;
+            Plan::Cases(stdio_cases(pack, files, &exercise.authored, mode, kind)?)
+        }
     };
-    Ok((pack, files, plan))
+    Ok(Prepared {
+        pack,
+        files,
+        time: code.time.get(),
+        plan,
+    })
 }
 
 fn stdio_cases(
     pack: &Pack,
     files: &Files,
     exercise: &Path,
+    mode: VisibleCases,
     kind: JobKind,
 ) -> io::Result<Vec<(Visibility, Case)>> {
     // The standard I/O runner starts the pack's source (ADR-0041)
@@ -237,8 +260,7 @@ fn stdio_cases(
             )
         })?;
 
-    let Family::Code(code) = read_manifest(exercise)?.family;
-    let mut cases = read_assessment(exercise, code.visible_cases)?.into_cases();
+    let mut cases = read_assessment(exercise, mode)?.into_cases();
     cases.retain(|(visibility, _)| kind.runs(*visibility));
     (!cases.is_empty()).ok_or_else(|| {
         io::Error::new(
@@ -308,12 +330,13 @@ async fn judge(
     job: &Job,
     pack: &Pack,
     files: &Files,
+    time: Duration,
     cases: &[(Visibility, Case)],
     report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
 ) -> io::Result<Vec<Verdict>> {
     let name = format!("judge-{}", job.id);
     Ok(
-        match judge_cases(&name, job.kind, pack, files, cases, TIMEOUT, report).await? {
+        match judge_cases(&name, job.kind, pack, files, cases, time, report).await? {
             Judged::Ran { verdicts, .. } => verdicts,
             // A compilation error passes no case (ADR-0033)
             Judged::NotBuilt(_) => vec![Verdict::NotRun; cases.len()],
@@ -325,12 +348,13 @@ async fn unit_tests(
     job: &Job,
     pack: &Pack,
     files: &Files,
+    time: Duration,
     tests: Tests<'_>,
     report: impl AsyncFnMut(Reported<(i32, &TestReport)>) -> io::Result<()>,
 ) -> io::Result<Vec<TestReport>> {
     let name = format!("judge-{}", job.id);
     Ok(
-        match judge_tests(&name, job.kind, pack, files, tests, TIMEOUT, report).await? {
+        match judge_tests(&name, job.kind, pack, files, tests, time, report).await? {
             Tested::Ran { reports, .. } => reports,
             // A failed compilation or link passes no test (ADR-0045)
             Tested::NotBuilt(_) => tests
@@ -448,8 +472,7 @@ mod tests {
     ) -> io::Result<Plan> {
         let exercise = exercise(content, courses, job, schedule)?;
         let work = read_work(job)?;
-        let (_, _, plan) = prepare(packs, &exercise, job.kind, &work)?;
-        Ok(plan)
+        Ok(prepare(packs, &exercise, job.kind, &work)?.plan)
     }
 
     fn cases(plan: Plan) -> Vec<(Visibility, Case)> {
@@ -741,22 +764,70 @@ mod tests {
         assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::NotFound);
     }
 
+    fn set_time(content: &Path, time_ms: u32) {
+        let manifest = format!("title = \"Sum\"\n[code]\ntime_ms = {time_ms}\n");
+        fs::write(
+            content.join("log200/exercises/sum").join(MANIFEST),
+            manifest,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn every_plan_has_its_time() {
+        let (content, courses) = log200("time-limit");
+        let packs = packs();
+        let time = |job: &Job| {
+            let exercise = exercise(&content, &courses, job, &closing_after(60)).unwrap();
+            let work = read_work(job).unwrap();
+            prepare(&packs, &exercise, job.kind, &work).unwrap().time
+        };
+        assert_eq!(time(&job("python", "sum", "")), Duration::from_secs(10));
+        set_time(&content, 1500);
+        assert_eq!(time(&job("python", "sum", "")), Duration::from_millis(1500));
+        publish_tests(&courses, C_TESTS);
+        assert_eq!(time(&c_job(JobKind::Check)), Duration::from_millis(1500));
+    }
+
+    async fn verdicts(id: u128, exercise: &Exercise, source: &str) -> Vec<Verdict> {
+        let job = Job {
+            id: Uuid::from_u128(id),
+            ..job("python", "sum", source)
+        };
+        let work = read_work(&job).unwrap();
+        let packs = packs();
+        let Prepared {
+            pack,
+            files,
+            time,
+            plan,
+        } = prepare(&packs, exercise, job.kind, &work).unwrap();
+        judge(&job, pack, files, time, &cases(plan), async |_| Ok(()))
+            .await
+            .unwrap()
+    }
+
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn reference_passes_sum() {
         let sum = "import sys; print(sum(map(int, sys.stdin.read().split())))";
-        let job = job("python", "sum", sum);
-        let work = read_work(&job).unwrap();
-        let packs = packs();
         let example = examples().join("exercises/sum");
         let exercise = Exercise {
             authored: example.clone(),
             released: example,
         };
-        let (pack, files, plan) = prepare(&packs, &exercise, job.kind, &work).unwrap();
-        let verdicts = judge(&job, pack, files, &cases(plan), async |_| Ok(()))
-            .await
-            .unwrap();
-        assert_eq!(verdicts, [Verdict::Passed; 5]);
+        assert_eq!(verdicts(1, &exercise, sum).await, [Verdict::Passed; 5]);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn slow_program_times_out() {
+        let (content, courses) = log200("slow-program");
+        let slow = "import time; time.sleep(2); print(3)";
+        let job = job("python", "sum", slow);
+        let exercise = exercise(&content, &courses, &job, &closing_after(60)).unwrap();
+        assert_eq!(verdicts(2, &exercise, slow).await, [Verdict::Passed]);
+        set_time(&content, 1000);
+        assert_eq!(verdicts(2, &exercise, slow).await, [Verdict::TimedOut]);
     }
 }
