@@ -5,6 +5,8 @@ use std::{collections::BTreeMap, error::Error, fmt};
 use contracts::{DirectoryId, Id};
 use sqlx::PgPool;
 
+use super::accounts;
+
 const HEADER: &str = "account,role";
 
 /// One role per person: a map cannot list someone twice
@@ -89,6 +91,7 @@ pub(super) async fn replace(pool: &PgPool, offering: &Id, roster: &Roster) -> sq
     .await?;
 
     for (account, role) in roster {
+        accounts::find_or_create(&mut transaction, account).await?;
         sqlx::query!(
             "INSERT INTO offering_roles (offering, account, role) VALUES ($1::text, $2, $3)",
             offering.as_str(),
@@ -110,6 +113,13 @@ mod tests {
         people
             .map(|(account, role)| (account.parse().unwrap(), role))
             .into()
+    }
+
+    async fn subjects(pool: &PgPool) -> Vec<String> {
+        sqlx::query_scalar("SELECT subject FROM identities ORDER BY subject")
+            .fetch_all(pool)
+            .await
+            .unwrap()
     }
 
     #[test]
@@ -231,5 +241,20 @@ mod tests {
             (offering.to_owned(), account.to_owned(), role.to_owned())
         });
         assert_eq!(rows, expected);
+        assert_eq!(subjects(&pool).await, ["etudiant1", "etudiant2"]);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn failed_import_leaves_no_account(pool: PgPool) {
+        let unknown: Id = "log999".parse().unwrap();
+        let roster = parse("account,role\netudiant1,student\n").unwrap();
+
+        replace(&pool, &unknown, &roster).await.unwrap_err();
+
+        assert!(subjects(&pool).await.is_empty());
     }
 }

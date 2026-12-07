@@ -32,7 +32,7 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
 - `community { admission }`: created by any account; permanent; membership by admission.
 - `commons`: the single platform-wide catalog of #adr("0050").
 
-*An account is not an identity.* `accounts` hold a stable identifier, a unique `handle` and a display name; `identities (provider, subject)` point to an account. The only provider is the ÉTS directory (#adr("0017")); another one is a new provider value, never a migration. Communities and the commons show handles; real names are shown only inside offering spaces.
+*An account is not an identity.* `accounts` hold a stable identifier, a unique `handle` and a display name; `identities (provider, subject)` point to an account. The only provider is the ÉTS directory (#adr("0017")); another one is a new provider value, never a migration. An account is created the first time the platform meets an identity, at sign-in or at enrollment, and the directory, which ignores case, gives its subjects in lowercase. Communities and the commons show handles; real names are shown only inside offering spaces.
 
 *Capabilities are a closed set; roles are sets of capabilities.* The catalog is an enumeration in Rust and SQL, extended only by a reviewed change to the platform: `run`, `view_results`, `view_private_content`, `manage_sources`, `manage_schedules`, `manage_members`, `manage_invitations`, `manage_roles`, `rejudge`, `view_accommodations`, `manage_accommodations`, `moderate`. A role is a named set of capabilities with a rank inside its space; a member holds one or more roles and their capabilities add up. Every access check reads "this capability in this space".
 
@@ -113,6 +113,8 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
   [D14], [Invitations], [Links stored hashed, expiring, rate-limited, granting at most the creator's rank], [A link is a bearer secret], [Red Team], [2026-12-06],
   [D15], [Names], [Handles in communities and the commons; real names only in offering spaces], [Minimal disclosure across a platform-wide catalog], [Red Team], [2026-12-06],
   [D16], [Leaving], [Only communities can be left; offering membership follows enrollment], [An academic record is not a community membership], [Red Team], [2026-12-06],
+  [D17], [Subjects], [A directory subject is visible ASCII in lowercase, checked in Rust and in SQL], [A roster typed in capitals must not create a second account], [Interview], [2026-12-06],
+  [D18], [Names], [`handle` and the display name are added with the first page that shows them], [No row that names an account changes; no personal data is kept before it is used (#ext("law25")[Law 25])], [Interview], [2026-12-06],
 )
 
 === Dependency Graph & Implementation Order

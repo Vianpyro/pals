@@ -17,3 +17,6 @@ END $$;
 
 -- API: Enqueues, reads resuls, replaces a waiting run (ADR-0030)
 GRANT SELECT, INSERT, UPDATE (state, finished_at) ON jobs TO api;
+
+-- API: finds the account of a person who signs in, or creates it
+GRANT SELECT, INSERT ON accounts, identities TO api;

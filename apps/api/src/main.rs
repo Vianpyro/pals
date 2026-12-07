@@ -14,7 +14,7 @@ use axum::{
     http::{HeaderMap, HeaderName, StatusCode, header},
     routing::{get, post},
 };
-use contracts::{Credentials, Id, Identity, RunKind, Submission, Submitted, Work};
+use contracts::{Credentials, DirectoryId, Id, Identity, RunKind, Submission, Submitted, Work};
 use directory::{Directory, SignInError};
 use kind::JobKind;
 use notify::Changed;
@@ -23,6 +23,7 @@ use sqlx::{PgPool, migrate::Migrator};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
+mod accounts;
 mod builds;
 mod cases;
 mod catalog;
@@ -158,15 +159,18 @@ async fn sign_in(
             SignInError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         })?;
 
-    let token = session::open(&pool, identity.id.as_str())
-        .await
-        .map_err(|error| {
-            eprintln!("api: sign-in: {error}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    let token = open_session(&pool, &identity.id).await.map_err(|error| {
+        eprintln!("api: sign-in: {error}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
 
     let cookie = session::cookie(&token);
     Ok(([(header::SET_COOKIE, cookie)], Json(identity)))
+}
+
+async fn open_session(pool: &PgPool, person: &DirectoryId) -> Result<String, Box<dyn Error>> {
+    accounts::find_or_create(&mut *pool.acquire().await?, person).await?;
+    session::open(pool, person.as_str()).await
 }
 
 async fn sign_out(
@@ -412,6 +416,13 @@ mod tests {
     async fn signed_in_without_role(pool: &PgPool, account: &str) -> String {
         let token = session::open(pool, account).await.unwrap();
         format!("{}={token}", session::COOKIE)
+    }
+
+    async fn accounts(pool: &PgPool) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM accounts")
+            .fetch_one(pool)
+            .await
+            .unwrap()
     }
 
     async fn sessions(pool: &PgPool) -> i64 {
@@ -1258,6 +1269,22 @@ mod tests {
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert!(!response.headers().contains_key(header::SET_COOKIE));
         assert_eq!(sessions(&pool).await, 0);
+        assert_eq!(accounts(&pool).await, 0);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("offerings"))
+    )]
+    #[ignore = "needs PostgreSQL and LDAP"]
+    async fn sign_ins_share_one_account(pool: PgPool) {
+        for _ in 0..2 {
+            let response =
+                sign_in_with(&pool, Directory::from_env().unwrap(), RIGHT_PASSWORD).await;
+            assert_eq!(response.status(), StatusCode::OK);
+        }
+        assert_eq!(sessions(&pool).await, 2);
+        assert_eq!(accounts(&pool).await, 1);
     }
 
     #[sqlx::test(
