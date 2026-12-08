@@ -10,7 +10,7 @@ use axum::{
 use contracts::{CatalogEntry, Id};
 use sqlx::PgPool;
 
-use super::{gate, schedule, session::Account};
+use super::{gate, schedule, session::Account, spaces::Capability};
 
 pub(super) async fn catalog(
     Account(account): Account,
@@ -18,7 +18,7 @@ pub(super) async fn catalog(
     State(courses): State<Arc<path::Path>>,
     Path(space): Path<Id>,
 ) -> Result<Json<Vec<CatalogEntry>>, StatusCode> {
-    let course_dir = gate::course_dir(&pool, &courses, &space, account).await?;
+    let course_dir = gate::course_dir(&pool, &courses, &space, account, Capability::Run).await?;
     let ids = content::exercises(&course_dir).map_err(gate::status_of)?;
     // One instant for the whole list: two exercises never disagree about what time it is
     let now = SystemTime::now();

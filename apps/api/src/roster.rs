@@ -1,6 +1,10 @@
 //! A space's roster, imported from a CSV file when Moodle is not available (ADR-0012)
 
-use std::{collections::BTreeMap, error::Error, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    fmt,
+};
 
 use contracts::{DirectoryId, Id};
 use sqlx::PgPool;
@@ -10,16 +14,7 @@ use super::accounts;
 const HEADER: &str = "account,role";
 
 /// One role per person: a map cannot list someone twice
-pub(super) type Roster = BTreeMap<DirectoryId, OfferingRole>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
-#[sqlx(type_name = "offering_role", rename_all = "lowercase")]
-pub(super) enum OfferingRole {
-    Student,
-    Ta,
-    Instructor,
-    Coordinator,
-}
+pub(super) type Roster = BTreeMap<DirectoryId, Id>;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum RosterError {
@@ -35,7 +30,7 @@ impl fmt::Display for RosterError {
             Self::Header => write!(f, "the first line must be {HEADER:?}"),
             Self::Line(line) => write!(
                 f,
-                "line {line}: expected an account, then student, ta, instructor or coordinator"
+                "line {line}: expected an account, then a role of the space"
             ),
             Self::Duplicate(line) => write!(f, "line {line}: this account is already listed"),
             Self::Empty => write!(f, "no enrollment: an empty roster would remove everyone"),
@@ -68,23 +63,33 @@ pub(super) fn parse(csv: &str) -> Result<Roster, RosterError> {
     Ok(roster)
 }
 
-fn enrollment(line: &str) -> Option<(DirectoryId, OfferingRole)> {
+fn enrollment(line: &str) -> Option<(DirectoryId, Id)> {
     let (account, role) = line.split_once(',')?;
-    let role = match role {
-        "student" => OfferingRole::Student,
-        "ta" => OfferingRole::Ta,
-        "instructor" => OfferingRole::Instructor,
-        "coordinator" => OfferingRole::Coordinator,
-        _ => return None,
-    };
-    Some((account.parse().ok()?, role))
+    Some((account.parse().ok()?, role.parse().ok()?))
 }
 
-pub(super) async fn replace(pool: &PgPool, space: &Id, roster: &Roster) -> sqlx::Result<()> {
+pub(super) async fn replace(
+    pool: &PgPool,
+    space: &Id,
+    roster: &Roster,
+) -> sqlx::Result<(), Box<dyn Error>> {
     let mut transaction = pool.begin().await?;
 
+    let known: BTreeSet<String> = sqlx::query_scalar!(
+        r#"SELECT name::text AS "name!" FROM roles WHERE space = $1::text"#,
+        space.as_str()
+    )
+    .fetch_all(&mut *transaction)
+    .await?
+    .into_iter()
+    .collect();
+
+    if let Some(role) = roster.values().find(|role| !known.contains(role.as_str())) {
+        return Err(format!("{} has no role {}", space.as_str(), role.as_str()).into());
+    }
+
     sqlx::query!(
-        "DELETE FROM offering_roles WHERE space = $1::text",
+        "DELETE FROM member_roles WHERE space = $1::text",
         space.as_str()
     )
     .execute(&mut *transaction)
@@ -93,16 +98,17 @@ pub(super) async fn replace(pool: &PgPool, space: &Id, roster: &Roster) -> sqlx:
     for (person, role) in roster {
         let account = accounts::find_or_create(&mut transaction, person).await?;
         sqlx::query!(
-            "INSERT INTO offering_roles (space, account, role) VALUES ($1::text, $2, $3)",
+            "INSERT INTO member_roles (space, account, role) VALUES ($1::text, $2, $3::text)",
             space.as_str(),
             account.uuid(),
-            *role as OfferingRole,
+            role.as_str(),
         )
         .execute(&mut *transaction)
         .await?;
     }
 
-    transaction.commit().await
+    transaction.commit().await?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -110,9 +116,9 @@ mod tests {
     use super::*;
     use crate::fixtures;
 
-    fn enrolled<const N: usize>(people: [(&str, OfferingRole); N]) -> Roster {
+    fn enrolled<const N: usize>(people: [(&str, &str); N]) -> Roster {
         people
-            .map(|(account, role)| (account.parse().unwrap(), role))
+            .map(|(account, role)| (account.parse().unwrap(), role.parse().unwrap()))
             .into()
     }
 
@@ -130,8 +136,8 @@ mod tests {
         assert_eq!(
             roster,
             Ok(enrolled([
-                ("etudiant1", OfferingRole::Student),
-                ("enseignant1", OfferingRole::Instructor),
+                ("etudiant1", "student"),
+                ("enseignant1", "instructor"),
             ]))
         );
     }
@@ -140,7 +146,7 @@ mod tests {
     fn reads_a_file_saved_by_excel() {
         let roster = parse("\u{feff}account,role\r\netudiant1,ta\r\n");
 
-        assert_eq!(roster, Ok(enrolled([("etudiant1", OfferingRole::Ta)])));
+        assert_eq!(roster, Ok(enrolled([("etudiant1", "ta")])));
     }
 
     #[test]
@@ -156,7 +162,7 @@ mod tests {
     fn refuses_and_names_bad_line() {
         let lines = [
             "etudiant1",
-            "etudiant1,admin",
+            "etudiant1,Student",
             ",student",
             " etudiant1,student",
             "etudiant1,student,ta",
@@ -197,7 +203,7 @@ mod tests {
             messages,
             [
                 r#"the first line must be "account,role""#,
-                "line 4: expected an account, then student, ta, instructor or coordinator",
+                "line 4: expected an account, then a role of the space",
                 "line 5: this account is already listed",
                 "no enrollment: an empty roster would remove everyone",
             ]
@@ -215,7 +221,7 @@ mod tests {
             ("log200", "etudiant1"),
             ("log121", "parti"),
         ] {
-            sqlx::query("INSERT INTO offering_roles VALUES ($1, $2, 'student')")
+            sqlx::query("INSERT INTO member_roles VALUES ($1, $2, 'student')")
                 .bind(space)
                 .bind(fixtures::account(&pool, student).await.uuid())
                 .execute(&pool)
@@ -233,7 +239,7 @@ mod tests {
         let rows: Vec<(String, String, String)> = sqlx::query_as(
             r#"
                 SELECT space::text, subject, role::text
-                FROM offering_roles JOIN identities USING (account)
+                FROM member_roles JOIN identities USING (account)
                 ORDER BY space, subject
             "#,
         )
@@ -261,6 +267,21 @@ mod tests {
 
         replace(&pool, &unknown, &roster).await.unwrap_err();
 
+        assert!(subjects(&pool).await.is_empty());
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn unknown_role_names_itself(pool: PgPool) {
+        let space: Id = "log200".parse().unwrap();
+        let roster = parse("account,role\netudiant1,student\netudiant2,auditor\n").unwrap();
+
+        let error = replace(&pool, &space, &roster).await.unwrap_err();
+
+        assert_eq!(error.to_string(), "log200 has no role auditor");
         assert!(subjects(&pool).await.is_empty());
     }
 }

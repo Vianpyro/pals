@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT course::text AS \"course!\"\n            FROM spaces\n            WHERE id = $1::text AND (owner = $2 OR EXISTS (\n                SELECT FROM member_roles JOIN role_capabilities USING (space, role)\n                WHERE member_roles.space = spaces.id AND account = $2 AND capability = $3\n            ))\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "course!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "capability",
+            "kind": {
+              "Enum": [
+                "run",
+                "view_results",
+                "view_private_content",
+                "view_accommodations",
+                "manage_accommodations",
+                "manage_schedules",
+                "manage_sources",
+                "manage_members",
+                "manage_roles",
+                "rejudge",
+                "all_groups"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c283a1c065b65fd894ad93a58eee051b88644d5ed04d3bb04f9df5276172db8f"
+}

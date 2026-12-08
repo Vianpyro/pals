@@ -7,7 +7,7 @@ use super::accounts;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(type_name = "capability", rename_all = "snake_case")]
-enum Capability {
+pub(super) enum Capability {
     Run,
     ViewResults,
     ViewPrivateContent,

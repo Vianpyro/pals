@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM offering_roles WHERE space = $1::text",
+  "query": "DELETE FROM member_roles WHERE space = $1::text",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "7a81e3f2f5f94b1201518b8c51d28e52d8abb333a32bcafd3bacb44ee7125ad8"
+  "hash": "ec383227746bb2ee2b72077868c60062b640f033dfe67cc1ca2cd8199c6c0db4"
 }

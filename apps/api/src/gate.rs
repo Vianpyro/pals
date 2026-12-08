@@ -11,18 +11,21 @@ use content::accessible_exercise;
 use contracts::{AccountId, Id};
 use sqlx::PgPool;
 
-use super::{roles, schedule};
+use super::{roles, schedule, spaces::Capability};
 
 pub(super) async fn course_dir(
     pool: &PgPool,
     courses: &Path,
     space: &Id,
     account: AccountId,
+    capability: Capability,
 ) -> Result<PathBuf, StatusCode> {
-    let course = roles::course(pool, space, account).await.map_err(|error| {
-        eprintln!("api: roles: {error}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let course = roles::course(pool, space, account, capability)
+        .await
+        .map_err(|error| {
+            eprintln!("api: roles: {error}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
     // Safe in a path: the identifier domain allows only [a-z0-9-] (ADR-0023)
     course
         .map(|course| courses.join(course))
@@ -36,7 +39,7 @@ pub(super) async fn open_exercise(
     space: &Id,
     exercise: &Id,
 ) -> Result<PathBuf, StatusCode> {
-    let course_dir = course_dir(pool, courses, space, account).await?;
+    let course_dir = course_dir(pool, courses, space, account, Capability::Run).await?;
 
     let schedule = schedule::read(pool, space, exercise, account)
         .await

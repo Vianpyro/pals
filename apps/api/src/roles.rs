@@ -3,20 +3,27 @@
 use contracts::{AccountId, Id};
 use sqlx::PgPool;
 
+use super::spaces::Capability;
+
+/// The space's course, if the account holds `capability` there; its owner holds every one
 pub(super) async fn course(
     pool: &PgPool,
     space: &Id,
     account: AccountId,
+    capability: Capability,
 ) -> sqlx::Result<Option<String>> {
     sqlx::query_scalar!(
         r#"
-            SELECT spaces.course::text AS "course!"
-            FROM offering_roles
-            JOIN spaces ON spaces.id = offering_roles.space
-            WHERE offering_roles.space = $1::text AND offering_roles.account = $2
+            SELECT course::text AS "course!"
+            FROM spaces
+            WHERE id = $1::text AND (owner = $2 OR EXISTS (
+                SELECT FROM member_roles JOIN role_capabilities USING (space, role)
+                WHERE member_roles.space = spaces.id AND account = $2 AND capability = $3
+            ))
         "#,
         space.as_str(),
-        account.uuid()
+        account.uuid(),
+        capability as Capability
     )
     .fetch_optional(pool)
     .await

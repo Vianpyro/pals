@@ -429,7 +429,7 @@ mod tests {
     }
 
     async fn give_role(pool: &PgPool, space: &str, student: &str) {
-        sqlx::query("INSERT INTO offering_roles VALUES ($1, $2, 'student') ON CONFLICT DO NOTHING")
+        sqlx::query("INSERT INTO member_roles VALUES ($1, $2, 'student') ON CONFLICT DO NOTHING")
             .bind(space)
             .bind(account(pool, student).await.uuid())
             .execute(pool)
@@ -788,10 +788,16 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn space_reads_its_course_content(pool: PgPool) {
-        sqlx::query("INSERT INTO spaces SELECT 'log200-h27', course, 'h27', owner FROM spaces WHERE id = 'log200'")
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::raw_sql(
+            r#"
+                INSERT INTO spaces SELECT 'log200-h27', course, 'h27', owner FROM spaces WHERE id = 'log200';
+                INSERT INTO roles SELECT 'log200-h27', name, rank FROM roles WHERE space = 'log200';
+                INSERT INTO role_capabilities SELECT 'log200-h27', role, capability FROM role_capabilities WHERE space = 'log200';
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
         sqlx::query(
             "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-h27', 'sum', now() - interval '1 hour', NULL)",
         )
@@ -1591,6 +1597,48 @@ mod tests {
         assert_eq!(
             fetch(router, &cookie, "/spaces/log200/exercises").await.0,
             StatusCode::FORBIDDEN
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn role_without_run_is_forbidden(pool: PgPool) {
+        sqlx::query("INSERT INTO roles VALUES ('log200', 'observer', 3)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO member_roles VALUES ('log200', $1, 'observer')")
+            .bind(account(&pool, "visiteur").await.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let courses = open_sum(&pool, "role-no-run").await;
+        let cookie = signed_in_without_role(&pool, "visiteur").await;
+        assert_eq!(
+            get_statement(&pool, courses, &cookie, "sum").await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn owner_needs_no_role(pool: PgPool) {
+        let owner: Uuid = sqlx::query_scalar("SELECT owner FROM spaces WHERE id = 'log200'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let token = session::open(&pool, owner.into()).await.unwrap();
+        let cookie = format!("{}={token}", session::COOKIE);
+        let courses = open_sum(&pool, "role-owner").await;
+        assert_eq!(
+            get_statement(&pool, courses, &cookie, "sum").await,
+            (StatusCode::OK, "# Somme".to_owned())
         );
     }
 

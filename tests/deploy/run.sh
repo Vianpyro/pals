@@ -90,7 +90,7 @@ esac
 # A backup nobody restored is not a backup: tonight's dump, restored apart, holds the same rows
 echo "Restoring the nightly backup into a scratch database"
 docker exec log791-test-db systemctl start log791-backup.service
-counts='SELECT (SELECT count(*) FROM jobs) || '"'"' '"'"' || (SELECT count(*) FROM job_cases) || '"'"' '"'"' || (SELECT count(*) FROM offering_roles)'
+counts='SELECT (SELECT count(*) FROM jobs) || '"'"' '"'"' || (SELECT count(*) FROM job_cases) || '"'"' '"'"' || (SELECT count(*) FROM member_roles)'
 docker exec log791-test-db sudo -u postgres sh -euc '
   dump=$(ls -t /var/backups/log791/*.dump | head -1)
   dropdb --if-exists log791_restore
