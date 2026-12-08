@@ -2,9 +2,13 @@
 
 use std::{assert_matches, fs, io, path::PathBuf};
 
+use contracts::AccountId;
+use uuid::Uuid;
+
 use crate::{GroupWindow, Window};
 
-pub(crate) const CONTEST: &str = r#"
+pub(crate) const ACTIVITY: &str = r#"
+title = "Weekly contest"
 minutes = 120
 [[slots]]
 pool = ["a", "b"]
@@ -28,19 +32,23 @@ pub(crate) fn temp_dir(name: &str) -> PathBuf {
     dir
 }
 
-pub(crate) fn course_with_contest(name: &str, contest: &str) -> PathBuf {
+pub(crate) fn course_with_activity(name: &str, activity: &str) -> PathBuf {
     let course = temp_dir(name);
     fs::write(course.join("current"), "abc123").unwrap();
     let release = course.join("releases/abc123");
     for exercise in ["a", "b", "c", "d"] {
         fs::create_dir_all(release.join("exercises").join(exercise)).unwrap();
     }
-    fs::create_dir_all(release.join("contests")).unwrap();
-    fs::write(release.join("contests/weekly.toml"), contest).unwrap();
+    fs::create_dir_all(release.join("activities")).unwrap();
+    fs::write(release.join("activities/weekly.toml"), activity).unwrap();
     course
 }
 
 #[track_caller]
 pub(crate) fn assert_invalid(result: io::Result<PathBuf>) {
     assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
+}
+
+pub(crate) fn student(n: u128) -> AccountId {
+    Uuid::from_u128(n).into()
 }

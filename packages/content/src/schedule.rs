@@ -12,7 +12,7 @@ pub use window::Window;
 
 use std::time::SystemTime;
 
-use contracts::Id;
+use contracts::{AccountId, Id};
 
 use crate::Sitting;
 
@@ -51,11 +51,11 @@ impl Schedule {
             .is_some_and(|closes_at| closes_at <= now)
     }
 
-    pub fn sitting<'a>(&'a self, student: &'a str) -> Option<Sitting<'a>> {
-        match (&self.extension, &self.group, &self.space) {
-            (Some(_), _, _) => Some(Sitting::Student(student)),
-            (None, Some(group), _) => Some(Sitting::Group(&group.id)),
-            (None, None, Some(_)) => Some(Sitting::Space),
+    pub fn sitting(&self, student: AccountId) -> Option<Sitting<'_>> {
+        match (&self.group, &self.space, &self.extension) {
+            (Some(group), _, _) => Some(Sitting::Group(&group.id)),
+            (None, Some(_), _) => Some(Sitting::Space),
+            (None, None, Some(_)) => Some(Sitting::Student(student)),
             (None, None, None) => None,
         }
     }
@@ -65,7 +65,7 @@ impl Schedule {
 mod tests {
     use super::fixtures::{at, between, since};
     use super::*;
-    use crate::fixtures::g01;
+    use crate::fixtures::{g01, student};
     use std::{assert_matches, num::NonZeroU32, time::Duration};
 
     fn window(opens: u64, closes: u64) -> Option<Window> {
@@ -84,17 +84,27 @@ mod tests {
 
     #[test]
     fn no_row_no_sitting() {
-        assert_matches!(Schedule::default().sitting("alice"), None);
+        assert_matches!(Schedule::default().sitting(student(1)), None);
     }
 
     #[test]
-    fn extension_seats_the_student() {
+    fn extension_keeps_its_sitting() {
         let schedule = Schedule {
-            extension: window(0, 10),
+            extension: window(0, 20),
             group: g01(between(0, 10)),
+            space: window(0, 10),
             ..Default::default()
         };
-        assert_matches!(schedule.sitting("alice"), Some(Sitting::Student("alice")));
+        assert_matches!(schedule.sitting(student(1)), Some(Sitting::Group(id)) if id.as_str() == "g01");
+    }
+
+    #[test]
+    fn lone_extension_seats_student() {
+        let schedule = Schedule {
+            extension: window(0, 10),
+            ..Default::default()
+        };
+        assert_matches!(schedule.sitting(student(1)), Some(Sitting::Student(alice)) if alice == student(1));
     }
 
     #[test]
@@ -104,7 +114,7 @@ mod tests {
             space: window(0, 10),
             ..Default::default()
         };
-        assert_matches!(schedule.sitting("alice"), Some(Sitting::Group(id)) if id.as_str() == "g01");
+        assert_matches!(schedule.sitting(student(1)), Some(Sitting::Group(id)) if id.as_str() == "g01");
     }
 
     #[test]
@@ -113,7 +123,7 @@ mod tests {
             space: window(0, 10),
             ..Default::default()
         };
-        assert_matches!(schedule.sitting("alice"), Some(Sitting::Space));
+        assert_matches!(schedule.sitting(student(1)), Some(Sitting::Space));
     }
 
     #[test]

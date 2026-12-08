@@ -1,8 +1,8 @@
 //! Active release reader and the single opening rule.
 
+mod activity;
 pub mod assessment;
 mod catalog;
-mod contest;
 mod diagnostics;
 mod errors;
 mod exercise;
@@ -16,10 +16,10 @@ mod suites;
 mod title;
 mod visibility;
 
+pub use activity::{Activity, Sitting, activity};
 pub use catalog::exercises;
-pub use contest::{Contest, Sitting, Slot, contest};
 pub use diagnostics::{Diagnostic, Diagnostics, Position};
-pub use gate::{Seat, accessible_exercise, contest_exercise};
+pub use gate::{Seat, accessible_exercise, activity_exercise};
 pub use grade::{Final, contest_grade};
 pub use manifest::{
     Code, Compare, Family, MANIFEST, Manifest, TimeLimit, VisibleCases, read_manifest,

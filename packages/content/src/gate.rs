@@ -6,15 +6,16 @@ use std::{
     time::SystemTime,
 };
 
-use contracts::Id;
+use contracts::{AccountId, Id};
 
-use crate::{Schedule, Sitting, active_release, contest, exercise::exercise_dir};
+use crate::{Schedule, Sitting, active_release, activity, exercise::exercise_dir};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Seat<'a> {
-    pub space: &'a str,
+    pub space: &'a Id,
+    pub activity: &'a Id,
     pub sitting: Sitting<'a>,
-    pub student: &'a str,
+    pub student: AccountId,
 }
 
 pub fn accessible_exercise(
@@ -28,16 +29,15 @@ pub fn accessible_exercise(
     Ok(dir)
 }
 
-pub fn contest_exercise(
+pub fn activity_exercise(
     course_dir: &Path,
-    contest_id: &Id,
     exercise: &Id,
     seat: Seat,
     schedule: &Schedule,
     now: SystemTime,
 ) -> io::Result<PathBuf> {
-    let drawn = contest(course_dir, contest_id)?
-        .draw(seat.space, contest_id, seat.sitting, seat.student)
+    let drawn = activity(course_dir, seat.activity)?
+        .draw(seat)
         .contains(&exercise);
     // Same error as a closed exercise: a student must not learn what the pools hold
     drawn.ok_or_else(|| closed(exercise))?;
@@ -56,17 +56,11 @@ mod tests {
     use super::*;
     use crate::{
         Window,
-        fixtures::{CONTEST, course_with_contest, temp_dir},
+        fixtures::{ACTIVITY, course_with_activity, student, temp_dir},
     };
     use std::{
         assert_matches, fs,
         time::{Duration, UNIX_EPOCH},
-    };
-
-    const ALICE: Seat = Seat {
-        space: "log200-a26",
-        sitting: Sitting::Space,
-        student: "alice",
     };
 
     fn course_with_sum(name: &str) -> PathBuf {
@@ -91,14 +85,14 @@ mod tests {
     }
 
     fn weekly(course: &Path, exercise: &str, schedule: &Schedule) -> io::Result<PathBuf> {
-        contest_exercise(
-            course,
-            &id("weekly"),
-            &id(exercise),
-            ALICE,
-            schedule,
-            UNIX_EPOCH,
-        )
+        let (space, weekly) = (id("log200-a26"), id("weekly"));
+        let seat = Seat {
+            space: &space,
+            activity: &weekly,
+            sitting: Sitting::Space,
+            student: student(1),
+        };
+        activity_exercise(course, &id(exercise), seat, schedule, UNIX_EPOCH)
     }
 
     #[test]
@@ -121,7 +115,7 @@ mod tests {
 
     #[test]
     fn drawn_exercise_resolves() {
-        let course = course_with_contest("gate-drawn", CONTEST);
+        let course = course_with_activity("gate-drawn", ACTIVITY);
         assert_eq!(
             weekly(&course, "a", &open()).unwrap(),
             course.join("releases/abc123/exercises/a")
@@ -130,7 +124,7 @@ mod tests {
 
     #[test]
     fn undrawn_exercise_is_denied() {
-        let course = course_with_contest("gate-undrawn", CONTEST);
+        let course = course_with_activity("gate-undrawn", ACTIVITY);
         assert_matches!(
             weekly(&course, "b", &open()),
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied
@@ -138,8 +132,8 @@ mod tests {
     }
 
     #[test]
-    fn closed_contest_is_denied() {
-        let course = course_with_contest("gate-contest-closed", CONTEST);
+    fn closed_activity_is_denied() {
+        let course = course_with_activity("gate-activity-closed", ACTIVITY);
         assert_matches!(
             weekly(&course, "a", &Schedule::default()),
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied

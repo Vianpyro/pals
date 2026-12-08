@@ -116,17 +116,17 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
-    async fn sitting_follows_the_winning_row(pool: PgPool) {
+    async fn extension_keeps_sitting(pool: PgPool) {
         groups(&pool).await;
         schedule(&pool, None, None, true).await;
         schedule(&pool, Some("g01"), None, true).await;
         schedule(&pool, None, Some("bob"), true).await;
-        let alice = schedule_of(&pool, "alice").await;
         let bob = schedule_of(&pool, "bob").await;
         let carol = schedule_of(&pool, "carol").await;
-        assert_matches!(alice.sitting("alice"), Some(Sitting::Group(id)) if id.as_str() == "g01");
-        assert_matches!(bob.sitting("bob"), Some(Sitting::Student("bob")));
-        assert_matches!(carol.sitting("carol"), Some(Sitting::Space));
+        let account = fixtures::account(&pool, "bob").await;
+        assert_matches!(bob.sitting(account), Some(Sitting::Group(id)) if id.as_str() == "g01");
+        let account = fixtures::account(&pool, "carol").await;
+        assert_matches!(carol.sitting(account), Some(Sitting::Space));
     }
 
     #[sqlx::test(

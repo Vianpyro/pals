@@ -17,5 +17,8 @@ toml = { version = "1.2.1", default-features = false, features = [
     "std",
 ] }
 
+[dev-dependencies]
+uuid = "1.29.0"
+
 [lints]
 workspace = true
