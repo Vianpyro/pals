@@ -20,7 +20,7 @@ use contracts::{
 use directory::{Directory, SignInError};
 use kind::JobKind;
 use notify::Changed;
-use session::Account;
+use session::Session;
 use spaces::{Creation, Offering};
 use sqlx::{PgPool, migrate::Migrator};
 use tokio::sync::broadcast;
@@ -216,28 +216,28 @@ async fn sign_out(
 }
 
 async fn statement(
-    Account(account): Account,
+    session: Session,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
     Path((space, exercise)): Path<(Id, Id)>,
 ) -> Result<String, StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, account, &space, &exercise).await?;
+    let dir = gate::open_exercise(&pool, &courses, &session, &space, &exercise).await?;
     fs::read_to_string(dir.join("statement.md")).map_err(gate::status_of)
 }
 
 async fn visible_cases(
-    Account(account): Account,
+    session: Session,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
     Path((space, exercise)): Path<(Id, Id)>,
 ) -> Result<([(HeaderName, &'static str); 1], Vec<u8>), StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, account, &space, &exercise).await?;
+    let dir = gate::open_exercise(&pool, &courses, &session, &space, &exercise).await?;
     let cases = content::published_cases(&dir).map_err(gate::status_of)?;
     Ok(([(header::CONTENT_TYPE, "application/json")], cases))
 }
 
 async fn submit(
-    Account(author): Account,
+    session: Session,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
     Json(submission): Json<Submission>,
@@ -250,13 +250,13 @@ async fn submit(
     gate::open_exercise(
         &pool,
         &courses,
-        author,
+        &session,
         &submission.space,
         &submission.exercise,
     )
     .await?;
 
-    let id = enqueue_replacing(&pool, author, submission)
+    let id = enqueue_replacing(&pool, session.account, submission)
         .await
         .map_err(|error| {
             eprintln!("api: enqueue: {error}");
@@ -737,6 +737,33 @@ mod tests {
             get_statement(&pool, courses, &signed_in(&pool).await, "sum").await,
             (StatusCode::OK, "# Somme".to_string())
         );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn accommodation_extends_timed(pool: PgPool) {
+        let courses = published_courses("statement-accommodated");
+        let timed = PRACTICE.replace("[[slots]]", "minutes = 60\n[[slots]]");
+        fs::write(
+            courses.join("log200/releases/abc123/activities/sum.toml"),
+            timed,
+        )
+        .unwrap();
+        schedule_sum(&pool, "-70 minutes", None).await;
+        sqlx::query("INSERT INTO accommodations (space, account, extra_numerator, extra_denominator) VALUES ('log200', $1, 1, 2)")
+            .bind(account(&pool, "etudiant1").await.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let accommodated = signed_in(&pool).await;
+        let (status, _) = get_statement(&pool, courses.clone(), &accommodated, "sum").await;
+        assert_eq!(status, StatusCode::OK);
+        let other = signed_in_as(&pool, "etudiant2").await;
+        let (status, _) = get_statement(&pool, courses, &other, "sum").await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
     }
 
     async fn get_cases(pool: &PgPool, courses: PathBuf) -> Response {

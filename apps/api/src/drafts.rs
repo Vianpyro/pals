@@ -11,7 +11,7 @@ use axum::{
 use contracts::{AccountId, Draft, DraftSaved, DraftWrite, Id, Work};
 use sqlx::{PgPool, types::Json as Jsonb};
 
-use super::{gate, session::Account};
+use super::{gate, session::Session};
 
 fn internal_error(error: impl std::fmt::Display) -> StatusCode {
     eprintln!("api: draft: {error}");
@@ -90,25 +90,27 @@ async fn apply(
 
 // These routes serve plain exercises: each one is its own activity (ADR-0043)
 pub(super) async fn draft(
-    Account(author): Account,
+    session: Session,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
     Path((space, exercise)): Path<(Id, Id)>,
 ) -> Result<Json<Draft>, StatusCode> {
-    gate::open_exercise(&pool, &courses, author, &space, &exercise).await?;
+    gate::open_exercise(&pool, &courses, &session, &space, &exercise).await?;
+    let author = session.account;
     current(&pool, author, &space, &exercise, &exercise)
         .await
         .map(Json)
 }
 
 pub(super) async fn save(
-    Account(author): Account,
+    session: Session,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
     Path((space, exercise)): Path<(Id, Id)>,
     Json(write): Json<DraftWrite>,
 ) -> Result<Response, StatusCode> {
-    gate::open_exercise(&pool, &courses, author, &space, &exercise).await?;
+    gate::open_exercise(&pool, &courses, &session, &space, &exercise).await?;
+    let author = session.account;
 
     if let Some(revision) = apply(&pool, author, &space, &exercise, &exercise, &write).await? {
         return Ok(Json(DraftSaved { revision }).into_response());

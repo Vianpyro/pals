@@ -11,7 +11,7 @@ use content::accessible_exercise;
 use contracts::{AccountId, Id};
 use sqlx::PgPool;
 
-use super::{roles, schedule, spaces::Capability};
+use super::{roles, schedule, session::Session, spaces::Capability};
 
 pub(super) async fn course_dir(
     pool: &PgPool,
@@ -35,13 +35,13 @@ pub(super) async fn course_dir(
 pub(super) async fn open_exercise(
     pool: &PgPool,
     courses: &Path,
-    account: AccountId,
+    session: &Session,
     space: &Id,
     exercise: &Id,
 ) -> Result<PathBuf, StatusCode> {
-    let course_dir = course_dir(pool, courses, space, account, Capability::Run).await?;
+    let course_dir = course_dir(pool, courses, space, session.account, Capability::Run).await?;
 
-    let schedule = schedule::read(pool, space, exercise, account)
+    let schedule = schedule::read(pool, session, space, exercise)
         .await
         .map_err(|error| {
             eprintln!("api: schedule: {error}");

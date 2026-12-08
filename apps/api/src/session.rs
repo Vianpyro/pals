@@ -64,7 +64,35 @@ pub(super) async fn account(pool: &PgPool, token: &str) -> sqlx::Result<Option<A
     Ok(account.map(AccountId::from))
 }
 
-/// The signed-in account; a route that takes it refuses requests without a live session
+/// The signed-in session; a route that takes it refuses requests without a live one
+pub(super) struct Session {
+    pub(super) account: AccountId,
+    pub(super) token: String,
+}
+
+impl FromRequestParts<AppState> for Session {
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let token = token(&parts.headers).ok_or(StatusCode::UNAUTHORIZED)?;
+        match account(&state.pool, token).await {
+            Ok(Some(account)) => Ok(Session {
+                account,
+                token: token.to_owned(),
+            }),
+            Ok(None) => Err(StatusCode::UNAUTHORIZED),
+            Err(error) => {
+                eprintln!("api: session: {error}");
+                Err(StatusCode::INTERNAL_SERVER_ERROR)
+            }
+        }
+    }
+}
+
+/// The signed-in account, for a route that needs nothing else of its session
 pub(super) struct Account(pub(super) AccountId);
 
 impl FromRequestParts<AppState> for Account {
@@ -74,15 +102,8 @@ impl FromRequestParts<AppState> for Account {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let token = token(&parts.headers).ok_or(StatusCode::UNAUTHORIZED)?;
-        match account(&state.pool, token).await {
-            Ok(Some(account)) => Ok(Account(account)),
-            Ok(None) => Err(StatusCode::UNAUTHORIZED),
-            Err(error) => {
-                eprintln!("api: session: {error}");
-                Err(StatusCode::INTERNAL_SERVER_ERROR)
-            }
-        }
+        let session = Session::from_request_parts(parts, state).await?;
+        Ok(Account(session.account))
     }
 }
 

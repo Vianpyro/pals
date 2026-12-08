@@ -1,15 +1,17 @@
 //! The schedule of an activity, read from PostgreSQL on every access (ADR-0020)
 
-use content::{GroupWindow, Schedule, Window};
-use contracts::{AccountId, Id};
+use content::{Accommodation, GroupWindow, Schedule, Window};
+use contracts::Id;
 use sqlx::PgPool;
+
+use super::session::Session;
 
 // An activity without a row gets no window: closed by default
 pub(super) async fn read(
     pool: &PgPool,
+    session: &Session,
     space: &Id,
     activity: &Id,
-    account: AccountId,
 ) -> sqlx::Result<Schedule> {
     let rows = sqlx::query!(
         r#"
@@ -22,7 +24,7 @@ pub(super) async fn read(
         "#,
         space.as_str(),
         activity.as_str(),
-        account.uuid()
+        session.account.uuid()
     )
     .fetch_all(pool)
     .await?;
@@ -45,15 +47,44 @@ pub(super) async fn read(
         }
     }
 
+    // Only the session's own row: the API cannot read anyone else's accommodation (ADR-0020)
+    let accommodation = sqlx::query!(
+        r#"
+            SELECT extra_numerator, extra_denominator, extra_fixed_secs, start_shift_secs
+            FROM session_accommodation(sha256($1), $2)
+        "#,
+        session.token.as_bytes(),
+        space.as_str()
+    )
+    .fetch_optional(pool)
+    .await?;
+    schedule.accommodation = accommodation
+        .map(|row| {
+            Accommodation::from_columns(
+                row.extra_numerator,
+                row.extra_denominator,
+                row.extra_fixed_secs,
+                row.start_shift_secs,
+            )
+        })
+        .transpose()
+        .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+
     Ok(schedule)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures;
-    use content::Sitting;
-    use std::{assert_matches, time::SystemTime};
+    use crate::{
+        fixtures,
+        session::{self, Session},
+    };
+    use content::{ExtraTime, Sitting};
+    use std::{
+        assert_matches,
+        time::{Duration, SystemTime},
+    };
 
     // In log200, alice and bob are in g01 and carol in g02; dave is in g01 of log121 only
     async fn groups(pool: &PgPool) {
@@ -104,7 +135,10 @@ mod tests {
         let space = "log200".parse().unwrap();
         let sum = "sum".parse().unwrap();
         let account = fixtures::account(pool, student).await;
-        read(pool, &space, &sum, account).await.unwrap()
+        let token = session::open(pool, account).await.unwrap();
+        read(pool, &Session { account, token }, &space, &sum)
+            .await
+            .unwrap()
     }
 
     async fn is_open(pool: &PgPool, student: &str) -> bool {
@@ -192,5 +226,25 @@ mod tests {
         groups(&pool).await;
         schedule(&pool, Some("g01"), None, true).await;
         assert!(!is_open(&pool, "dave").await);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn reads_own_accommodation(pool: PgPool) {
+        sqlx::query("INSERT INTO accommodations (space, account, extra_fixed) VALUES ('log200', $1, '30 minutes')")
+            .bind(fixtures::account(&pool, "alice").await.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let alice = schedule_of(&pool, "alice").await.accommodation;
+        let half_hour = ExtraTime::Fixed(Duration::from_mins(30));
+        assert_eq!(
+            alice.map(|accommodation| accommodation.extra_time),
+            Some(half_hour)
+        );
+        assert_eq!(schedule_of(&pool, "bob").await.accommodation, None);
     }
 }
