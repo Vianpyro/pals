@@ -1241,6 +1241,27 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
+    async fn accommodated_author_waits(pool: PgPool) {
+        sqlx::query("INSERT INTO schedules (space, activity, opens_at) VALUES ('log200', 'quiz', now() - interval '70 minutes')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO accommodations (space, account, extra_numerator, extra_denominator) VALUES ('log200', $1, 1, 2)")
+            .bind(account(&pool, "etudiant1").await.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+        save_draft_in(&pool, "quiz", "etudiant1", "print(1)").await;
+        save_draft_in(&pool, "quiz", "etudiant2", "print(2)").await;
+        enqueue_finals_as_judge(&pool).await;
+        assert_eq!(final_authors(&pool).await, ["etudiant2"]);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
     async fn practice_gets_no_final(pool: PgPool) {
         closed_draft_in(&pool, "drill").await;
         assert_eq!(enqueue_finals_as_judge(&pool).await, 0);
