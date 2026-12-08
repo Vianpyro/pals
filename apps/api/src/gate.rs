@@ -7,7 +7,7 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use content::activity_exercise;
+use content::{Schedule, Seat, activity_exercise, activity_exercises};
 use contracts::{AccountId, Id};
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -41,34 +41,72 @@ pub(super) struct ExerciseKey {
     pub(super) exercise: Id,
 }
 
+#[derive(Deserialize)]
+pub(super) struct ActivityKey {
+    pub(super) space: Id,
+    pub(super) activity: Id,
+}
+
+pub(super) async fn drawn_exercises(
+    pool: &PgPool,
+    courses: &Path,
+    session: &Session,
+    key: &ActivityKey,
+) -> Result<Vec<Id>, StatusCode> {
+    seated(
+        pool,
+        courses,
+        session,
+        &key.space,
+        &key.activity,
+        |course_dir, seat, schedule| {
+            activity_exercises(course_dir, seat, schedule, SystemTime::now())
+        },
+    )
+    .await
+}
+
 pub(super) async fn open_exercise(
     pool: &PgPool,
     courses: &Path,
     session: &Session,
     key: &ExerciseKey,
 ) -> Result<PathBuf, StatusCode> {
-    let course_dir =
-        course_dir(pool, courses, &key.space, session.account, Capability::Run).await?;
+    seated(
+        pool,
+        courses,
+        session,
+        &key.space,
+        &key.activity,
+        |course_dir, seat, schedule| {
+            activity_exercise(course_dir, &key.exercise, seat, schedule, SystemTime::now())
+        },
+    )
+    .await
+}
 
-    let schedule = schedule::read(pool, session, &key.space, &key.activity)
+/// Reads through the session's seat in the activity: the course, its seat and its schedule
+async fn seated<T>(
+    pool: &PgPool,
+    courses: &Path,
+    session: &Session,
+    space: &Id,
+    activity: &Id,
+    read: impl FnOnce(&Path, Seat, &Schedule) -> io::Result<T>,
+) -> Result<T, StatusCode> {
+    let course_dir = course_dir(pool, courses, space, session.account, Capability::Run).await?;
+
+    let schedule = schedule::read(pool, session, space, activity)
         .await
         .map_err(|error| {
             eprintln!("api: schedule: {error}");
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
-    // Without a row the activity is closed: the same answer as an exercise outside the draw
     let seat = schedule
-        .seat(&key.space, &key.activity, session.account)
+        .seat(space, activity, session.account)
         .ok_or(StatusCode::FORBIDDEN)?;
 
-    activity_exercise(
-        &course_dir,
-        &key.exercise,
-        seat,
-        &schedule,
-        SystemTime::now(),
-    )
-    .map_err(status_of)
+    read(&course_dir, seat, &schedule).map_err(status_of)
 }
 
 pub(super) fn status_of(error: io::Error) -> StatusCode {

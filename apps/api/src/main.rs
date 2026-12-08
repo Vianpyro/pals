@@ -18,7 +18,7 @@ use contracts::{
     AccountId, Credentials, DirectoryId, Id, Identity, RunKind, Submission, Submitted, Work,
 };
 use directory::{Directory, SignInError};
-use gate::ExerciseKey;
+use gate::{ActivityKey, ExerciseKey};
 use kind::JobKind;
 use notify::Changed;
 use session::Session;
@@ -150,7 +150,10 @@ fn app(
         runs,
     };
     Router::new()
-        .route("/spaces/{space}/exercises", get(catalog::catalog))
+        .route("/events", get(events::events))
+        .route("/health", get(|| async { StatusCode::OK }))
+        .route("/sessions", post(sign_in).delete(sign_out))
+        .route("/spaces/{space}/activities/{activity}", get(activity))
         .route(
             "/spaces/{space}/activities/{activity}/exercises/{exercise}/cases",
             get(visible_cases),
@@ -167,9 +170,7 @@ fn app(
             "/spaces/{space}/activities/{activity}/exercises/{exercise}/submissions",
             get(runs::history),
         )
-        .route("/events", get(events::events))
-        .route("/health", get(|| async { StatusCode::OK }))
-        .route("/sessions", post(sign_in).delete(sign_out))
+        .route("/spaces/{space}/exercises", get(catalog::catalog))
         .route("/submissions", post(submit))
         .route("/submissions/{id}", get(runs::progress))
         .with_state(state)
@@ -214,6 +215,17 @@ async fn sign_out(
     }
     let cookie = format!("{}; Max-Age=0", session::cookie(""));
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]))
+}
+
+async fn activity(
+    session: Session,
+    State(pool): State<PgPool>,
+    State(courses): State<Arc<path::Path>>,
+    Path(key): Path<ActivityKey>,
+) -> Result<Json<Vec<Id>>, StatusCode> {
+    gate::drawn_exercises(&pool, &courses, &session, &key)
+        .await
+        .map(Json)
 }
 
 async fn statement(
@@ -784,6 +796,48 @@ mod tests {
         fs::write(product.join("statement.md"), "# Produit").unwrap();
         let (status, _) = get_statement(&pool, courses, &signed_in(&pool).await, "product").await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    async fn get_activity(pool: &PgPool, courses: PathBuf) -> (StatusCode, String) {
+        let router = app(pool.clone(), Directory::unreachable(), courses);
+        fetch(
+            router,
+            &signed_in(pool).await,
+            "/spaces/log200/activities/sum",
+        )
+        .await
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn open_activity_lists_draw(pool: PgPool) {
+        let courses = open_sum(&pool, "activity-open").await;
+        let expected = (StatusCode::OK, r#"["sum"]"#.to_owned());
+        assert_eq!(get_activity(&pool, courses).await, expected);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn closed_activity_is_forbidden(pool: PgPool) {
+        schedule_sum(&pool, "1 hour", None).await;
+        let courses = published_courses("activity-closed");
+        assert_eq!(get_activity(&pool, courses).await.0, StatusCode::FORBIDDEN);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn unscheduled_activity_forbidden(pool: PgPool) {
+        let courses = published_courses("activity-unscheduled");
+        assert_eq!(get_activity(&pool, courses).await.0, StatusCode::FORBIDDEN);
     }
 
     async fn get_cases(pool: &PgPool, courses: PathBuf) -> Response {

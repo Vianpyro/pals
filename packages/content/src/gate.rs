@@ -8,7 +8,7 @@ use std::{
 
 use contracts::{AccountId, Id};
 
-use crate::{Activity, Schedule, Sitting, active_release, activity, exercise::exercise_dir};
+use crate::{Schedule, Sitting, active_release, activity, exercise::exercise_dir};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Seat<'a> {
@@ -18,6 +18,19 @@ pub struct Seat<'a> {
     pub student: AccountId,
 }
 
+pub fn activity_exercises(
+    course_dir: &Path,
+    seat: Seat,
+    schedule: &Schedule,
+    now: SystemTime,
+) -> io::Result<Vec<Id>> {
+    let activity = activity(course_dir, seat.activity)?;
+    schedule
+        .is_open(&activity, now)
+        .ok_or_else(|| closed(seat.activity))?;
+    Ok(activity.draw(seat).into_iter().cloned().collect())
+}
+
 pub fn activity_exercise(
     course_dir: &Path,
     exercise: &Id,
@@ -25,30 +38,16 @@ pub fn activity_exercise(
     schedule: &Schedule,
     now: SystemTime,
 ) -> io::Result<PathBuf> {
-    let activity = activity(course_dir, seat.activity)?;
-    activity
-        .draw(seat)
-        .contains(&exercise)
+    activity_exercises(course_dir, seat, schedule, now)?
+        .contains(exercise)
         .ok_or_else(|| closed(exercise))?;
-    open_exercise(course_dir, exercise, &activity, schedule, now)
-}
-
-fn open_exercise(
-    course_dir: &Path,
-    id: &Id,
-    activity: &Activity,
-    schedule: &Schedule,
-    now: SystemTime,
-) -> io::Result<PathBuf> {
-    let dir = exercise_dir(&active_release(course_dir)?, id)?;
-    schedule.is_open(activity, now).ok_or_else(|| closed(id))?;
-    Ok(dir)
+    exercise_dir(&active_release(course_dir)?, exercise)
 }
 
 fn closed(id: &Id) -> io::Error {
     io::Error::new(
         io::ErrorKind::PermissionDenied,
-        format!("exercise {:?} is closed", id.as_str()),
+        format!("{:?} is closed", id.as_str()),
     )
 }
 
@@ -78,15 +77,35 @@ mod tests {
         }
     }
 
-    fn weekly(course: &Path, exercise: &str, schedule: &Schedule) -> io::Result<PathBuf> {
+    fn on_weekly<T>(read: impl FnOnce(Seat) -> T) -> T {
         let (space, weekly) = (id("log200-a26"), id("weekly"));
-        let seat = Seat {
+        read(Seat {
             space: &space,
             activity: &weekly,
             sitting: Sitting::Space,
             student: student(1),
-        };
-        activity_exercise(course, &id(exercise), seat, schedule, UNIX_EPOCH)
+        })
+    }
+
+    fn weekly(course: &Path, exercise: &str, schedule: &Schedule) -> io::Result<PathBuf> {
+        on_weekly(|seat| activity_exercise(course, &id(exercise), seat, schedule, UNIX_EPOCH))
+    }
+
+    #[test]
+    fn open_activity_lists_draw() {
+        let course = course_with_activity("gate-draw", ACTIVITY);
+        let drawn = on_weekly(|seat| activity_exercises(&course, seat, &open(), UNIX_EPOCH));
+        assert_eq!(drawn.unwrap(), [id("a"), id("d"), id("c")]);
+    }
+
+    #[test]
+    fn closed_activity_lists_nothing() {
+        let course = course_with_activity("gate-draw-closed", ACTIVITY);
+        let closed = Schedule::default();
+        assert_matches!(
+            on_weekly(|seat| activity_exercises(&course, seat, &closed, UNIX_EPOCH)),
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied
+        );
     }
 
     #[test]
