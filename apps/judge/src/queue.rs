@@ -1,10 +1,13 @@
 //! Jobs claimed from the PostgreSQL queue (ADR-0001)
 
 use std::{
+    io,
+    path::Path,
     pin::pin,
     time::{Duration, SystemTime},
 };
 
+use content::Activity;
 use contracts::AccountId;
 use sqlx::{
     PgConnection,
@@ -202,44 +205,71 @@ pub async fn fail(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<bool
         .await
 }
 
-pub async fn enqueue_finals(connection: &mut PgConnection) -> sqlx::Result<i32> {
+pub async fn enqueue_finals(connection: &mut PgConnection, courses: &Path) -> sqlx::Result<i32> {
     let candidates = sqlx::query!(
-        r#"SELECT space AS "space!", activity AS "activity!", author as "author!" FROM final_candidates()"#
+        r#"
+            SELECT space AS "space!", course AS "course!", activity AS "activity!", authors AS "authors!"
+            FROM final_candidates()
+        "#
     )
     .fetch_all(&mut *connection)
     .await?;
 
     let now = SystemTime::now();
     let mut queued = 0;
-    // Shortcut: one schedule read per candidate on every idel poll; batch them when practice drafts grow
     for candidate in candidates {
-        let schedule = read_schedule(
-            connection,
-            &candidate.space,
-            &candidate.activity,
-            candidate.author.into(),
-        )
-        .await?;
+        let activity = match final_activity(courses, &candidate.course, &candidate.activity) {
+            Ok(activity) => activity,
+            // A row that names no activity opens nothing (ADR-0044)
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                eprintln!("judge: finals of {}: {error}", candidate.activity);
+                continue;
+            }
+        };
+        if !activity.has_final_submission() {
+            continue;
+        }
 
-        if schedule.has_closed(now) {
-            queued += sqlx::query_scalar!(
-                r#"SELECT enqueue_final($1, $2, $3) AS "queued!""#,
-                candidate.space,
-                candidate.activity,
-                candidate.author
+        // Shortcut: one schedule read per author on every idle poll; batch them when drafts grow
+        for author in candidate.authors {
+            let schedule = read_schedule(
+                connection,
+                &candidate.space,
+                &candidate.activity,
+                author.into(),
             )
-            .fetch_one(&mut *connection)
             .await?;
+            if schedule.has_closed(now) {
+                queued += sqlx::query_scalar!(
+                    r#"SELECT enqueue_final($1, $2, $3) AS "queued!""#,
+                    candidate.space,
+                    candidate.activity,
+                    author
+                )
+                .fetch_one(&mut *connection)
+                .await?;
+            }
         }
     }
 
     Ok(queued)
 }
 
+fn final_activity(courses: &Path, course: &str, activity: &str) -> io::Result<Activity> {
+    let id = activity
+        .parse()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    content::activity(&courses.join(course), &id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{TestResult, fixtures::account};
+    use crate::{
+        TestResult,
+        fixtures::{account, courses},
+    };
     use serde_json::{Value, json};
     use sqlx::{PgPool, Postgres, Transaction};
 
@@ -383,7 +413,7 @@ mod tests {
 
     async fn enqueue_finals_as_judge(pool: &PgPool) -> i32 {
         let mut transaction = begin_as(pool, AS_JUDGE).await;
-        let queued = enqueue_finals(&mut transaction).await.unwrap();
+        let queued = enqueue_finals(&mut transaction, courses()).await.unwrap();
         transaction.commit().await.unwrap();
         queued
     }
@@ -1181,6 +1211,35 @@ mod tests {
         save_draft_in(&pool, "sum", "etudiant1", "print(1)").await;
         save_draft_in(&pool, "weekly", "etudiant1", "print(2)").await;
         assert_eq!(enqueue_finals_as_judge(&pool).await, 2);
+    }
+
+    async fn closed_draft_in(pool: &PgPool, activity: &str) {
+        sqlx::query("INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200', $1, now() - interval '1 day', now() - interval '1 minute')")
+            .bind(activity)
+            .execute(pool)
+            .await
+            .unwrap();
+        save_draft_in(pool, activity, "etudiant1", "print(1)").await;
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn practice_gets_no_final(pool: PgPool) {
+        closed_draft_in(&pool, "drill").await;
+        assert_eq!(enqueue_finals_as_judge(&pool).await, 0);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn unknown_activity_no_final(pool: PgPool) {
+        closed_draft_in(&pool, "ghost").await;
+        assert_eq!(enqueue_finals_as_judge(&pool).await, 0);
     }
 
     #[sqlx::test(

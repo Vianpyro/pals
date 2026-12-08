@@ -46,7 +46,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
 
         let Some(job) = claim(&mut connection).await? else {
-            if enqueue_finals(&mut connection).await? == 0 {
+            if enqueue_finals(&mut connection, courses.as_ref()).await? == 0 {
                 time::sleep(POLL).await;
             }
             continue;

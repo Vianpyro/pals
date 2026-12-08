@@ -8,13 +8,14 @@ RETURNS boolean
 LANGUAGE sql IMMUTABLE STRICT
 RETURN jsonb_path_exists(work, '$ ? (exists(@.files[*] ? (@.source != "")) || exists(@.selected[*]))');
 
--- A row of the activity has closed, the student's own row may not have
+-- Each activity with a judgeable draft and no final yet, and its authors: the judge applies the window rule (ADR-0044)
 CREATE FUNCTION final_candidates()
-RETURNS TABLE (space text, activity text, author uuid)
+RETURNS TABLE (space text, course text, activity text, authors uuid[])
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 BEGIN ATOMIC
-    SELECT DISTINCT drafts.space::text, drafts.activity::text, drafts.author
+    SELECT drafts.space::text, spaces.course::text, drafts.activity::text, array_agg(DISTINCT drafts.author)
     FROM public.drafts
+    JOIN public.spaces ON spaces.id = drafts.space
     WHERE public.judgeable(drafts.work)
         AND EXISTS (
             SELECT FROM public.schedules
@@ -25,7 +26,8 @@ BEGIN ATOMIC
             SELECT FROM public.jobs
                 WHERE jobs.kind = 'final' AND jobs.author = drafts.author AND jobs.space = drafts.space
                 AND jobs.activity = drafts.activity AND jobs.exercise = drafts.exercise
-        );
+        )
+    GROUP BY drafts.space, spaces.course, drafts.activity;
 END;
 
 CREATE FUNCTION enqueue_final(space text, activity text, author uuid)
