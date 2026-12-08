@@ -1,5 +1,6 @@
 //! Validation, public projection and releases of a course's content (ADR-0005)
 
+mod activities;
 mod cases;
 mod exercises;
 mod import_report;
@@ -8,6 +9,7 @@ mod release;
 mod statement;
 mod suites;
 
+pub use activities::activities;
 pub use cases::visible_cases_json;
 pub use exercises::exercises;
 pub use import_report::no_import_report;

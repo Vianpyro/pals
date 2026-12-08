@@ -1,6 +1,6 @@
 //! An activity: the exercises a student is given, in which order (ADR-0044)
 
-use std::{collections::HashSet, fs, io, num::NonZeroU32, path::Path};
+use std::{collections::HashSet, fs, io, num::NonZeroU32, path::Path, str::FromStr};
 
 use contracts::{AccountId, Id};
 use serde::Deserialize;
@@ -63,6 +63,14 @@ pub struct Activity {
     order: Order,
     slots: Vec<Slot>,
     grading: Grading,
+}
+
+impl FromStr for Activity {
+    type Err = toml::de::Error;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        toml::from_str(text)
+    }
 }
 
 impl TryFrom<ActivityFile> for Activity {
@@ -136,6 +144,10 @@ impl Activity {
 
     pub fn minutes(&self) -> Option<NonZeroU32> {
         self.minutes
+    }
+
+    pub fn exercises(&self) -> impl Iterator<Item = &Id> {
+        self.slots.iter().flat_map(|slot| &slot.pool)
     }
 
     pub fn has_final_submission(&self) -> bool {
@@ -219,9 +231,11 @@ pub fn activity(course_dir: &Path, id: &Id) -> io::Result<Activity> {
         .join("activities")
         .join(format!("{}.toml", id.as_str()));
     let text = fs::read_to_string(file)?;
-    let activity: Activity = toml::from_str(&text).map_err(|error| invalid(&error.to_string()))?;
+    let activity = text
+        .parse::<Activity>()
+        .map_err(|error| invalid(&error.to_string()))?;
 
-    for exercise in activity.slots.iter().flat_map(|slot| &slot.pool) {
+    for exercise in activity.exercises() {
         exercise_dir(&release, exercise)?;
     }
 
@@ -552,5 +566,19 @@ mod tests {
         let points = with_points(["points = 1", "points = 1", "points = 1"]);
         let text = format!("scale = [0, 50, 90, 100]\n{points}");
         assert_kind(read("activity-both", &text), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn text_parses_without_release() {
+        let activity: Activity = "title = \"Sum\"\n[[slots]]\npool = [\"z\"]\n"
+            .parse()
+            .unwrap();
+        assert_eq!(names(activity.exercises().collect()), ["z"]);
+    }
+
+    #[test]
+    fn exercises_cover_every_pool() {
+        let activity = read("activity-exercises", VALID).unwrap();
+        assert_eq!(names(activity.exercises().collect()), ["a", "b", "c", "d"]);
     }
 }

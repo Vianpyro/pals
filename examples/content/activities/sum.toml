@@ -1,0 +1,4 @@
+title = "Somme"
+
+[[slots]]
+pool = ["sum"]

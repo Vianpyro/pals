@@ -8,14 +8,15 @@ use std::{
 
 use content::{CASES, SUITES};
 
-use crate::{exercises, no_import_report, statement, unit_suites, visible_cases_json};
+use crate::{activities, exercises, no_import_report, statement, unit_suites, visible_cases_json};
 
 pub type Projection = BTreeMap<PathBuf, Vec<u8>>;
 
 pub fn projection(content: &Path) -> io::Result<Projection> {
-    let mut files = Projection::new();
+    let exercises = exercises(content)?;
+    let mut files = activities(content, &exercises)?;
 
-    for exercise in exercises(content)?.into_values() {
+    for exercise in exercises.into_values() {
         no_import_report(&exercise)?;
         let file = statement(&exercise)?;
         let published = file.strip_prefix(content).map_err(io::Error::other)?;
@@ -47,11 +48,12 @@ mod tests {
     }
 
     #[test]
-    fn statement_and_cases_are_projected() {
+    fn activities_and_cases_projected() {
         let files = projection(example_content()).unwrap();
         assert_eq!(
             files.keys().map(PathBuf::as_path).collect::<Vec<_>>(),
             [
+                Path::new("activities/sum.toml"),
                 Path::new("exercises/sum/cases.json"),
                 Path::new("exercises/sum/statement.md")
             ]
@@ -70,6 +72,7 @@ mod tests {
     #[test]
     fn unit_tests_are_published() {
         let content = crate::fixtures::temp_dir("projection-units");
+        fs::create_dir_all(content.join("activities")).unwrap();
         let exercise = content.join("exercises/calc");
         fs::create_dir_all(exercise.join("assessment/c/hidden")).unwrap();
         fs::write(exercise.join("statement.md"), "# Calc").unwrap();
