@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime};
 
 use contracts::{AccountId, Id};
 
-use crate::{Activity, Sitting};
+use crate::{Activity, Seat, Sitting};
 
 #[derive(Debug, Clone)]
 pub struct GroupWindow {
@@ -56,6 +56,20 @@ impl Schedule {
         self.window(activity)
             .and_then(|window| window.closes_at)
             .is_some_and(|closes_at| closes_at <= now)
+    }
+
+    pub fn seat<'a>(
+        &'a self,
+        space: &'a Id,
+        activity: &'a Id,
+        student: AccountId,
+    ) -> Option<Seat<'a>> {
+        Some(Seat {
+            space,
+            activity,
+            sitting: self.sitting(student)?,
+            student,
+        })
     }
 
     pub fn sitting(&self, student: AccountId) -> Option<Sitting<'_>> {
@@ -131,6 +145,20 @@ mod tests {
             ..Default::default()
         };
         assert_matches!(schedule.sitting(student(1)), Some(Sitting::Space));
+    }
+
+    #[test]
+    fn seat_takes_its_sitting() {
+        let (space, weekly) = ("log200".parse().unwrap(), "weekly".parse().unwrap());
+        let schedule = Schedule {
+            group: g01(between(0, 10)),
+            ..Default::default()
+        };
+        assert_matches!(
+            schedule.seat(&space, &weekly, student(1)),
+            Some(Seat { sitting: Sitting::Group(id), .. }) if id.as_str() == "g01"
+        );
+        assert_matches!(Schedule::default().seat(&space, &weekly, student(1)), None);
     }
 
     #[test]

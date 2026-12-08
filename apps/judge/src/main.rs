@@ -10,7 +10,7 @@ use std::{
 };
 
 use content::{
-    Family, Schedule, Suite, Suites, Visibility, VisibleCases, accessible_exercise,
+    Family, Schedule, Suite, Suites, Visibility, VisibleCases, activity_exercise,
     assessment::{Case, read_assessment},
     published_suites, read_manifest,
 };
@@ -54,7 +54,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
         // A database error stops the judge: the job is reclaimed once its lease expires
         let schedule =
-            read_schedule(&mut connection, &job.space, &job.exercise, job.author).await?;
+            read_schedule(&mut connection, &job.space, &job.activity, job.author).await?;
 
         // Job cannot be judged: failed so it is never reclaimed
         let exercise = match exercise(content.as_ref(), courses.as_ref(), &job, &schedule) {
@@ -301,12 +301,18 @@ fn exercise(
     job: &Job,
     schedule: &Schedule,
 ) -> io::Result<Exercise> {
+    let space = id(&job.space)?;
     let course = id(&job.course)?;
+    let activity = id(&job.activity)?;
     let exercise = id(&job.exercise)?;
 
-    let released = accessible_exercise(
+    let seat = schedule
+        .seat(&space, &activity, job.author)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "no sitting"))?;
+    let released = activity_exercise(
         &courses.join(course.as_str()),
         &exercise,
+        seat,
         schedule,
         job.enqueued_at.into(),
     )?;
@@ -444,6 +450,7 @@ mod tests {
             kind: JobKind::Check,
             space: "log200".to_string(),
             course: "log200".to_string(),
+            activity: "sum".to_string(),
             exercise: exercise.into(),
             author: Uuid::default().into(),
             work: work.to_string(),
@@ -657,6 +664,14 @@ mod tests {
     }
 
     #[test]
+    fn undrawn_exercise_is_denied() {
+        let (content, courses) = log200("undrawn");
+        let job = job("python", "product", "print(3)");
+        let result = exercise(&content, &courses, &job, &closing_after(60));
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
     fn closed_choice_item_is_denied() {
         let (content, courses) = log200("choice-after-closing");
         let result = exercise(&content, &courses, &final_answer(), &closing_after(10));
@@ -748,16 +763,13 @@ mod tests {
     }
 
     #[test]
-    fn unpublished_exercise_is_not_found() {
+    fn unpublished_activity_not_found() {
         let (content, courses) = log200("unpublished");
-        let packs = packs();
-        let result = prepare_job(
-            &packs,
-            &content,
-            &courses,
-            &job("python", "missing", ""),
-            &closing_after(60),
-        );
+        let job = Job {
+            activity: "missing".to_string(),
+            ..job("python", "sum", "")
+        };
+        let result = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
         assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::NotFound);
     }
 

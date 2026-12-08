@@ -24,6 +24,7 @@ pub struct Job {
     pub kind: JobKind,
     pub space: String,
     pub course: String,
+    pub activity: String,
     pub exercise: String,
     pub author: AccountId,
     /// A `contracts::Work`, parsed by the judge: it does not trust the queue (ADR-0041)
@@ -42,6 +43,7 @@ pub async fn claim(connection: &mut PgConnection) -> sqlx::Result<Option<Job>> {
                 kind AS "kind!: JobKind",
                 space AS "space!: String",
                 course AS "course!: String",
+                activity AS "activity!: String",
                 exercise AS "exercise!: String",
                 author AS "author!",
                 work::text AS "work!",
@@ -1302,6 +1304,7 @@ mod tests {
         assert_eq!(enqueue_finals_as_judge(&pool).await, 1);
         let mut transaction = begin_as(&pool, AS_JUDGE).await;
         let job = claim(&mut transaction).await.unwrap().unwrap();
+        assert_eq!(job.activity, "sum");
         assert_eq!(serde_json::from_str::<Value>(&job.work).unwrap(), picked);
     }
 
