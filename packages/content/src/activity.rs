@@ -6,10 +6,20 @@ use contracts::{AccountId, Id};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::{Seat, Title, active_release, exercise::exercise_dir};
+use crate::{
+    Final, Grade, Seat, Title, active_release,
+    exercise::exercise_dir,
+    grade::{Grading, solves},
+};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct SlotFile {
+    pool: Vec<Id>,
+    points: Option<NonZeroU32>,
+}
+
+#[derive(Debug)]
 struct Slot {
     pool: Vec<Id>,
 }
@@ -33,14 +43,72 @@ enum Order {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Activity {
+pub struct ActivityFile {
     title: Title,
     minutes: Option<NonZeroU32>,
     #[serde(default)]
     draw: Draw,
     #[serde(default)]
     order: Order,
+    scale: Option<Vec<u8>>,
+    slots: Vec<SlotFile>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(try_from = "ActivityFile")]
+pub struct Activity {
+    title: Title,
+    minutes: Option<NonZeroU32>,
+    draw: Draw,
+    order: Order,
     slots: Vec<Slot>,
+    grading: Grading,
+}
+
+impl TryFrom<ActivityFile> for Activity {
+    type Error = &'static str;
+
+    fn try_from(file: ActivityFile) -> Result<Self, Self::Error> {
+        (!file.slots.is_empty()).ok_or("an activity has no slot")?;
+        let mut seen = HashSet::new();
+        for slot in &file.slots {
+            (!slot.pool.is_empty()).ok_or("a pool is empty")?;
+            for exercise in &slot.pool {
+                seen.insert(exercise).ok_or("an exercise is in two pools")?;
+            }
+        }
+        let grading = grading(file.scale, &file.slots)?;
+
+        Ok(Self {
+            title: file.title,
+            minutes: file.minutes,
+            draw: file.draw,
+            order: file.order,
+            slots: file
+                .slots
+                .into_iter()
+                .map(|slot| Slot { pool: slot.pool })
+                .collect(),
+            grading,
+        })
+    }
+}
+
+fn grading(scale: Option<Vec<u8>>, slots: &[SlotFile]) -> Result<Grading, &'static str> {
+    let points: Option<Vec<NonZeroU32>> = slots.iter().map(|slot| slot.points).collect();
+    let unpointed = slots.iter().all(|slot| slot.points.is_none());
+    match (scale, points) {
+        (None, _) if unpointed => Ok(Grading::Practice),
+        (None, Some(points)) => Ok(Grading::Points(points)),
+        (None, None) => Err("either every slot has points, or none"),
+        (Some(scale), _) if unpointed => {
+            let fits = scale.len() == slots.len() + 1
+                && scale.is_sorted()
+                && scale.iter().all(|grade| *grade <= 100);
+            fits.then_some(Grading::Scale(scale)).ok_or("a scale gives a grade out of 100 for each number of slots solved, never decreasing")
+        }
+        (Some(_), _) => Err("an activity has a scale or points, not both"),
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -68,6 +136,10 @@ impl Activity {
 
     pub fn minutes(&self) -> Option<NonZeroU32> {
         self.minutes
+    }
+
+    pub fn has_final_submission(&self) -> bool {
+        !matches!(self.grading, Grading::Practice)
     }
 
     /// One exercise per slot, in slot order: what staff see of a sitting
@@ -111,6 +183,22 @@ impl Activity {
         }
         drawn
     }
+
+    /// Graded on the sitting's slots, so each final meets its slot's points
+    pub fn grade(&self, seat: Seat<'_>, mut final_of: impl FnMut(&Id) -> Final) -> Grade {
+        if !self.has_final_submission() {
+            return Grade::Ungraded;
+        }
+        let mut solved = Vec::with_capacity(self.slots.len());
+        for exercise in self.drawn(seat) {
+            match final_of(exercise) {
+                Final::Missing => solved.push(false),
+                Final::Pending | Final::Failed => return Grade::Pending,
+                Final::Judged(verdicts) => solved.push(solves(&verdicts)),
+            }
+        }
+        self.grading.grade(&solved)
+    }
 }
 
 // Recomputed on every request, never stored: SHA-256, not DefaultHasher, so the draw never changes (ADR-0043)
@@ -133,15 +221,8 @@ pub fn activity(course_dir: &Path, id: &Id) -> io::Result<Activity> {
     let text = fs::read_to_string(file)?;
     let activity: Activity = toml::from_str(&text).map_err(|error| invalid(&error.to_string()))?;
 
-    (!activity.slots.is_empty()).ok_or_else(|| invalid("an activity has not slot"))?;
-    let mut seen = HashSet::new();
-    for slot in &activity.slots {
-        (!slot.pool.is_empty()).ok_or_else(|| invalid("a pool is empty"))?;
-        for exercise in &slot.pool {
-            seen.insert(exercise)
-                .ok_or_else(|| invalid("an exercise is in two pools"))?;
-            exercise_dir(&release, exercise)?;
-        }
+    for exercise in activity.slots.iter().flat_map(|slot| &slot.pool) {
+        exercise_dir(&release, exercise)?;
     }
 
     Ok(activity)
@@ -155,6 +236,7 @@ fn invalid(reason: &str) -> io::Error {
 mod tests {
     use super::*;
     use crate::fixtures::{ACTIVITY as VALID, course_with_activity as course, student};
+    use contracts::CaseVerdict;
     use std::assert_matches;
 
     fn id(value: &str) -> Id {
@@ -191,6 +273,29 @@ mod tests {
     fn slots(activity: &Activity, group: &str) -> Vec<String> {
         let (space, weekly, group) = (id("log200-a26"), id("weekly"), id(group));
         names(activity.drawn(seat(&space, &weekly, &group, student(0))))
+    }
+
+    fn graded(activity: &Activity, final_of: impl FnMut(&Id) -> Final) -> Grade {
+        let (space, weekly, group) = (id("log200-a26"), id("weekly"), id("01"));
+        activity.grade(seat(&space, &weekly, &group, student(1)), final_of)
+    }
+
+    fn solved<'a>(exercises: &'a [&str]) -> impl FnMut(&Id) -> Final + 'a {
+        |exercise| match exercises.contains(&exercise.as_str()) {
+            true => Final::Judged(vec![CaseVerdict::Passed]),
+            false => Final::Missing,
+        }
+    }
+
+    fn with_points(points: [&str; 3]) -> String {
+        let mut text = VALID.to_owned();
+        for (pool, points) in [r#"["a", "b"]"#, r#"["c"]"#, r#"["d"]"#]
+            .into_iter()
+            .zip(points)
+        {
+            text = text.replace(pool, &format!("{pool}\n{points}"));
+        }
+        text
     }
 
     #[track_caller]
@@ -355,5 +460,97 @@ mod tests {
             Sitting::Student(student(1)).seed()
         );
         assert_ne!(Sitting::Space.seed(), Sitting::Student(student(1)).seed());
+    }
+
+    #[test]
+    fn practice_takes_no_final() {
+        let activity = read("activity-practice", VALID).unwrap();
+        assert!(!activity.has_final_submission());
+        assert_eq!(graded(&activity, solved(&["c"])), Grade::Ungraded);
+    }
+
+    #[test]
+    fn scale_takes_a_final() {
+        let text = format!("scale = [0, 50, 90, 100]\n{VALID}");
+        let activity = read("activity-scale", &text).unwrap();
+        assert!(activity.has_final_submission());
+    }
+
+    #[test]
+    fn scale_counts_solved_slots() {
+        let text = format!("scale = [0, 50, 90, 100]\n{VALID}");
+        let activity = read("activity-scale-grade", &text).unwrap();
+        assert_eq!(graded(&activity, solved(&[])), Grade::Graded(0.0));
+        assert_eq!(graded(&activity, solved(&["d"])), Grade::Graded(50.0));
+        assert_eq!(graded(&activity, solved(&["c", "d"])), Grade::Graded(90.0));
+        assert_eq!(
+            graded(&activity, solved(&["a", "b", "c", "d"])),
+            Grade::Graded(100.0)
+        );
+    }
+
+    #[test]
+    fn pending_final_blocks_grade() {
+        let text = format!("scale = [0, 50, 90, 100]\n{VALID}");
+        let activity = read("activity-pending", &text).unwrap();
+        for blocking in [Final::Pending, Final::Failed] {
+            let mut blocking = Some(blocking);
+            let grade = graded(&activity, |exercise| match exercise.as_str() {
+                "c" => blocking.take().unwrap(),
+                _ => Final::Judged(vec![CaseVerdict::Passed]),
+            });
+            assert_eq!(grade, Grade::Pending);
+        }
+    }
+
+    #[test]
+    fn points_weigh_their_slot() {
+        let text = with_points(["points = 1", "points = 1", "points = 2"]);
+        let activity = read("activity-points", &text).unwrap();
+        assert!(activity.has_final_submission());
+        assert_eq!(graded(&activity, solved(&["c", "d"])), Grade::Graded(75.0));
+    }
+
+    #[test]
+    fn short_scale_is_refused() {
+        let text = format!("scale = [0, 50, 100]\n{VALID}");
+        assert_kind(
+            read("activity-short-scale", &text),
+            io::ErrorKind::InvalidData,
+        );
+    }
+
+    #[test]
+    fn falling_scale_is_refused() {
+        let text = format!("scale = [0, 90, 50, 100]\n{VALID}");
+        assert_kind(read("activity-falling", &text), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn scale_over_100_is_refused() {
+        let text = format!("scale = [0, 50, 90, 101]\n{VALID}");
+        assert_kind(read("activity-over-100", &text), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn partial_points_are_refused() {
+        let text = with_points(["points = 1", "", ""]);
+        assert_kind(read("activity-partial", &text), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn zero_points_are_refused() {
+        let text = with_points(["points = 0", "points = 1", "points = 1"]);
+        assert_kind(
+            read("activity-zero-points", &text),
+            io::ErrorKind::InvalidData,
+        );
+    }
+
+    #[test]
+    fn scale_and_points_refused() {
+        let points = with_points(["points = 1", "points = 1", "points = 1"]);
+        let text = format!("scale = [0, 50, 90, 100]\n{points}");
+        assert_kind(read("activity-both", &text), io::ErrorKind::InvalidData);
     }
 }
