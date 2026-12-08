@@ -43,5 +43,7 @@ CREATE TABLE member_roles (
     FOREIGN KEY (space, role) REFERENCES roles ON DELETE CASCADE
 );
 
---  API: checks a capability in a space on every access
+-- API: checks a capability in a space on every access
 GRANT SELECT ON member_roles, role_capabilities TO api;
+-- API: maps a space to its content directory
+GRANT SELECT ON spaces TO api;
