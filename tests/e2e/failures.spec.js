@@ -2,14 +2,15 @@
 // The page itself still comes from nginx, with its CSP.
 import { expect, test } from "./fixtures.js";
 
-const CATALOG = "**/api/spaces/log200-a26/exercises";
-const EXERCISE = "**/api/spaces/log200-a26/activities/sum/exercises/sum";
+const CATALOG = "**/api/spaces/log200-a26/activities";
+const EXERCISE = `${CATALOG}/sum/exercises/sum`;
 const DRAFT = `${EXERCISE}/draft`;
 
 // A signed-in student with the sum exercise open, every API answer simulated
 async function openSumWithFakeApi(page) {
     await page.route("**/api/**", (route) => route.fulfill({ status: 401 }));
-    await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", open: true, opens_at: null, closes_at: null }] }));
+    await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }] }));
+    await page.route(`${CATALOG}/sum`, (route) => route.fulfill({ json: ["sum"] }));
     await page.route(`${EXERCISE}/statement`, (route) => route.fulfill({ body: "Lire deux entiers." }));
     await page.route(`${EXERCISE}/cases`, (route) => route.fulfill({ json: [] }));
     await page.route(`${EXERCISE}/submissions`, (route) => route.fulfill({ json: [] }));
@@ -17,6 +18,7 @@ async function openSumWithFakeApi(page) {
         route.fulfill({ json: route.request().method() === "GET" ? { revision: 0, work: null } : { revision: 1 } }),
     );
     await page.goto("/");
+    await page.getByRole("button", { name: "Somme" }).click();
     await page.getByRole("button", { name: "sum" }).click();
     await expect(page.getByText("Lire deux entiers.")).toBeVisible();
 }

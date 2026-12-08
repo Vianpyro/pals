@@ -170,7 +170,7 @@ fn app(
             "/spaces/{space}/activities/{activity}/exercises/{exercise}/submissions",
             get(runs::history),
         )
-        .route("/spaces/{space}/exercises", get(catalog::catalog))
+        .route("/spaces/{space}/activities", get(catalog::catalog))
         .route("/submissions", post(submit))
         .route("/submissions/{id}", get(runs::progress))
         .with_state(state)
@@ -1582,17 +1582,22 @@ mod tests {
             .await
             .unwrap();
         let courses = published_courses("catalog");
-        fs::create_dir_all(courses.join("log200/releases/abc123/exercises/product")).unwrap();
+        let product = "title = \"Produit\"\n[[slots]]\npool = [\"product\"]\n";
+        fs::write(
+            courses.join("log200/releases/abc123/activities/product.toml"),
+            product,
+        )
+        .unwrap();
 
         let router = app(pool.clone(), Directory::unreachable(), courses);
         let cookie = signed_in(&pool).await;
         assert_eq!(
-            fetch(router, &cookie, "/spaces/log200/exercises").await,
+            fetch(router, &cookie, "/spaces/log200/activities").await,
             (
                 StatusCode::OK,
                 concat!(
-                    r#"[{"id":"product","open":false,"opens_at":null,"closes_at":null},"#,
-                    r#"{"id":"sum","open":true,"opens_at":"2000-01-01T00:00:00Z","closes_at":null}]"#
+                    r#"[{"id":"product","title":"Produit","open":false,"opens_at":null,"closes_at":null},"#,
+                    r#"{"id":"sum","title":"Somme","open":true,"opens_at":"2000-01-01T00:00:00Z","closes_at":null}]"#
                 )
                 .to_string()
             )
@@ -1611,7 +1616,7 @@ mod tests {
             published_courses("catalog-anonymous"),
         );
         assert_eq!(
-            fetch(router, "", "/spaces/log200/exercises").await.0,
+            fetch(router, "", "/spaces/log200/activities").await.0,
             StatusCode::UNAUTHORIZED
         );
     }
@@ -1689,7 +1694,7 @@ mod tests {
         let router = app(pool.clone(), Directory::unreachable(), courses);
         let cookie = signed_in_without_role(&pool, "visiteur").await;
         assert_eq!(
-            fetch(router, &cookie, "/spaces/log200/exercises").await.0,
+            fetch(router, &cookie, "/spaces/log200/activities").await.0,
             StatusCode::FORBIDDEN
         );
     }

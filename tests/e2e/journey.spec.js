@@ -7,7 +7,8 @@ const SOLUTION = "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n";
 const VERDICT = { timeout: 60_000 };
 
 async function openSum(page) {
-    await page.getByRole("button", { name: "sum" }).click();
+    await page.getByRole("button", { name: "Somme" }).click();
+    await page.getByRole("list", { name: "Somme" }).getByRole("button", { name: "sum" }).click();
     await expect(page.getByText("Lire deux entiers sur une ligne")).toBeVisible();
 }
 
@@ -17,7 +18,7 @@ test("the sign-in form and the catalog are accessible", async ({ page, student }
     await expectAccessible(page);
 
     await signIn(page, student);
-    await expect(page.getByRole("list", { name: "Exercices" }).getByRole("button", { name: "sum" })).toBeEnabled();
+    await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Somme" })).toBeEnabled();
     await expectAccessible(page);
 });
 

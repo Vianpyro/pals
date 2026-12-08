@@ -67,12 +67,12 @@ const at = "2026-01-01T09:00:00Z";
 const now = new Date("2026-01-01T08:00:00Z");
 
 test("an open exercise shows when it closes, or nothing when it never does", () => {
-    assert.equal(availabilityText(t, { id: "sum", open: true, opens_at: null, closes_at: at }, now), `catalog.until {"at":${JSON.stringify(new Date(at))}}`);
-    assert.equal(availabilityText(t, { id: "sum", open: true, opens_at: null, closes_at: null }, now), "");
+    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: true, opens_at: null, closes_at: at }, now), `catalog.until {"at":${JSON.stringify(new Date(at))}}`);
+    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }, now), "");
 });
 
 test("a locked exercise says when it opens, that it closed, or that it has no date", () => {
-    assert.equal(availabilityText(t, { id: "sum", open: false, opens_at: at, closes_at: null }, now), `catalog.opensOn {"at":${JSON.stringify(new Date(at))}}`);
-    assert.equal(availabilityText(t, { id: "sum", open: false, opens_at: "2025-01-01T00:00:00Z", closes_at: null }, now), "catalog.closed");
-    assert.equal(availabilityText(t, { id: "sum", open: false, opens_at: null, closes_at: null }, now), "catalog.notScheduled");
+    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: false, opens_at: at, closes_at: null }, now), `catalog.opensOn {"at":${JSON.stringify(new Date(at))}}`);
+    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: false, opens_at: "2025-01-01T00:00:00Z", closes_at: null }, now), "catalog.closed");
+    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: false, opens_at: null, closes_at: null }, now), "catalog.notScheduled");
 });

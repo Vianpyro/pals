@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readExercises } from "./content.ts";
+import { readActivities, readExercises } from "./content.ts";
 
 const root = "../../../examples/content/exercises";
 const declared = (...names: string[]) => names.map((name) => `[[case]]\nname = "${name}"\ntitle = "Case ${name}"\n`).join("\n");
@@ -76,5 +76,21 @@ test("refuses a case whose expected output is missing", () => {
                 [`${root}/sum/assessment/visible/basic.in`]: "1 2\n",
             }),
         /sum.*basic\.out/,
+    );
+});
+
+test("reads each activity with its title and one exercise per slot, in order of identifiers", () => {
+    const activities = "../../../examples/content/activities";
+    const pool = (...ids: string[]) => `[[slots]]\npool = [${ids.map((id) => `"${id}"`).join(", ")}]\n`;
+    assert.deepEqual(
+        readActivities({
+            [`${activities}/weekly.toml`]: `title = "Hebdo"\n${pool("product", "sum")}${pool("average")}`,
+            [`${activities}/sum.toml`]: `title = "Somme"\n${pool("sum")}`,
+            [`${root}/sum/statement.md`]: "",
+        }),
+        [
+            { id: "sum", title: "Somme", exercises: ["sum"] },
+            { id: "weekly", title: "Hebdo", exercises: ["product", "average"] },
+        ],
     );
 });

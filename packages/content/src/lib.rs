@@ -17,7 +17,7 @@ mod title;
 mod visibility;
 
 pub use activity::{Activity, Sitting, activity};
-pub use catalog::exercises;
+pub use catalog::activities;
 pub use diagnostics::{Diagnostic, Diagnostics, Position};
 pub use gate::{Seat, activity_exercise, activity_exercises};
 pub use grade::{Final, Grade};

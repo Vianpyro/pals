@@ -8,21 +8,21 @@
         entries,
         labelledBy,
         onOpen,
-    }: { t: Translate; entries: CatalogEntry[]; labelledBy: string; onOpen: (id: string) => void } = $props();
+    }: { t: Translate; entries: CatalogEntry[]; labelledBy: string; onOpen: (entry: CatalogEntry) => void } = $props();
 
-    // One instant per list: two exercises never disagree about what time it is
+    // One instant per list: two activities never disagree about what time it is
     const now = $derived.by(() => {
         void entries;
         return new Date();
     });
 </script>
 
-<!-- Identifiers come from course content: Svelte inserts them as text, never as HTML (ADR-0023) -->
+<!-- Titles come from course content: Svelte inserts them as text, never as HTML (ADR-0023) -->
 <ul aria-labelledby={labelledBy}>
     {#each entries as entry (entry.id)}
         {@const note = availabilityText(t, entry, now)}
         <li>
-            <button type="button" disabled={!entry.open} onclick={() => onOpen(entry.id)}>{entry.id}</button>
+            <button type="button" disabled={!entry.open} onclick={() => onOpen(entry)}>{entry.title}</button>
             {#if note}— {note}{/if}
         </li>
     {/each}

@@ -1,7 +1,7 @@
 import type { Work } from "@log791/contracts/Work";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { catalog, progress, saveDraft, signOut, submit } from "./api.ts";
+import { catalog, exercises, progress, saveDraft, signOut, submit } from "./api.ts";
 
 const code = (source: string): Work => ({ type: "code", language_pack: "python", files: [{ path: "main.py", source }] });
 
@@ -29,10 +29,16 @@ function serve(response: Response | "unreachable"): Sent[] {
 }
 
 test("reads a space's catalog, its identifier kept inside one path segment", async () => {
-    const entries = [{ id: "sum", open: true, opens_at: null, closes_at: null }];
+    const entries = [{ id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }];
     const sent = serve(Response.json(entries));
     assert.deepEqual(await catalog("log/200"), { ok: true, value: entries });
-    assert.equal(sent[0].url, "/api/spaces/log%2F200/exercises");
+    assert.equal(sent[0].url, "/api/spaces/log%2F200/activities");
+});
+
+test("reads the exercises drawn in an activity, each identifier inside one path segment", async () => {
+    const sent = serve(Response.json(["sum"]));
+    assert.deepEqual(await exercises("log200", "a/b"), { ok: true, value: ["sum"] });
+    assert.equal(sent[0].url, "/api/spaces/log200/activities/a%2Fb");
 });
 
 test("an error status is a failure carrying it", async () => {

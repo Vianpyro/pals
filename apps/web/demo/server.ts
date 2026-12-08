@@ -4,7 +4,7 @@ import type { Identity } from "@log791/contracts/Identity";
 import type { Work } from "@log791/contracts/Work";
 import type * as Api from "@log791/ui/api";
 import type { Listeners } from "@log791/ui/events";
-import type { Exercise } from "./content.ts";
+import type { Activity, Exercise } from "./content.ts";
 import { readDraft, writeDraft } from "./drafts.ts";
 import { createRecords } from "./records.ts";
 import { createRuns, type RunCase } from "./runs.ts";
@@ -13,14 +13,17 @@ import type { KeyValues } from "./storage.ts";
 /** Shown on the page: a demo account, never anyone's real password. */
 export const PASSWORD = "log791-dev";
 
-type Content = { space: string; exercises: readonly Exercise[] };
+type Content = { space: string; activities: readonly Activity[]; exercises: readonly Exercise[] };
 
 const ok = <T>(value: T): Api.Outcome<T> => ({ ok: true, value });
 const refused = (status: number): Api.Outcome<never> => ({ ok: false, failure: { kind: "status", status } });
 
-// Each exercise is the practice activity of its own name, as in examples/content (ADR-0044)
+const findActivity = (content: Content, space: string, id: string) =>
+    space === content.space ? content.activities.find((known) => known.id === id) : undefined;
+
+// Every exercise is reached through an activity that shows it (ADR-0044)
 const findExercise = (content: Content, space: string, activity: string, id: string) =>
-    space === content.space && activity === id ? content.exercises.find((known) => known.id === id) : undefined;
+    findActivity(content, space, activity)?.exercises.includes(id) ? content.exercises.find((known) => known.id === id) : undefined;
 
 // A key of its own: the drafts kept before held a source, not a work
 const draftKey = (student: string, space: string, activity: string, id: string) =>
@@ -75,7 +78,13 @@ export function createServer(
         catalog: async (space) =>
             signedIn(() => {
                 if (space !== content.space) return refused(404);
-                return ok(content.exercises.map(({ id }) => ({ id, open: true, opens_at: null, closes_at: null })));
+                return ok(content.activities.map(({ id, title }) => ({ id, title, open: true, opens_at: null, closes_at: null })));
+            }),
+
+        exercises: async (space, id) =>
+            signedIn(() => {
+                const activity = findActivity(content, space, id);
+                return activity ? ok(activity.exercises) : refused(404);
             }),
 
         statement: async (space, activity, id) => gate(space, activity, id, (_, exercise) => ok(exercise.statement)),

@@ -4,20 +4,21 @@ import type { CaseResult } from "@log791/contracts/CaseResult";
 import type { Run } from "@log791/contracts/Run";
 import type { Work } from "@log791/contracts/Work";
 import type { Listeners } from "@log791/ui/events";
-import type { Exercise } from "./content.ts";
+import type { Activity, Exercise } from "./content.ts";
 import type { Outcome as CaseOutcome } from "./judging.ts";
 import { createServer, PASSWORD } from "./server.ts";
 import { memoryStorage } from "./storage.ts";
 
 const SPACE = "log200";
 const sum: Exercise = { id: "sum", statement: "# Somme", cases: [{ title: "Basic", input: "1 2\n", expected: "3\n", visible: true }] };
+const practice: Activity = { id: "sum", title: "Somme", exercises: ["sum"] };
 
 type Run_ = (source: string, input: string) => Promise<CaseOutcome>;
 const rightAnswer: Run_ = async () => ({ kind: "exited", success: true, stdout: "3\n" });
 
-function server({ storage = memoryStorage(), run = rightAnswer, exercises = [sum] } = {}) {
+function server({ storage = memoryStorage(), run = rightAnswer, activities = [practice], exercises = [sum] } = {}) {
     let ids = 0;
-    return createServer(storage, { space: SPACE, exercises }, run, () => `run-${++ids}`);
+    return createServer(storage, { space: SPACE, activities, exercises }, run, () => `run-${++ids}`);
 }
 
 async function signedIn(options = {}) {
@@ -102,9 +103,10 @@ test("the session survives a reload", async () => {
     assert.ok((await server({ storage }).api.catalog(SPACE)).ok);
 });
 
-test("lists the space's exercises, all open, and shows their statements", async () => {
+test("lists the space's activities, all open, their exercises and statements", async () => {
     const { api } = await signedIn();
-    assert.deepEqual(value(await api.catalog(SPACE)), [{ id: "sum", open: true, opens_at: null, closes_at: null }]);
+    assert.deepEqual(value(await api.catalog(SPACE)), [{ id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }]);
+    assert.deepEqual(value(await api.exercises(SPACE, "sum")), ["sum"]);
     assert.equal(value(await api.statement(SPACE, "sum", "sum")), "# Somme");
 });
 
@@ -118,6 +120,8 @@ test("shows an exercise's visible cases, never its hidden ones", async () => {
 test("an unknown space or exercise is not found", async () => {
     const { api } = await signedIn();
     assert.deepEqual(await api.catalog("other"), refused(404));
+    assert.deepEqual(await api.exercises(SPACE, "missing"), refused(404));
+    assert.deepEqual(await api.exercises("other", "sum"), refused(404));
     assert.deepEqual(await api.statement(SPACE, "constructor", "constructor"), refused(404));
     assert.deepEqual(await api.statement("other", "sum", "sum"), refused(404));
     assert.deepEqual(await api.statement(SPACE, "weekly", "sum"), refused(404));
@@ -204,7 +208,8 @@ test("each visible case reaches the stream as it ends, before the verdict, and n
             { title: "Larger", input: "4 5\n", expected: "20\n", visible: false },
         ],
     };
-    const created = await signedIn({ exercises: [product], run: async () => ({ kind: "exited", success: true, stdout: "6\n" }) });
+    const activities = [{ id: "product", title: "Produit", exercises: ["product"] }];
+    const created = await signedIn({ activities, exercises: [product], run: async () => ({ kind: "exited", success: true, stdout: "6\n" }) });
     const { cases, events, done } = follow(created);
 
     const { id } = value(await created.api.submit({ ...submission, activity: "product", exercise: "product" }));

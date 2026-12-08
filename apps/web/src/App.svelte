@@ -2,7 +2,7 @@
     import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
     import type { Identity } from "@log791/contracts/Identity";
     import type { Run } from "@log791/contracts/Run";
-    import { catalog, signOut, statement } from "@log791/ui/api";
+    import { catalog, exercises, signOut, statement } from "@log791/ui/api";
     import { followRuns } from "@log791/ui/events";
     import { onMount } from "svelte";
     import Catalog from "./Catalog.svelte";
@@ -19,6 +19,7 @@
 
     let view: "loading" | "sign-in" | "course" = $state("loading");
     let entries: CatalogEntry[] = $state([]);
+    let activity: { id: string; title: string; exercises: string[] } | null = $state(null);
     // A new object on every opening, so the exercise reloads its history even when it is the same one
     let exercise: { activity: string; id: string; statement: string } | null = $state(null);
     let shown: { flush(): Promise<void> | undefined } | undefined = $state();
@@ -58,18 +59,29 @@
         view = "course";
     }
 
-    async function openExercise(id: string) {
+    async function openActivity(entry: CatalogEntry) {
+        await shown?.flush();
+        const outcome = await exercises(space, entry.id);
+        if (!outcome.ok) {
+            if (isSignedOut(outcome.failure)) view = "sign-in";
+            else say(failureText(t, outcome.failure, { 403: "activity.notOpen", 404: "activity.notFound" }));
+            return;
+        }
+        activity = { id: entry.id, title: entry.title, exercises: outcome.value };
+        exercise = null;
+        say("");
+    }
+
+    async function openExercise(from: string, id: string) {
         // Saved first: reopening the same exercise must read this draft, not the one before it
         await shown?.flush();
-        // Until the catalog lists activities, an exercise opens through the activity of its name
-        const activity = id;
-        const outcome = await statement(space, activity, id);
+        const outcome = await statement(space, from, id);
         if (!outcome.ok) {
             if (isSignedOut(outcome.failure)) view = "sign-in";
             else say(failureText(t, outcome.failure, { 403: "exercise.notOpen", 404: "exercise.notFound" }));
             return;
         }
-        exercise = { activity, id, statement: outcome.value };
+        exercise = { activity: from, id, statement: outcome.value };
         say("");
     }
 
@@ -84,6 +96,7 @@
         await signOut();
         say("");
         exercise = null;
+        activity = null;
         view = "sign-in";
     }
 
@@ -99,7 +112,17 @@
         <section>
             <button type="button" onclick={leave}>{t("signOut")}</button>
             <h2 id="catalog-title">{t("catalog.title")}</h2>
-            <Catalog {t} {entries} labelledBy="catalog-title" onOpen={openExercise} />
+            <Catalog {t} {entries} labelledBy="catalog-title" onOpen={openActivity} />
+
+            {#if activity}
+                {@const opened = activity}
+                <h3 id="activity-title">{opened.title}</h3>
+                <ul aria-labelledby="activity-title">
+                    {#each opened.exercises as id (id)}
+                        <li><button type="button" onclick={() => openExercise(opened.id, id)}>{id}</button></li>
+                    {/each}
+                </ul>
+            {/if}
 
             {#if exercise}
                 {#key exercise}

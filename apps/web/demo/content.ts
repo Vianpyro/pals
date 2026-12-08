@@ -40,3 +40,21 @@ export function readExercises(files: Record<string, string>): Exercise[] {
     }
     return exercises.sort((a, b) => a.id.localeCompare(b.id));
 }
+
+export type Activity = { id: string; title: string; exercises: string[] };
+
+const ACTIVITY = /\/activities\/([^/]+)\.toml$/;
+type ActivityFile = { title: string; slots: { pool: string[] }[] };
+
+/** The activities of the examples, each with the exercises a student sees in it. */
+export function readActivities(files: Record<string, string>): Activity[] {
+    const activities: Activity[] = [];
+    for (const [path, text] of Object.entries(files)) {
+        const [, id] = ACTIVITY.exec(path) ?? [];
+        if (!id) continue;
+        const { title, slots } = parse(text) as ActivityFile;
+        // shortcut: each slot's first exercise stands for the seat's draw (packages/content), until the demo has seats
+        activities.push({ id, title, exercises: slots.map(({ pool: [first] }) => first) });
+    }
+    return activities.sort((a, b) => a.id.localeCompare(b.id));
+}

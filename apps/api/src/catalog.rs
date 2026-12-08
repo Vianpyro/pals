@@ -1,6 +1,6 @@
-//! A space's catalog: every published exercise with its dates, open or not (ADR-0020)
+//! A space's catalog: every published activity with its window, open or not (ADR-0020, ADR-0044)
 
-use std::{io, path, sync::Arc, time::SystemTime};
+use std::{path, sync::Arc, time::SystemTime};
 
 use axum::{
     Json,
@@ -20,24 +20,22 @@ pub(super) async fn catalog(
 ) -> Result<Json<Vec<CatalogEntry>>, StatusCode> {
     let course_dir =
         gate::course_dir(&pool, &courses, &space, session.account, Capability::Run).await?;
-    let ids = content::exercises(&course_dir).map_err(gate::status_of)?;
-    // One instant for the whole list: two exercises never disagree about what time it is
+    let ids = content::activities(&course_dir).map_err(gate::status_of)?;
+    // One instant for the whole list: two activities never disagree about what time it is
     let now = SystemTime::now();
 
     let mut entries = Vec::with_capacity(ids.len());
     for id in ids {
+        let activity = content::activity(&course_dir, &id).map_err(gate::status_of)?;
         let schedule = schedule::read(&pool, &session, &space, &id)
             .await
             .map_err(|error| {
                 eprintln!("api: catalog: {error}");
                 StatusCode::INTERNAL_SERVER_ERROR
             })?;
-        let window = match content::activity(&course_dir, &id) {
-            Ok(activity) => schedule.window(&activity),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            Err(error) => return Err(gate::status_of(error)),
-        };
+        let window = schedule.window(&activity);
         entries.push(CatalogEntry {
+            title: activity.title().clone().into(),
             id,
             open: window.is_some_and(|window| window.contains(now)),
             opens_at: window.map(|window| window.opens_at.into()),

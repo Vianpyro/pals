@@ -79,7 +79,7 @@ export function saveText(t: Translate, state: SaveState): string {
     }
 }
 
-/** The note beside an exercise in the catalog. Whether it is open is the server's call (ADR-0020). */
+/** The note beside an activity in the catalog. Whether it is open is the server's call (ADR-0020). */
 export function availabilityText(t: Translate, entry: CatalogEntry, now: Date): string {
     if (entry.open) return entry.closes_at ? t("catalog.until", { at: new Date(entry.closes_at) }) : "";
     if (!entry.opens_at) return t("catalog.notScheduled");

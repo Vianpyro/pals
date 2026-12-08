@@ -1,4 +1,4 @@
-//! The exercises of a course's active release, open or not (ADR-0020)
+//! The activities of a course's active release, open or not (ADR-0020, ADR-0044)
 
 use std::{fs, io, path::Path};
 
@@ -7,10 +7,10 @@ use contracts::Id;
 use crate::active_release;
 
 // Lists what the gate could resolve; whether each one is open is the schedule's call
-pub fn exercises(course_dir: &Path) -> io::Result<Vec<Id>> {
-    let entries = match fs::read_dir(active_release(course_dir)?.join("exercises")) {
+pub fn activities(course_dir: &Path) -> io::Result<Vec<Id>> {
+    let entries = match fs::read_dir(active_release(course_dir)?.join("activities")) {
         Ok(entries) => entries,
-        // A release published from content without exercises has no `exercises/`
+        // A release published from content without exercises has no `activities/`
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),
     };
@@ -19,14 +19,15 @@ pub fn exercises(course_dir: &Path) -> io::Result<Vec<Id>> {
     for entry in entries {
         let entry = entry?;
 
-        if !entry.file_type()?.is_dir() {
+        if !entry.file_type()?.is_file() {
             continue;
         }
 
         let Some(id) = entry
             .file_name()
             .to_str()
-            .and_then(|name| name.parse().ok())
+            .and_then(|name| name.strip_suffix(".toml"))
+            .and_then(|stem| stem.parse().ok())
         else {
             continue;
         };
@@ -47,12 +48,12 @@ mod tests {
     fn course_with_release(name: &str) -> PathBuf {
         let course = temp_dir(name);
         fs::write(course.join("current"), "abc123").unwrap();
-        fs::create_dir_all(course.join("releases/abc123")).unwrap();
+        fs::create_dir_all(course.join("releases/abc123/activities")).unwrap();
         course
     }
 
-    fn add_exercise(course: &Path, id: &str) {
-        fs::create_dir_all(course.join("releases/abc123/exercises").join(id)).unwrap();
+    fn add_activity(course: &Path, file: &str) {
+        fs::write(course.join("releases/abc123/activities").join(file), "").unwrap();
     }
 
     fn names(ids: &[Id]) -> Vec<&str> {
@@ -60,13 +61,13 @@ mod tests {
     }
 
     #[test]
-    fn exercises_are_listed_in_order() {
+    fn activities_are_listed_in_order() {
         let course = course_with_release("catalog-order");
-        for id in ["sum", "product", "average"] {
-            add_exercise(&course, id);
+        for file in ["sum.toml", "product.toml", "average.toml"] {
+            add_activity(&course, file);
         }
         assert_eq!(
-            names(&exercises(&course).unwrap()),
+            names(&activities(&course).unwrap()),
             ["average", "product", "sum"]
         );
     }
@@ -74,23 +75,26 @@ mod tests {
     #[test]
     fn gate_refusals_are_not_listed() {
         let course = course_with_release("catalog-refused");
-        add_exercise(&course, "sum");
-        add_exercise(&course, "Not_An_Id");
-        fs::write(course.join("releases/abc123/exercises/notes"), "").unwrap();
-        assert_eq!(names(&exercises(&course).unwrap()), ["sum"]);
+        for file in ["sum.toml", "Not_An_Id.toml", "notes", "notes.md"] {
+            add_activity(&course, file);
+        }
+        fs::create_dir(course.join("releases/abc123/activities/weekly.toml")).unwrap();
+        assert_eq!(names(&activities(&course).unwrap()), ["sum"]);
     }
 
     #[test]
-    fn release_without_exercises_list_none() {
-        let course = course_with_release("catalog-empty");
-        assert_eq!(exercises(&course).unwrap(), []);
+    fn release_without_activities_list_none() {
+        let course = temp_dir("catalog-empty");
+        fs::write(course.join("current"), "abc123").unwrap();
+        fs::create_dir_all(course.join("releases/abc123")).unwrap();
+        assert_eq!(activities(&course).unwrap(), []);
     }
 
     #[test]
     fn course_without_release_is_not_found() {
         let course = temp_dir("catalog-unpublished");
         assert_matches!(
-            exercises(&course),
+            activities(&course),
             Err(error) if error.kind() == io::ErrorKind::NotFound
         );
     }
@@ -99,10 +103,10 @@ mod tests {
     #[test]
     fn symbolic_link_is_not_listed() {
         let course = course_with_release("catalog-link");
-        add_exercise(&course, "sum");
-        let link = course.join("releases/abc123/exercises/link");
+        add_activity(&course, "sum.toml");
+        let link = course.join("releases/abc123/activities/link.toml");
         let _ = fs::remove_file(&link); // left by a previous run
-        std::os::unix::fs::symlink(std::env::temp_dir(), &link).unwrap();
-        assert_eq!(names(&exercises(&course).unwrap()), ["sum"]);
+        std::os::unix::fs::symlink(course.join("current"), &link).unwrap();
+        assert_eq!(names(&activities(&course).unwrap()), ["sum"]);
     }
 }

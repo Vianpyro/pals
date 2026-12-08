@@ -1,4 +1,4 @@
-//! A course's catalog: every published exercise with its dates, open or not (ADR-0020)
+//! A space's catalog: every published activity with its window, open or not (ADR-0020, ADR-0044)
 
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -10,6 +10,7 @@ use crate::Id;
 #[ts(export)]
 pub struct CatalogEntry {
     pub id: Id,
+    pub title: String,
     pub open: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     #[ts(type = "string | null")]

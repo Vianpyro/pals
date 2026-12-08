@@ -61,7 +61,10 @@ export const signIn = (credentials: Credentials) => call("POST", "/sessions", js
 export const signOut = () => call("DELETE", "/sessions", nothing);
 
 export const catalog = (space: Id) =>
-    call("GET", `/spaces/${encodeURIComponent(space)}/exercises`, json<CatalogEntry[]>);
+    call("GET", `/spaces/${encodeURIComponent(space)}/activities`, json<CatalogEntry[]>);
+/** The exercises the student drew in an open activity, in their own order */
+export const exercises = (space: Id, activity: Id) =>
+    call("GET", `/spaces/${encodeURIComponent(space)}/activities/${encodeURIComponent(activity)}`, json<Id[]>);
 export const statement = (space: Id, activity: Id, id: Id) => call("GET", `${exercise(space, activity, id)}/statement`, text);
 /** In the judge's order: a case result's position is its index here. 404 for a release published before them. */
 export const visibleCases = (space: Id, activity: Id, id: Id) => call("GET", `${exercise(space, activity, id)}/cases`, json<VisibleCase[]>);
