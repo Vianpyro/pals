@@ -8,10 +8,13 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use contracts::{AccountId, Draft, DraftSaved, DraftWrite, Id, Work};
+use contracts::{AccountId, Draft, DraftSaved, DraftWrite, Work};
 use sqlx::{PgPool, types::Json as Jsonb};
 
-use super::{gate, session::Session};
+use super::{
+    gate::{self, ExerciseKey},
+    session::Session,
+};
 
 fn internal_error(error: impl std::fmt::Display) -> StatusCode {
     eprintln!("api: draft: {error}");
@@ -27,22 +30,16 @@ fn replayed(write: &DraftWrite, current: &Draft) -> bool {
         && current.work.as_ref() == Some(&write.work)
 }
 
-async fn current(
-    pool: &PgPool,
-    author: AccountId,
-    space: &Id,
-    activity: &Id,
-    exercise: &Id,
-) -> Result<Draft, StatusCode> {
+async fn current(pool: &PgPool, author: AccountId, key: &ExerciseKey) -> Result<Draft, StatusCode> {
     let Some(row) = sqlx::query!(
         r#"
             SELECT revision, work AS "work: Jsonb<Work>"
             FROM drafts WHERE author = $1 AND space = $2::text AND activity = $3::text AND exercise = $4::text
         "#,
         author.uuid(),
-        space.as_str(),
-        activity.as_str(),
-        exercise.as_str(),
+        key.space.as_str(),
+        key.activity.as_str(),
+        key.exercise.as_str(),
     )
     .fetch_optional(pool)
     .await
@@ -60,9 +57,7 @@ async fn current(
 async fn apply(
     pool: &PgPool,
     author: AccountId,
-    space: &Id,
-    activity: &Id,
-    exercise: &Id,
+    key: &ExerciseKey,
     write: &DraftWrite,
 ) -> Result<Option<u32>, StatusCode> {
     sqlx::query_scalar!(
@@ -75,9 +70,9 @@ async fn apply(
             RETURNING revision
         "#,
         author.uuid(),
-        space.as_str(),
-        activity.as_str(),
-        exercise.as_str(),
+        key.space.as_str(),
+        key.activity.as_str(),
+        key.exercise.as_str(),
         i64::from(write.base),
         Jsonb(&write.work) as _,
     )
@@ -88,35 +83,32 @@ async fn apply(
     .transpose()
 }
 
-// These routes serve plain exercises: each one is its own activity (ADR-0043)
 pub(super) async fn draft(
     session: Session,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
-    Path((space, exercise)): Path<(Id, Id)>,
+    Path(key): Path<ExerciseKey>,
 ) -> Result<Json<Draft>, StatusCode> {
-    gate::open_exercise(&pool, &courses, &session, &space, &exercise).await?;
+    gate::open_exercise(&pool, &courses, &session, &key).await?;
     let author = session.account;
-    current(&pool, author, &space, &exercise, &exercise)
-        .await
-        .map(Json)
+    current(&pool, author, &key).await.map(Json)
 }
 
 pub(super) async fn save(
     session: Session,
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
-    Path((space, exercise)): Path<(Id, Id)>,
+    Path(key): Path<ExerciseKey>,
     Json(write): Json<DraftWrite>,
 ) -> Result<Response, StatusCode> {
-    gate::open_exercise(&pool, &courses, &session, &space, &exercise).await?;
+    gate::open_exercise(&pool, &courses, &session, &key).await?;
     let author = session.account;
 
-    if let Some(revision) = apply(&pool, author, &space, &exercise, &exercise, &write).await? {
+    if let Some(revision) = apply(&pool, author, &key, &write).await? {
         return Ok(Json(DraftSaved { revision }).into_response());
     }
 
-    let current = current(&pool, author, &space, &exercise, &exercise).await?;
+    let current = current(&pool, author, &key).await?;
     if replayed(&write, &current) {
         return Ok(Json(DraftSaved {
             revision: current.revision,

@@ -3,4 +3,4 @@ import type { Id } from "./Id";
 import type { RunKind } from "./RunKind";
 import type { Work } from "./Work";
 
-export type Submission = { space: Id, exercise: Id, work: Work, kind?: RunKind, };
+export type Submission = { space: Id, activity: Id, exercise: Id, work: Work, kind?: RunKind, };

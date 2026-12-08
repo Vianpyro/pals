@@ -5,11 +5,11 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use contracts::{AccountId, Id, Run, RunStatus};
+use contracts::{AccountId, Run, RunStatus};
 use sqlx::{PgPool, types::time::OffsetDateTime};
 use uuid::Uuid;
 
-use super::{kind::JobKind, session::Account};
+use super::{gate::ExerciseKey, kind::JobKind, session::Account};
 
 #[derive(Debug, sqlx::Type)]
 #[sqlx(type_name = "job_state", rename_all = "lowercase")]
@@ -107,18 +107,19 @@ pub(super) async fn progress(
 pub(super) async fn history(
     Account(author): Account,
     State(pool): State<PgPool>,
-    Path((space, exercise)): Path<(Id, Id)>,
+    Path(key): Path<ExerciseKey>,
 ) -> Result<Json<Vec<Run>>, StatusCode> {
     sqlx::query!(
         r#"
             SELECT id AS "id!", kind AS "kind!: JobKind", state AS "state!: JobState", passed, enqueued_at AS "enqueued_at!"
             FROM runs
-            WHERE author = $1 AND space = $2::text AND exercise = $3::text
+            WHERE author = $1 AND space = $2::text AND activity = $3::text AND exercise = $4::text
             ORDER BY enqueued_at DESC, id DESC
         "#,
         author.uuid(),
-        space.as_str(),
-        exercise.as_str()
+        key.space.as_str(),
+        key.activity.as_str(),
+        key.exercise.as_str()
     )
     .fetch_all(&pool)
     .await

@@ -18,11 +18,13 @@ type Content = { space: string; exercises: readonly Exercise[] };
 const ok = <T>(value: T): Api.Outcome<T> => ({ ok: true, value });
 const refused = (status: number): Api.Outcome<never> => ({ ok: false, failure: { kind: "status", status } });
 
-const findExercise = (content: Content, space: string, id: string) =>
-    space === content.space ? content.exercises.find((known) => known.id === id) : undefined;
+// Each exercise is the practice activity of its own name, as in examples/content (ADR-0044)
+const findExercise = (content: Content, space: string, activity: string, id: string) =>
+    space === content.space && activity === id ? content.exercises.find((known) => known.id === id) : undefined;
 
 // A key of its own: the drafts kept before held a source, not a work
-const draftKey = (student: string, space: string, id: string) => `draft-work:${student}:${space}:${id}`;
+const draftKey = (student: string, space: string, activity: string, id: string) =>
+    `draft-work:${student}:${space}:${activity}:${id}`;
 
 // What Pyodide runs: one Python file, the pack's; a blank one is refused, as by the API
 function program(work: Work): string | undefined {
@@ -46,9 +48,14 @@ export function createServer(
     }
 
     /** Refuses as the API does: no session first, then no such exercise. */
-    const gate = <T>(space: string, id: string, answer: (student: string, exercise: Exercise) => Api.Outcome<T>) =>
+    const gate = <T>(
+        space: string,
+        activity: string,
+        id: string,
+        answer: (student: string, exercise: Exercise) => Api.Outcome<T>,
+    ) =>
         signedIn((student) => {
-            const exercise = findExercise(content, space, id);
+            const exercise = findExercise(content, space, activity, id);
             return exercise ? answer(student, exercise) : refused(404);
         });
 
@@ -71,26 +78,26 @@ export function createServer(
                 return ok(content.exercises.map(({ id }) => ({ id, open: true, opens_at: null, closes_at: null })));
             }),
 
-        statement: async (space, id) => gate(space, id, (_, exercise) => ok(exercise.statement)),
+        statement: async (space, activity, id) => gate(space, activity, id, (_, exercise) => ok(exercise.statement)),
 
-        visibleCases: async (space, id) =>
-            gate(space, id, (_, exercise) =>
+        visibleCases: async (space, activity, id) =>
+            gate(space, activity, id, (_, exercise) =>
                 ok(exercise.cases.filter(({ visible }) => visible).map(({ title, input, expected }) => ({ title, input, expected }))),
             ),
 
-        history: async (space, id) => gate(space, id, (student) => ok(runs.of({ student, space, exercise: id }))),
+        history: async (space, activity, id) => gate(space, activity, id, (student) => ok(runs.of({ student, space, exercise: id }))),
 
-        draft: async (space, id) => gate(space, id, (student) => ok(readDraft(records, draftKey(student, space, id)))),
+        draft: async (space, activity, id) => gate(space, activity, id, (student) => ok(readDraft(records, draftKey(student, space, activity, id)))),
 
-        saveDraft: async (space, id, write) =>
-            gate(space, id, (student) => {
-                const saved = writeDraft(records, draftKey(student, space, id), write);
+        saveDraft: async (space, activity, id, write) =>
+            gate(space, activity, id, (student) => {
+                const saved = writeDraft(records, draftKey(student, space, activity, id), write);
                 // 422 is how the API refuses a draft that is too large, and the page says so
                 return saved ? ok(saved) : refused(422);
             }),
 
-        submit: async ({ space, exercise: id, work }) =>
-            gate(space, id, (student, exercise) => {
+        submit: async ({ space, activity, exercise: id, work }) =>
+            gate(space, activity, id, (student, exercise) => {
                 const source = program(work);
                 if (source === undefined) return refused(422);
                 return ok({ id: runs.start({ student, space, exercise: id }, exercise.cases, source) });

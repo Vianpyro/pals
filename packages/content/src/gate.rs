@@ -18,16 +18,6 @@ pub struct Seat<'a> {
     pub student: AccountId,
 }
 
-pub fn accessible_exercise(
-    course_dir: &Path,
-    id: &Id,
-    schedule: &Schedule,
-    now: SystemTime,
-) -> io::Result<PathBuf> {
-    let activity = activity(course_dir, id)?;
-    open_exercise(course_dir, id, &activity, schedule, now)
-}
-
 pub fn activity_exercise(
     course_dir: &Path,
     exercise: &Id,
@@ -67,22 +57,12 @@ mod tests {
     use super::*;
     use crate::{
         Window,
-        fixtures::{ACTIVITY, course_with_activity, student, temp_dir},
+        fixtures::{ACTIVITY, course_with_activity, student},
     };
     use std::{
-        assert_matches, fs,
+        assert_matches,
         time::{Duration, UNIX_EPOCH},
     };
-
-    fn course_with_sum(name: &str) -> PathBuf {
-        let course = temp_dir(name);
-        fs::write(course.join("current"), "abc123").unwrap();
-        fs::create_dir_all(course.join("releases/abc123/exercises/sum")).unwrap();
-        fs::create_dir_all(course.join("releases/abc123/activities")).unwrap();
-        let practice = "title = \"Sum\"\n[[slots]]\npool = [\"sum\"]\n";
-        fs::write(course.join("releases/abc123/activities/sum.toml"), practice).unwrap();
-        course
-    }
 
     fn id(value: &str) -> Id {
         value.parse().unwrap()
@@ -107,34 +87,6 @@ mod tests {
             student: student(1),
         };
         activity_exercise(course, &id(exercise), seat, schedule, UNIX_EPOCH)
-    }
-
-    #[test]
-    fn open_exercise_resolves() {
-        let course = course_with_sum("gate-open");
-        assert_eq!(
-            accessible_exercise(&course, &id("sum"), &open(), UNIX_EPOCH).unwrap(),
-            course.join("releases/abc123/exercises/sum")
-        );
-    }
-
-    #[test]
-    fn closed_exercise_is_denied() {
-        let course = course_with_sum("gate-closed");
-        assert_matches!(
-            accessible_exercise(&course, &id("sum"), &Schedule::default(), UNIX_EPOCH),
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied
-        );
-    }
-
-    #[test]
-    fn exercise_needs_its_activity() {
-        let course = course_with_sum("gate-no-activity");
-        fs::remove_file(course.join("releases/abc123/activities/sum.toml")).unwrap();
-        assert_matches!(
-            accessible_exercise(&course, &id("sum"), &open(), UNIX_EPOCH),
-            Err(error) if error.kind() == io::ErrorKind::NotFound
-        );
     }
 
     #[test]

@@ -20,7 +20,7 @@
     let view: "loading" | "sign-in" | "course" = $state("loading");
     let entries: CatalogEntry[] = $state([]);
     // A new object on every opening, so the exercise reloads its history even when it is the same one
-    let exercise: { id: string; statement: string } | null = $state(null);
+    let exercise: { activity: string; id: string; statement: string } | null = $state(null);
     let shown: { flush(): Promise<void> | undefined } | undefined = $state();
     let status = $state("");
     const say = (text: string) => (status = text);
@@ -61,13 +61,15 @@
     async function openExercise(id: string) {
         // Saved first: reopening the same exercise must read this draft, not the one before it
         await shown?.flush();
-        const outcome = await statement(space, id);
+        // Until the catalog lists activities, an exercise opens through the activity of its name
+        const activity = id;
+        const outcome = await statement(space, activity, id);
         if (!outcome.ok) {
             if (isSignedOut(outcome.failure)) view = "sign-in";
             else say(failureText(t, outcome.failure, { 403: "exercise.notOpen", 404: "exercise.notFound" }));
             return;
         }
-        exercise = { id, statement: outcome.value };
+        exercise = { activity, id, statement: outcome.value };
         say("");
     }
 
@@ -110,6 +112,7 @@
                         {builds}
                         {cases}
                         {streaming}
+                        activity={exercise.activity}
                         id={exercise.id}
                         statement={exercise.statement}
                         onSignedOut={() => (view = "sign-in")}

@@ -32,7 +32,7 @@ const value = <T>(outcome: { ok: true; value: T } | { ok: false }): T => {
 };
 const refused = (status: number) => ({ ok: false, failure: { kind: "status", status } });
 const code = (source: string): Work => ({ type: "code", language_pack: "python", files: [{ path: "main.py", source }] });
-const submission = { space: SPACE, exercise: "sum", work: code("print(3)") };
+const submission = { space: SPACE, activity: "sum", exercise: "sum", work: code("print(3)") };
 
 const ignore: Listeners = { onRun: () => {}, onBuild: () => {}, onCase: () => {}, onClosed: () => {} };
 
@@ -61,11 +61,11 @@ function follow(created: ReturnType<typeof server>) {
 test("everything but signing in asks for a session", async () => {
     const { api } = server();
     assert.deepEqual(await api.catalog(SPACE), refused(401));
-    assert.deepEqual(await api.statement(SPACE, "sum"), refused(401));
-    assert.deepEqual(await api.visibleCases(SPACE, "sum"), refused(401));
-    assert.deepEqual(await api.history(SPACE, "sum"), refused(401));
-    assert.deepEqual(await api.draft(SPACE, "sum"), refused(401));
-    assert.deepEqual(await api.saveDraft(SPACE, "sum", { base: 0, work: code("") }), refused(401));
+    assert.deepEqual(await api.statement(SPACE, "sum", "sum"), refused(401));
+    assert.deepEqual(await api.visibleCases(SPACE, "sum", "sum"), refused(401));
+    assert.deepEqual(await api.history(SPACE, "sum", "sum"), refused(401));
+    assert.deepEqual(await api.draft(SPACE, "sum", "sum"), refused(401));
+    assert.deepEqual(await api.saveDraft(SPACE, "sum", "sum", { base: 0, work: code("") }), refused(401));
     assert.deepEqual(await api.submit(submission), refused(401));
     assert.deepEqual(await api.progress("run-1"), refused(401));
 });
@@ -105,42 +105,43 @@ test("the session survives a reload", async () => {
 test("lists the space's exercises, all open, and shows their statements", async () => {
     const { api } = await signedIn();
     assert.deepEqual(value(await api.catalog(SPACE)), [{ id: "sum", open: true, opens_at: null, closes_at: null }]);
-    assert.equal(value(await api.statement(SPACE, "sum")), "# Somme");
+    assert.equal(value(await api.statement(SPACE, "sum", "sum")), "# Somme");
 });
 
 test("shows an exercise's visible cases, never its hidden ones", async () => {
     const hidden = { title: "Hidden", input: "4 4\n", expected: "8\n", visible: false };
     const { api } = await signedIn({ exercises: [{ ...sum, cases: [...sum.cases, hidden] }] });
-    assert.deepEqual(value(await api.visibleCases(SPACE, "sum")), [{ title: "Basic", input: "1 2\n", expected: "3\n" }]);
-    assert.deepEqual(await api.visibleCases(SPACE, "missing"), refused(404));
+    assert.deepEqual(value(await api.visibleCases(SPACE, "sum", "sum")), [{ title: "Basic", input: "1 2\n", expected: "3\n" }]);
+    assert.deepEqual(await api.visibleCases(SPACE, "missing", "missing"), refused(404));
 });
 
 test("an unknown space or exercise is not found", async () => {
     const { api } = await signedIn();
     assert.deepEqual(await api.catalog("other"), refused(404));
-    assert.deepEqual(await api.statement(SPACE, "constructor"), refused(404));
-    assert.deepEqual(await api.statement("other", "sum"), refused(404));
-    assert.deepEqual(await api.submit({ ...submission, exercise: "missing" }), refused(404));
+    assert.deepEqual(await api.statement(SPACE, "constructor", "constructor"), refused(404));
+    assert.deepEqual(await api.statement("other", "sum", "sum"), refused(404));
+    assert.deepEqual(await api.statement(SPACE, "weekly", "sum"), refused(404));
+    assert.deepEqual(await api.submit({ ...submission, activity: "missing", exercise: "missing" }), refused(404));
     assert.deepEqual(await api.progress("missing"), refused(404));
 });
 
 test("a draft starts empty at revision 0 and each write adds a revision", async () => {
     const { api } = await signedIn();
-    assert.deepEqual(value(await api.draft(SPACE, "sum")), { revision: 0, work: null });
-    assert.deepEqual(value(await api.saveDraft(SPACE, "sum", { base: 0, work: code("a") })), { kind: "saved", revision: 1 });
-    assert.deepEqual(value(await api.saveDraft(SPACE, "sum", { base: 1, work: code("b") })), { kind: "saved", revision: 2 });
-    assert.deepEqual(value(await api.draft(SPACE, "sum")), { revision: 2, work: code("b") });
+    assert.deepEqual(value(await api.draft(SPACE, "sum", "sum")), { revision: 0, work: null });
+    assert.deepEqual(value(await api.saveDraft(SPACE, "sum", "sum", { base: 0, work: code("a") })), { kind: "saved", revision: 1 });
+    assert.deepEqual(value(await api.saveDraft(SPACE, "sum", "sum", { base: 1, work: code("b") })), { kind: "saved", revision: 2 });
+    assert.deepEqual(value(await api.draft(SPACE, "sum", "sum")), { revision: 2, work: code("b") });
 });
 
 test("a write based on an older revision is refused with the current draft, as from another tab", async () => {
     const storage = memoryStorage();
     const tab = await signedIn({ storage });
     const other = server({ storage });
-    await other.api.saveDraft(SPACE, "sum", { base: 0, work: code("theirs") });
+    await other.api.saveDraft(SPACE, "sum", "sum", { base: 0, work: code("theirs") });
 
-    const save = value(await tab.api.saveDraft(SPACE, "sum", { base: 0, work: code("mine") }));
+    const save = value(await tab.api.saveDraft(SPACE, "sum", "sum", { base: 0, work: code("mine") }));
     assert.deepEqual(save, { kind: "conflict", current: { revision: 1, work: code("theirs") } });
-    assert.deepEqual(value(await tab.api.draft(SPACE, "sum")), { revision: 1, work: code("theirs") });
+    assert.deepEqual(value(await tab.api.draft(SPACE, "sum", "sum")), { revision: 1, work: code("theirs") });
 });
 
 test("a draft the browser has no room for is refused, not lost silently", async () => {
@@ -149,27 +150,27 @@ test("a draft the browser has no room for is refused, not lost silently", async 
     storage.setItem = () => {
         throw new DOMException("full", "QuotaExceededError");
     };
-    assert.deepEqual(await api.saveDraft(SPACE, "sum", { base: 0, work: code("a") }), refused(422));
+    assert.deepEqual(await api.saveDraft(SPACE, "sum", "sum", { base: 0, work: code("a") }), refused(422));
 });
 
 test("a draft kept before works is not read as one", async () => {
     const storage = memoryStorage();
     storage.setItem(`pals-demo:draft:etudiant1:${SPACE}:sum`, JSON.stringify({ revision: 3, source: "old" }));
     const { api } = await signedIn({ storage });
-    assert.deepEqual(value(await api.draft(SPACE, "sum")), { revision: 0, work: null });
+    assert.deepEqual(value(await api.draft(SPACE, "sum", "sum")), { revision: 0, work: null });
 });
 
 test("each student has their own drafts and runs", async () => {
     const storage = memoryStorage();
     const first = await signedIn({ storage });
-    await first.api.saveDraft(SPACE, "sum", { base: 0, work: code("mine") });
+    await first.api.saveDraft(SPACE, "sum", "sum", { base: 0, work: code("mine") });
     const followed = follow(first);
     await first.api.submit(submission);
     await followed.done;
 
     await first.api.signIn({ id: "etudiant2", password: PASSWORD });
-    assert.deepEqual(value(await first.api.draft(SPACE, "sum")), { revision: 0, work: null });
-    assert.deepEqual(value(await first.api.history(SPACE, "sum")), []);
+    assert.deepEqual(value(await first.api.draft(SPACE, "sum", "sum")), { revision: 0, work: null });
+    assert.deepEqual(value(await first.api.history(SPACE, "sum", "sum")), []);
 });
 
 test("a run goes from waiting through running to its verdict, in the stream and the history", async () => {
@@ -188,7 +189,7 @@ test("a run goes from waiting through running to its verdict, in the stream and 
         ],
     );
     assert.deepEqual(seen.at(-1), { ...seen.at(-1), state: "done", passed: true });
-    const [listed] = value(await created.api.history(SPACE, "sum"));
+    const [listed] = value(await created.api.history(SPACE, "sum", "sum"));
     assert.equal(listed.state, "done");
     assert.equal(value(await created.api.progress(id)).state, "done");
 });
@@ -206,7 +207,7 @@ test("each visible case reaches the stream as it ends, before the verdict, and n
     const created = await signedIn({ exercises: [product], run: async () => ({ kind: "exited", success: true, stdout: "6\n" }) });
     const { cases, events, done } = follow(created);
 
-    const { id } = value(await created.api.submit({ ...submission, exercise: "product" }));
+    const { id } = value(await created.api.submit({ ...submission, activity: "product", exercise: "product" }));
     await done;
 
     assert.deepEqual(events, ["waiting", "running", "case 0", "case 1", "done"]);
@@ -285,7 +286,7 @@ test("runs are judged one at a time, newest first in the history", async () => {
     const second = value(await created.api.submit(submission)).id;
     const { done } = follow(created);
     assert.deepEqual(
-        value(await created.api.history(SPACE, "sum")).map((run) => run.id),
+        value(await created.api.history(SPACE, "sum", "sum")).map((run) => run.id),
         [second, first],
     );
     await done;
@@ -299,7 +300,7 @@ test("a run cut off by a reload shows as failed, not as waiting forever", async 
     const { id } = value(await before.api.submit(submission));
 
     const after = server({ storage });
-    assert.equal(value(await after.api.history(SPACE, "sum"))[0].state, "failed");
+    assert.equal(value(await after.api.history(SPACE, "sum", "sum"))[0].state, "failed");
     assert.equal(value(await after.api.progress(id)).state, "failed");
 });
 
@@ -318,7 +319,7 @@ test("keeps a bounded history", async () => {
     const { done } = follow(created);
     for (let index = 0; index < 60; index++) await created.api.submit(submission);
     await done;
-    assert.equal(value(await created.api.history(SPACE, "sum")).length, 50);
+    assert.equal(value(await created.api.history(SPACE, "sum", "sum")).length, 50);
 });
 
 test("a stored value that is not JSON reads as absent", async () => {

@@ -7,8 +7,9 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use content::accessible_exercise;
+use content::activity_exercise;
 use contracts::{AccountId, Id};
+use serde::Deserialize;
 use sqlx::PgPool;
 
 use super::{roles, schedule, session::Session, spaces::Capability};
@@ -32,23 +33,42 @@ pub(super) async fn course_dir(
         .ok_or(StatusCode::FORBIDDEN)
 }
 
+/// An exercise as a student reaches it: through an activity of a space (ADR-0044)
+#[derive(Deserialize)]
+pub(super) struct ExerciseKey {
+    pub(super) space: Id,
+    pub(super) activity: Id,
+    pub(super) exercise: Id,
+}
+
 pub(super) async fn open_exercise(
     pool: &PgPool,
     courses: &Path,
     session: &Session,
-    space: &Id,
-    exercise: &Id,
+    key: &ExerciseKey,
 ) -> Result<PathBuf, StatusCode> {
-    let course_dir = course_dir(pool, courses, space, session.account, Capability::Run).await?;
+    let course_dir =
+        course_dir(pool, courses, &key.space, session.account, Capability::Run).await?;
 
-    let schedule = schedule::read(pool, session, space, exercise)
+    let schedule = schedule::read(pool, session, &key.space, &key.activity)
         .await
         .map_err(|error| {
             eprintln!("api: schedule: {error}");
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
+    // Without a row the activity is closed: the same answer as an exercise outside the draw
+    let seat = schedule
+        .seat(&key.space, &key.activity, session.account)
+        .ok_or(StatusCode::FORBIDDEN)?;
 
-    accessible_exercise(&course_dir, exercise, &schedule, SystemTime::now()).map_err(status_of)
+    activity_exercise(
+        &course_dir,
+        &key.exercise,
+        seat,
+        &schedule,
+        SystemTime::now(),
+    )
+    .map_err(status_of)
 }
 
 pub(super) fn status_of(error: io::Error) -> StatusCode {

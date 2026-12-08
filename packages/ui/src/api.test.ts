@@ -47,7 +47,7 @@ test("a server out of reach is a failure, not an exception", async () => {
 
 test("a submission is posted as JSON and answers the new run's id", async () => {
     const sent = serve(Response.json({ id: "0193" }, { status: 202 }));
-    const submission = { space: "log200", exercise: "sum", work: code("print(1)") };
+    const submission = { space: "log200", activity: "weekly", exercise: "sum", work: code("print(1)") };
     assert.deepEqual(await submit(submission), { ok: true, value: { id: "0193" } });
     assert.equal(sent[0].method, "POST");
     assert.equal(sent[0].headers.get("Content-Type"), "application/json");
@@ -61,18 +61,18 @@ test("signing out reads no body", async () => {
 
 test("a draft is put as JSON on its exercise and answers the revision it became", async () => {
     const sent = serve(Response.json({ revision: 4 }));
-    assert.deepEqual(await saveDraft("log200", "sum", { base: 3, work: code("print(1)") }), {
+    assert.deepEqual(await saveDraft("log200", "weekly", "sum", { base: 3, work: code("print(1)") }), {
         ok: true,
         value: { kind: "saved", revision: 4 },
     });
     assert.equal(sent[0].method, "PUT");
-    assert.equal(sent[0].url, "/api/spaces/log200/exercises/sum/draft");
+    assert.equal(sent[0].url, "/api/spaces/log200/activities/weekly/exercises/sum/draft");
     assert.deepEqual(JSON.parse(sent[0].body ?? ""), { base: 3, work: code("print(1)") });
 });
 
 test("a draft written on a stale revision answers the current one, not a failure", async () => {
     serve(Response.json({ revision: 5, work: code("print(2)") }, { status: 409 }));
-    assert.deepEqual(await saveDraft("log200", "sum", { base: 3, work: code("print(1)") }), {
+    assert.deepEqual(await saveDraft("log200", "weekly", "sum", { base: 3, work: code("print(1)") }), {
         ok: true,
         value: { kind: "conflict", current: { revision: 5, work: code("print(2)") } },
     });

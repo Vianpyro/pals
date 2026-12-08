@@ -19,7 +19,7 @@ mod visibility;
 pub use activity::{Activity, Sitting, activity};
 pub use catalog::exercises;
 pub use diagnostics::{Diagnostic, Diagnostics, Position};
-pub use gate::{Seat, accessible_exercise, activity_exercise};
+pub use gate::{Seat, activity_exercise};
 pub use grade::{Final, Grade};
 pub use manifest::{
     Code, Compare, Family, MANIFEST, Manifest, TimeLimit, VisibleCases, read_manifest,

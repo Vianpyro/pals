@@ -23,6 +23,7 @@ dependencies = [
  "getrandom 0.4.3",
  "ldap3",
  "rustls",
+ "serde",
  "sqlx",
  "tokio",
  "tower",

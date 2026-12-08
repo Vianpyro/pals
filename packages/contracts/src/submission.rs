@@ -20,6 +20,7 @@ pub enum RunKind {
 #[ts(export)]
 pub struct Submission {
     pub space: Id,
+    pub activity: Id,
     pub exercise: Id,
     pub work: Work,
     #[serde(default)]
@@ -41,6 +42,7 @@ mod tests {
     fn submission(kind: Option<&str>) -> serde_json::Result<Submission> {
         let mut body = json!({
             "space": "log200",
+            "activity": "sum",
             "exercise": "sum",
             "work": {
                 "type": "code",

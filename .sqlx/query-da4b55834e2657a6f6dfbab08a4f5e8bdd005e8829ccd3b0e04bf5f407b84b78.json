@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id AS \"id!\", kind AS \"kind!: JobKind\", state AS \"state!: JobState\", passed, enqueued_at AS \"enqueued_at!\"\n            FROM runs\n            WHERE author = $1 AND space = $2::text AND exercise = $3::text\n            ORDER BY enqueued_at DESC, id DESC\n        ",
+  "query": "\n            SELECT id AS \"id!\", kind AS \"kind!: JobKind\", state AS \"state!: JobState\", passed, enqueued_at AS \"enqueued_at!\"\n            FROM runs\n            WHERE author = $1 AND space = $2::text AND activity = $3::text AND exercise = $4::text\n            ORDER BY enqueued_at DESC, id DESC\n        ",
   "describe": {
     "columns": [
       {
@@ -87,6 +87,7 @@
       "Left": [
         "Uuid",
         "Text",
+        "Text",
         "Text"
       ]
     },
@@ -98,5 +99,5 @@
       true
     ]
   },
-  "hash": "7c815671c680a717e9c89264275c110f6dfa01229a896a63039c11b94a0f3dbe"
+  "hash": "da4b55834e2657a6f6dfbab08a4f5e8bdd005e8829ccd3b0e04bf5f407b84b78"
 }
