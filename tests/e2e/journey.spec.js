@@ -154,7 +154,7 @@ test("taking the saved version replaces the editor's", async ({ context, page, s
 test("the session survives a reload and ends on sign-out", async ({ page, student }) => {
     await signIn(page, student);
     await page.reload();
-    await expect(page.getByRole("list", { name: "Exercices" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Activités" })).toBeVisible();
 
     await page.getByRole("button", { name: "Se déconnecter" }).click();
     await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();

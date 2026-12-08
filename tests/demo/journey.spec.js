@@ -20,7 +20,8 @@ async function signIn(page) {
 }
 
 async function openSum(page) {
-    await page.getByRole("button", { name: "sum" }).click();
+    await page.getByRole("button", { name: "Somme" }).click();
+    await page.getByRole("list", { name: "Somme" }).getByRole("button", { name: "sum" }).click();
     await expect(page.getByText("Lire deux entiers sur une ligne")).toBeVisible();
     await expect(editor(page)).not.toHaveAttribute("readonly");
 }

@@ -1,5 +1,5 @@
 // Measures the demo page as a student goes through it: the cold load of the sign-in page, signing
-// in, the catalog, opening an exercise, the exercise. A Lighthouse user flow rather than page loads:
+// in, the catalog, opening an activity then its exercise, the exercise. A Lighthouse user flow rather than page loads:
 // the page is one document, and what a student sees jump happens after an action, not on load.
 // Run by run.sh, which builds the demo and names the browser.
 //
@@ -86,12 +86,13 @@ async function journey(url) {
         await page.locator(aria("Identifiant", "textbox")).fill(ACCOUNT.id);
         await page.locator(aria("Mot de passe", "textbox")).fill(ACCOUNT.password);
         await page.locator(aria("Se connecter", "button")).click();
-        await page.locator(aria("sum", "button")).wait();
+        await page.locator(aria("Somme", "button")).wait();
         await page.waitForNetworkIdle({ idleTime: 500 });
         await flow.endTimespan();
         await flow.snapshot({ ...whole, name: "Catalog" });
 
         await flow.startTimespan({ ...action, name: "Open an exercise" });
+        await page.locator(aria("Somme", "button")).click();
         await page.locator(aria("sum", "button")).click();
         // Editable once the exercise and the student's draft have arrived
         const editor = await page.locator(aria("Code Python", "textbox")).waitHandle();
