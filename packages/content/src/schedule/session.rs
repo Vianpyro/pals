@@ -3,10 +3,14 @@
 use std::time::SystemTime;
 
 use super::Schedule;
+use crate::Activity;
 
-pub fn session_closes_at(students: &[Schedule]) -> Option<SystemTime> {
+pub fn session_closes_at(activity: &Activity, students: &[Schedule]) -> Option<SystemTime> {
     let mut latest = None;
-    for window in students.iter().filter_map(Schedule::window) {
+    for window in students
+        .iter()
+        .filter_map(|schedule| schedule.window(activity))
+    {
         let closes_at = window.closes_at?;
         latest = latest.max(Some(closes_at));
     }
@@ -19,7 +23,7 @@ mod tests {
     use crate::fixtures::g01;
     use crate::schedule::{
         Accommodation, ExtraTime,
-        fixtures::{at, between, since},
+        fixtures::{at, between, practice, since, timed},
     };
     use std::{num::NonZeroU32, time::Duration};
 
@@ -40,35 +44,37 @@ mod tests {
                 },
                 start_shift: Duration::ZERO,
             }),
-            mode_applies_accommodation: true,
             ..group_student()
         };
         assert_eq!(
-            session_closes_at(&[group_student(), accommodated]),
-            Some(at(250))
+            session_closes_at(&timed(2), &[group_student(), accommodated]),
+            Some(at(280))
         );
     }
 
     #[test]
     fn student_without_window_is_ignored() {
         assert_eq!(
-            session_closes_at(&[Schedule::default(), group_student()]),
+            session_closes_at(&practice(), &[Schedule::default(), group_student()]),
             Some(at(200))
         );
     }
 
     #[test]
     fn no_student_window_means_no_closing() {
-        assert_eq!(session_closes_at(&[Schedule::default()]), None);
-        assert_eq!(session_closes_at(&[]), None);
+        assert_eq!(session_closes_at(&practice(), &[Schedule::default()]), None);
+        assert_eq!(session_closes_at(&practice(), &[]), None);
     }
 
     #[test]
     fn unbounded_window_keeps_it_open() {
-        let practice = Schedule {
+        let endless = Schedule {
             group: g01(since(100)),
             ..Default::default()
         };
-        assert_eq!(session_closes_at(&[group_student(), practice]), None);
+        assert_eq!(
+            session_closes_at(&practice(), &[group_student(), endless]),
+            None
+        );
     }
 }

@@ -240,7 +240,7 @@ pub async fn enqueue_finals(connection: &mut PgConnection, courses: &Path) -> sq
                 author.into(),
             )
             .await?;
-            if schedule.has_closed(now) {
+            if schedule.has_closed(&activity, now) {
                 queued += sqlx::query_scalar!(
                     r#"SELECT enqueue_final($1, $2, $3) AS "queued!""#,
                     candidate.space,
@@ -1220,6 +1220,20 @@ mod tests {
             .await
             .unwrap();
         save_draft_in(pool, activity, "etudiant1", "print(1)").await;
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn timed_row_gets_final(pool: PgPool) {
+        sqlx::query("INSERT INTO schedules (space, activity, opens_at) VALUES ('log200', 'quiz', now() - interval '2 hours')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        save_draft_in(&pool, "quiz", "etudiant1", "print(1)").await;
+        assert_eq!(enqueue_finals_as_judge(&pool).await, 1);
     }
 
     #[sqlx::test(

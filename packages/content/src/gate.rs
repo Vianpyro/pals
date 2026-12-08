@@ -8,7 +8,7 @@ use std::{
 
 use contracts::{AccountId, Id};
 
-use crate::{Schedule, Sitting, active_release, activity, exercise::exercise_dir};
+use crate::{Activity, Schedule, Sitting, active_release, activity, exercise::exercise_dir};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Seat<'a> {
@@ -24,9 +24,8 @@ pub fn accessible_exercise(
     schedule: &Schedule,
     now: SystemTime,
 ) -> io::Result<PathBuf> {
-    let dir = exercise_dir(&active_release(course_dir)?, id)?;
-    schedule.is_open(now).ok_or_else(|| closed(id))?;
-    Ok(dir)
+    let activity = activity(course_dir, id)?;
+    open_exercise(course_dir, id, &activity, schedule, now)
 }
 
 pub fn activity_exercise(
@@ -36,12 +35,24 @@ pub fn activity_exercise(
     schedule: &Schedule,
     now: SystemTime,
 ) -> io::Result<PathBuf> {
-    let drawn = activity(course_dir, seat.activity)?
+    let activity = activity(course_dir, seat.activity)?;
+    activity
         .draw(seat)
-        .contains(&exercise);
-    // Same error as a closed exercise: a student must not learn what the pools hold
-    drawn.ok_or_else(|| closed(exercise))?;
-    accessible_exercise(course_dir, exercise, schedule, now)
+        .contains(&exercise)
+        .ok_or_else(|| closed(exercise))?;
+    open_exercise(course_dir, exercise, &activity, schedule, now)
+}
+
+fn open_exercise(
+    course_dir: &Path,
+    id: &Id,
+    activity: &Activity,
+    schedule: &Schedule,
+    now: SystemTime,
+) -> io::Result<PathBuf> {
+    let dir = exercise_dir(&active_release(course_dir)?, id)?;
+    schedule.is_open(activity, now).ok_or_else(|| closed(id))?;
+    Ok(dir)
 }
 
 fn closed(id: &Id) -> io::Error {
@@ -67,6 +78,9 @@ mod tests {
         let course = temp_dir(name);
         fs::write(course.join("current"), "abc123").unwrap();
         fs::create_dir_all(course.join("releases/abc123/exercises/sum")).unwrap();
+        fs::create_dir_all(course.join("releases/abc123/activities")).unwrap();
+        let practice = "title = \"Sum\"\n[[slots]]\npool = [\"sum\"]\n";
+        fs::write(course.join("releases/abc123/activities/sum.toml"), practice).unwrap();
         course
     }
 
@@ -110,6 +124,16 @@ mod tests {
         assert_matches!(
             accessible_exercise(&course, &id("sum"), &Schedule::default(), UNIX_EPOCH),
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied
+        );
+    }
+
+    #[test]
+    fn exercise_needs_its_activity() {
+        let course = course_with_sum("gate-no-activity");
+        fs::remove_file(course.join("releases/abc123/activities/sum.toml")).unwrap();
+        assert_matches!(
+            accessible_exercise(&course, &id("sum"), &open(), UNIX_EPOCH),
+            Err(error) if error.kind() == io::ErrorKind::NotFound
         );
     }
 

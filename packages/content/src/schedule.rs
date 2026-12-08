@@ -10,11 +10,11 @@ pub use accommodation::{Accommodation, ExtraTime, InvalidAccommodation};
 pub use session::session_closes_at;
 pub use window::Window;
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use contracts::{AccountId, Id};
 
-use crate::Sitting;
+use crate::{Activity, Sitting};
 
 #[derive(Debug, Clone)]
 pub struct GroupWindow {
@@ -28,25 +28,32 @@ pub struct Schedule {
     pub group: Option<GroupWindow>,
     pub space: Option<Window>,
     pub accommodation: Option<Accommodation>,
-    pub mode_applies_accommodation: bool,
 }
 
 impl Schedule {
-    pub fn window(&self) -> Option<Window> {
+    pub fn window(&self, activity: &Activity) -> Option<Window> {
         let group = self.group.as_ref().map(|group| group.window);
-        let window = self.extension.or(group).or(self.space)?;
+        let row = self.extension.or(group).or(self.space)?;
+        let Some(minutes) = activity.minutes() else {
+            return Some(row);
+        };
+        let length = Duration::from_mins(minutes.get().into());
         Some(match self.accommodation {
-            Some(accommodation) if self.mode_applies_accommodation => accommodation.apply(window),
-            _ => window,
+            Some(accommodation) => accommodation.apply(row.opens_at, length),
+            None => Window {
+                opens_at: row.opens_at,
+                closes_at: Some(row.opens_at + length),
+            },
         })
     }
 
-    pub fn is_open(&self, now: SystemTime) -> bool {
-        self.window().is_some_and(|window| window.contains(now))
+    pub fn is_open(&self, activity: &Activity, now: SystemTime) -> bool {
+        self.window(activity)
+            .is_some_and(|window| window.contains(now))
     }
 
-    pub fn has_closed(&self, now: SystemTime) -> bool {
-        self.window()
+    pub fn has_closed(&self, activity: &Activity, now: SystemTime) -> bool {
+        self.window(activity)
             .and_then(|window| window.closes_at)
             .is_some_and(|closes_at| closes_at <= now)
     }
@@ -63,7 +70,7 @@ impl Schedule {
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::{at, between, since};
+    use super::fixtures::{at, between, practice, since, timed};
     use super::*;
     use crate::fixtures::{g01, student};
     use std::{assert_matches, num::NonZeroU32, time::Duration};
@@ -128,7 +135,7 @@ mod tests {
 
     #[test]
     fn closed_without_any_window() {
-        assert!(!Schedule::default().is_open(at(5)));
+        assert!(!Schedule::default().is_open(&practice(), at(5)));
     }
 
     #[test]
@@ -138,7 +145,7 @@ mod tests {
             group: g01(between(20, 30)),
             ..Default::default()
         };
-        assert!(schedule.is_open(at(5)));
+        assert!(schedule.is_open(&practice(), at(5)));
     }
 
     #[test]
@@ -148,8 +155,8 @@ mod tests {
             space: window(0, 10),
             ..Default::default()
         };
-        assert!(!schedule.is_open(at(5)));
-        assert!(schedule.is_open(at(25)));
+        assert!(!schedule.is_open(&practice(), at(5)));
+        assert!(schedule.is_open(&practice(), at(25)));
     }
 
     #[test]
@@ -158,7 +165,7 @@ mod tests {
             space: window(0, 10),
             ..Default::default()
         };
-        assert!(schedule.is_open(at(5)));
+        assert!(schedule.is_open(&practice(), at(5)));
     }
 
     #[test]
@@ -167,70 +174,74 @@ mod tests {
             group: g01(between(0, 10)),
             ..Default::default()
         };
-        assert!(!schedule.is_open(at(10)));
+        assert!(!schedule.is_open(&practice(), at(10)));
     }
 
     #[test]
-    fn accommodation_follows_group() {
+    fn timed_closes_after_minutes() {
         let schedule = Schedule {
-            group: g01(between(100, 200)),
-            accommodation: half_more_time(),
-            mode_applies_accommodation: true,
+            group: g01(since(100)),
             ..Default::default()
         };
-        assert!(schedule.is_open(at(249)));
-        assert!(!schedule.is_open(at(250)));
+        assert!(schedule.is_open(&timed(2), at(219)));
+        assert!(schedule.has_closed(&timed(2), at(220)));
     }
 
     #[test]
-    fn mode_can_ignore_accommodation() {
+    fn timed_ignores_row_closing() {
+        let schedule = Schedule {
+            space: window(100, 150),
+            ..Default::default()
+        };
+        assert!(schedule.is_open(&timed(2), at(200)));
+    }
+
+    #[test]
+    fn timed_gets_accommodation() {
+        let schedule = Schedule {
+            group: g01(since(100)),
+            accommodation: half_more_time(),
+            ..Default::default()
+        };
+        assert!(schedule.is_open(&timed(2), at(279)));
+        assert!(!schedule.is_open(&timed(2), at(280)));
+    }
+
+    #[test]
+    fn practice_ignores_accommodation() {
         let schedule = Schedule {
             group: g01(between(100, 200)),
             accommodation: half_more_time(),
             ..Default::default()
         };
-        assert!(!schedule.is_open(at(220)));
+        assert!(!schedule.is_open(&practice(), at(220)));
     }
 
     #[test]
     fn accommodation_adds_to_extension() {
         let schedule = Schedule {
-            extension: window(300, 400),
-            group: g01(between(100, 200)),
+            extension: Some(since(300)),
+            group: g01(since(100)),
             accommodation: half_more_time(),
-            mode_applies_accommodation: true,
             ..Default::default()
         };
-        assert!(schedule.is_open(at(449)));
+        assert!(schedule.is_open(&timed(2), at(479)));
+        assert!(!schedule.is_open(&timed(2), at(480)));
     }
 
     #[test]
     fn start_shift_delays_opening() {
         let schedule = Schedule {
-            group: g01(between(100, 200)),
+            group: g01(since(100)),
             accommodation: Some(Accommodation {
                 extra_time: ExtraTime::Fixed(Duration::ZERO),
                 start_shift: Duration::from_secs(30),
             }),
-            mode_applies_accommodation: true,
             ..Default::default()
         };
-        assert!(!schedule.is_open(at(110)));
-        assert!(schedule.is_open(at(229)));
-    }
-
-    #[test]
-    fn extra_time_cannot_open_empty_window() {
-        let schedule = Schedule {
-            group: g01(between(100, 100)),
-            accommodation: Some(Accommodation {
-                extra_time: ExtraTime::Fixed(Duration::from_mins(1)),
-                start_shift: Duration::ZERO,
-            }),
-            mode_applies_accommodation: true,
-            ..Default::default()
-        };
-        assert!(!schedule.is_open(at(110)));
+        assert!(!schedule.is_open(&timed(2), at(110)));
+        assert!(schedule.is_open(&timed(2), at(249)));
+        assert!(!schedule.is_open(&timed(2), at(250)));
     }
 
     #[test]
@@ -239,8 +250,8 @@ mod tests {
             space: window(10, 20),
             ..Default::default()
         };
-        assert!(!schedule.has_closed(at(19)));
-        assert!(schedule.has_closed(at(20)));
+        assert!(!schedule.has_closed(&practice(), at(19)));
+        assert!(schedule.has_closed(&practice(), at(20)));
     }
 
     #[test]
@@ -250,7 +261,7 @@ mod tests {
             space: window(10, 20),
             ..Default::default()
         };
-        assert!(!schedule.has_closed(at(25)));
+        assert!(!schedule.has_closed(&practice(), at(25)));
     }
 
     #[test]
@@ -259,7 +270,7 @@ mod tests {
             space: Some(since(10)),
             ..Default::default()
         };
-        assert!(!schedule.has_closed(at(u64::from(u32::MAX))));
-        assert!(!Schedule::default().has_closed(at(10)));
+        assert!(!schedule.has_closed(&practice(), at(u64::from(u32::MAX))));
+        assert!(!Schedule::default().has_closed(&practice(), at(10)));
     }
 }

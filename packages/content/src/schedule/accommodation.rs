@@ -1,4 +1,9 @@
-use std::{error::Error, fmt, num::NonZeroU32, time::Duration};
+use std::{
+    error::Error,
+    fmt,
+    num::NonZeroU32,
+    time::{Duration, SystemTime},
+};
 
 use super::Window;
 
@@ -57,12 +62,7 @@ impl Accommodation {
         })
     }
 
-    pub(super) fn apply(&self, window: Window) -> Window {
-        // Modes that apply accomodations are timed: a window without a closing has nothing to extend
-        let Some(length) = window.length().filter(|length| !length.is_zero()) else {
-            return window;
-        };
-
+    pub(super) fn apply(&self, opens_at: SystemTime, length: Duration) -> Window {
         let extra = match self.extra_time {
             ExtraTime::Fraction {
                 numerator,
@@ -71,11 +71,10 @@ impl Accommodation {
             ExtraTime::Fixed(extra) => extra,
         };
 
+        let opens_at = opens_at + self.start_shift;
         Window {
-            opens_at: window.opens_at + self.start_shift,
-            closes_at: window
-                .closes_at
-                .map(|closes_at| closes_at + self.start_shift + extra),
+            opens_at,
+            closes_at: Some(opens_at + length + extra),
         }
     }
 }
@@ -83,7 +82,7 @@ impl Accommodation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schedule::fixtures::{between, since};
+    use crate::schedule::fixtures::{at, between};
 
     fn fraction(numerator: u32, denominator: u32) -> ExtraTime {
         ExtraTime::Fraction {
@@ -143,7 +142,10 @@ mod tests {
             extra_time: fraction(1, 3),
             start_shift: Duration::ZERO,
         };
-        assert_eq!(accommodation.apply(between(0, 7200)), between(0, 9600));
+        assert_eq!(
+            accommodation.apply(at(0), Duration::from_hours(2)),
+            between(0, 9600)
+        );
     }
 
     #[test]
@@ -152,7 +154,10 @@ mod tests {
             extra_time: ExtraTime::Fixed(Duration::from_mins(1)),
             start_shift: Duration::ZERO,
         };
-        assert_eq!(accommodation.apply(between(100, 200)), between(100, 260));
+        assert_eq!(
+            accommodation.apply(at(100), Duration::from_secs(100)),
+            between(100, 260)
+        );
     }
 
     #[test]
@@ -161,15 +166,9 @@ mod tests {
             extra_time: fraction(1, 10),
             start_shift: Duration::from_secs(30),
         };
-        assert_eq!(accommodation.apply(between(100, 200)), between(130, 240));
-    }
-
-    #[test]
-    fn window_without_closing_is_left_as_is() {
-        let accommodation = Accommodation {
-            extra_time: fraction(1, 2),
-            start_shift: Duration::from_secs(30),
-        };
-        assert_eq!(accommodation.apply(since(100)), since(100));
+        assert_eq!(
+            accommodation.apply(at(100), Duration::from_secs(100)),
+            between(130, 240)
+        );
     }
 }

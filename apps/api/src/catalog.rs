@@ -1,6 +1,6 @@
 //! A space's catalog: every published exercise with its dates, open or not (ADR-0020)
 
-use std::{path, sync::Arc, time::SystemTime};
+use std::{io, path, sync::Arc, time::SystemTime};
 
 use axum::{
     Json,
@@ -31,10 +31,14 @@ pub(super) async fn catalog(
                 eprintln!("api: catalog: {error}");
                 StatusCode::INTERNAL_SERVER_ERROR
             })?;
-        let window = schedule.window();
+        let window = match content::activity(&course_dir, &id) {
+            Ok(activity) => schedule.window(&activity),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(gate::status_of(error)),
+        };
         entries.push(CatalogEntry {
             id,
-            open: schedule.is_open(now),
+            open: window.is_some_and(|window| window.contains(now)),
             opens_at: window.map(|window| window.opens_at.into()),
             closes_at: window.and_then(|window| window.closes_at).map(Into::into),
         });

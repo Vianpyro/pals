@@ -108,7 +108,12 @@ mod tests {
     }
 
     async fn is_open(pool: &PgPool, student: &str) -> bool {
-        schedule_of(pool, student).await.is_open(SystemTime::now())
+        let practice = "title = \"Somme\"\n[[slots]]\npool = [\"sum\"]\n"
+            .parse()
+            .unwrap();
+        schedule_of(pool, student)
+            .await
+            .is_open(&practice, SystemTime::now())
     }
 
     #[sqlx::test(

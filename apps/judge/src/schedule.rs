@@ -85,6 +85,9 @@ mod tests {
 
     // Tests connect as a superuser: read with the judge's privileges instead
     async fn is_open(pool: &PgPool, exercise: &str, author: &str) -> bool {
+        let practice = "title = \"Sum\"\n[[slots]]\npool = [\"sum\"]\n"
+            .parse()
+            .unwrap();
         let author = account(pool, author).await;
         let mut transaction = pool.begin().await.unwrap();
         sqlx::query("SET LOCAL ROLE judge")
@@ -94,7 +97,7 @@ mod tests {
         read_schedule(&mut transaction, "log200", exercise, author)
             .await
             .unwrap()
-            .is_open(SystemTime::now())
+            .is_open(&practice, SystemTime::now())
     }
 
     #[sqlx::test(

@@ -504,6 +504,7 @@ mod tests {
     }
 
     const SUM_CASES: &str = r#"[{"input":"3 5\n","expected":"8\n"}]"#;
+    const PRACTICE: &str = "title = \"Somme\"\n[[slots]]\npool = [\"sum\"]\n";
 
     // The log200 space with the sum exercise, as the publisher leaves it
     fn published_courses(name: &str) -> PathBuf {
@@ -512,6 +513,9 @@ mod tests {
         fs::create_dir_all(&sum).unwrap();
         fs::write(sum.join("statement.md"), "# Somme").unwrap();
         fs::write(sum.join(content::CASES), SUM_CASES).unwrap();
+        let activities = courses.join("log200/releases/abc123/activities");
+        fs::create_dir_all(&activities).unwrap();
+        fs::write(activities.join("sum.toml"), PRACTICE).unwrap();
         fs::write(courses.join("log200/current"), "abc123").unwrap();
         courses
     }

@@ -20,7 +20,7 @@ BEGIN ATOMIC
         AND EXISTS (
             SELECT FROM public.schedules
             WHERE schedules.space = drafts.space AND schedules.activity = drafts.activity
-                AND schedules.closes_at <= now()
+                AND schedules.opens_at <= now()
         )
         AND NOT EXISTS (
             SELECT FROM public.jobs

@@ -417,6 +417,13 @@ mod tests {
 
         let courses = root.join("courses");
         fs::create_dir_all(courses.join("log200/releases/abc123/exercises/sum")).unwrap();
+        let practice = "title = \"Sum\"\n[[slots]]\npool = [\"sum\"]\n";
+        fs::create_dir_all(courses.join("log200/releases/abc123/activities")).unwrap();
+        fs::write(
+            courses.join("log200/releases/abc123/activities/sum.toml"),
+            practice,
+        )
+        .unwrap();
         fs::write(courses.join("log200/current"), "abc123").unwrap();
         (content, courses)
     }
