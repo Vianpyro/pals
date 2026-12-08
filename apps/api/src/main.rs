@@ -522,6 +522,7 @@ mod tests {
     // The log200 space with the sum exercise, as the publisher leaves it
     fn published_courses(name: &str) -> PathBuf {
         let courses = env::temp_dir().join("api-tests").join(name);
+        let _ = fs::remove_dir_all(&courses); // left by a previous run
         let sum = courses.join("log200/releases/abc123/exercises/sum");
         fs::create_dir_all(&sum).unwrap();
         fs::write(sum.join("statement.md"), "# Somme").unwrap();
@@ -1582,6 +1583,7 @@ mod tests {
             .await
             .unwrap();
         let courses = published_courses("catalog");
+        fs::create_dir_all(courses.join("log200/releases/abc123/exercises/product")).unwrap();
         let product = "title = \"Produit\"\n[[slots]]\npool = [\"product\"]\n";
         fs::write(
             courses.join("log200/releases/abc123/activities/product.toml"),
