@@ -280,6 +280,37 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The functions whose complexity their tests do not make up for (CRAP, 10 and over). A report, not
+  # a gate. In the dev container, for the coverage of the tests that need its services.
+  crap:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      # No harden-runner here, as in integration
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # fuzzing.rs is compiled by cargo fuzz only: no test can cover it
+      - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3
+        with:
+          push: never
+          runCmd: |
+            set -e
+            rustup component add llvm-tools
+            cargo install --locked cargo-llvm-cov@0.9.1 cargo-crap@0.10.0
+            mkdir -p target
+            cargo llvm-cov --locked --workspace --lcov --output-path target/lcov.info -- --include-ignored
+            cargo crap --workspace --exclude apps/judge/src/fuzzing.rs --lcov target/lcov.info \
+              --threshold 10 --min 10 --format markdown --output target/crap.md
+
+      - name: Report
+        run: cat target/crap.md >> "$GITHUB_STEP_SUMMARY"
+
   # The web checks run inside apps/web/Dockerfile: building the images checks the page
   images:
     needs: changes
