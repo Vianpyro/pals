@@ -1,8 +1,11 @@
 //! The schedule of an activity, read from PostgreSQL on every access (ADR-0020)
 
+use std::collections::HashMap;
+
 use content::{Accommodation, GroupWindow, Schedule, Window};
-use contracts::Id;
+use contracts::{AccountId, Id};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use super::session::Session;
 
@@ -13,39 +16,8 @@ pub(super) async fn read(
     space: &Id,
     activity: &Id,
 ) -> sqlx::Result<Schedule> {
-    let rows = sqlx::query!(
-        r#"
-            SELECT
-                extension AS "extension!",
-                group_id,
-                opens_at AS "opens_at!",
-                closes_at
-            FROM schedule_windows($1, $2, $3)
-        "#,
-        space.as_str(),
-        activity.as_str(),
-        session.account.uuid()
-    )
-    .fetch_all(pool)
-    .await?;
-
-    let mut schedule = Schedule::default();
-    for row in rows {
-        let window = Window {
-            opens_at: row.opens_at.into(),
-            closes_at: row.closes_at.map(Into::into),
-        };
-        match (row.extension, row.group_id) {
-            (true, _) => schedule.extension = Some(window),
-            (false, Some(id)) => {
-                let id = id
-                    .parse()
-                    .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
-                schedule.group = Some(GroupWindow { id, window })
-            }
-            (false, None) => schedule.space = Some(window),
-        }
-    }
+    let mut schedules = windows(pool, space, activity, &[session.account]).await?;
+    let mut schedule = schedules.remove(&session.account).unwrap_or_default();
 
     // Only the session's own row: the API cannot read anyone else's accommodation (ADR-0020)
     let accommodation = sqlx::query!(
@@ -71,6 +43,58 @@ pub(super) async fn read(
         .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
 
     Ok(schedule)
+}
+
+/// Each student's windows, without accommodation: the API reads only the session's own (ADR-0020)
+pub(super) async fn windows(
+    pool: &PgPool,
+    space: &Id,
+    activity: &Id,
+    students: &[AccountId],
+) -> sqlx::Result<HashMap<AccountId, Schedule>> {
+    let ids: Vec<Uuid> = students.iter().map(|student| student.uuid()).collect();
+    let mut schedules: HashMap<AccountId, Schedule> = students
+        .iter()
+        .map(|student| (*student, Schedule::default()))
+        .collect();
+
+    let rows = sqlx::query!(
+        r#"
+            SELECT
+                student AS "student!",
+                extension AS "extension!",
+                group_id,
+                opens_at AS "opens_at!",
+                closes_at
+            FROM unnest($1::uuid[]) AS students (student)
+            CROSS JOIN LATERAL schedule_windows($2, $3, student)
+        "#,
+        &ids,
+        space.as_str(),
+        activity.as_str()
+    )
+    .fetch_all(pool)
+    .await?;
+
+    for row in rows {
+        let schedule = schedules.entry(row.student.into()).or_default();
+        let window = Window {
+            opens_at: row.opens_at.into(),
+            closes_at: row.closes_at.map(Into::into),
+        };
+        match (row.extension, row.group_id) {
+            (true, _) => schedule.extension = Some(window),
+            (false, Some(id)) => {
+                let id = id
+                    .parse()
+                    .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+                schedule.group = Some(GroupWindow { id, window });
+            }
+            (false, None) => schedule.space = Some(window),
+        }
+    }
+
+    Ok(schedules)
 }
 
 #[cfg(test)]
@@ -246,5 +270,36 @@ mod tests {
             Some(half_hour)
         );
         assert_eq!(schedule_of(&pool, "bob").await.accommodation, None);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn windows_read_at_once(pool: PgPool) {
+        groups(&pool).await;
+        schedule(&pool, Some("g01"), None, true).await;
+        schedule(&pool, None, Some("erin"), true).await;
+        let erin = fixtures::account(&pool, "erin").await;
+        sqlx::query("INSERT INTO accommodations (space, account, extra_fixed) VALUES ('log200', $1, '30 minutes')")
+            .bind(erin.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (alice, carol) = (
+            fixtures::account(&pool, "alice").await,
+            fixtures::account(&pool, "carol").await,
+        );
+        let (space, sum) = ("log200".parse().unwrap(), "sum".parse().unwrap());
+
+        let schedules = windows(&pool, &space, &sum, &[alice, carol, erin])
+            .await
+            .unwrap();
+
+        assert_matches!(schedules[&alice].sitting(alice), Some(Sitting::Group(id)) if id.as_str() == "g01");
+        assert_matches!(schedules[&carol].sitting(carol), None);
+        assert_matches!(schedules[&erin].sitting(erin), Some(Sitting::Student(student)) if student == erin);
+        assert_eq!(schedules[&erin].accommodation, None);
     }
 }
