@@ -94,6 +94,36 @@ jobs:
           env: UBUNTU
           runCmd: bash tests/deploy/run.sh "$UBUNTU"
 
+  # The dev container that the jobs of ci.yml start from. From nothing, so that its packages stay
+  # current; the deploy job above builds its own.
+  dev-image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3
+        with:
+          imageName: ghcr.io/vianpyro/pals-dev
+          noCache: true
+          push: always
+
   # The same commit, built twice from nothing, gives the same binary (SOURCE_DATE_EPOCH, --locked,
   # fixed paths in the build image): anyone can check that a released binary comes from its source
   reproducible:
@@ -121,7 +151,7 @@ jobs:
           cmp "$RUNNER_TEMP/first/api" "$RUNNER_TEMP/second/api"
 
   report:
-    needs: [advisories, released-images, deploy, reproducible]
+    needs: [advisories, released-images, deploy, dev-image, reproducible]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5

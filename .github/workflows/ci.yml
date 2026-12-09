@@ -15,6 +15,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The dev container as nightly.yml last built it. Only a cache: without it, or for what changed since,
+# each job builds its own.
+env:
+  DEV_IMAGE: ghcr.io/vianpyro/pals-dev:latest
+
 jobs:
   # Which areas the change touches. Every area on main: a release is built from all of it.
   changes:
@@ -262,6 +267,7 @@ jobs:
         if: steps.diff.outputs.found == 'true'
         with:
           push: never
+          cacheFrom: ${{ env.DEV_IMAGE }}
           runCmd: |
             cargo install --locked cargo-mutants@27.1.0 || exit
             cargo mutants --in-diff target/mutants.diff --no-shuffle --output target \
@@ -299,6 +305,7 @@ jobs:
       - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3
         with:
           push: never
+          cacheFrom: ${{ env.DEV_IMAGE }}
           runCmd: |
             set -e
             rustup component add llvm-tools
@@ -357,6 +364,7 @@ jobs:
       - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3
         with:
           push: never
+          cacheFrom: ${{ env.DEV_IMAGE }}
           runCmd: bash tests/ci/integration.sh
 
   # The demo page as a student goes through it, on two screens, held to tests/lighthouse/budgets.mjs:
@@ -434,6 +442,7 @@ jobs:
           UBUNTU: ${{ matrix.ubuntu }}
         with:
           push: never
+          cacheFrom: ${{ env.DEV_IMAGE }}
           env: UBUNTU
           runCmd: bash tests/deploy/run.sh "$UBUNTU"
 
