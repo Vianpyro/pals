@@ -269,7 +269,6 @@ jobs:
           push: never
           cacheFrom: ${{ env.DEV_IMAGE }}
           runCmd: |
-            cargo install --locked cargo-mutants@27.1.0 || exit
             cargo mutants --in-diff target/mutants.diff --no-shuffle --output target \
               -- -- --include-ignored --skip every_pack_gives_its_verdict
             status=$?
@@ -309,7 +308,6 @@ jobs:
           runCmd: |
             set -e
             rustup component add llvm-tools
-            cargo install --locked cargo-llvm-cov@0.9.1 cargo-crap@0.10.0
             mkdir -p target
             cargo llvm-cov --locked --workspace --lcov --output-path target/lcov.info -- --include-ignored
             cargo crap --workspace --exclude apps/judge/src/fuzzing.rs --lcov target/lcov.info \

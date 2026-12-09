@@ -15,7 +15,7 @@ A [live demo](https://vianpyro.github.io/pals/demo/) of the student's page is re
 The server code is a Cargo workspace in Rust (ADR-0025), its version pinned by [`rust-toolchain.toml`](rust-toolchain.toml). Everything runs in the dev container: Rust, PostgreSQL, a local LDAP directory, Docker with gVisor, Typst and Ansible.
 
 1. Open the repository in VS Code and choose **Reopen in Container**, or in Zed and choose **Open in Container** (Docker required).
-2. Wait for the first build. It fetches the crates (`cargo fetch`), then `check.sh` prints one line per service; every line should read `ok`.
+2. Wait for the first build. It installs the web dependencies (`npm ci`), then `check.sh` prints one line per service; every line should read `ok`.
 3. Run the checks CI runs: `cargo clippy --all-targets`, `cargo test` and `bash tests/architecture/boundaries.sh`.
 
 Common commands are VS Code tasks (**Tasks: Run Task**):

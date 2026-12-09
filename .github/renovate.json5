@@ -72,6 +72,15 @@
       matchDepNames: ["node"],
       groupName: "node",
     },
+    // The dev container's copies move with the lock files they follow (tests/policy/pins.sh)
+    {
+      matchDepNames: ["sqlx-cli"],
+      groupName: "crates",
+    },
+    {
+      matchDepNames: ["@playwright/test"],
+      groupName: "packages",
+    },
     {
       matchDepTypes: ["engines"],
       rangeStrategy: "bump",
@@ -113,6 +122,20 @@
       depNameTemplate: "typst/typst",
       datasourceTemplate: "github-releases",
       extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      description: "Cargo tools compiled into the dev container",
+      managerFilePatterns: ["/^\\.devcontainer/Dockerfile$/"],
+      matchStrings: ["(?<depName>cargo-[a-z-]+|sqlx-cli)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      datasourceTemplate: "crate",
+    },
+    {
+      customType: "regex",
+      description: "Playwright browsers of the dev container",
+      managerFilePatterns: ["/^\\.devcontainer/Dockerfile$/"],
+      matchStrings: ["--package (?<depName>@playwright/test)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      datasourceTemplate: "npm",
     },
     {
       customType: "regex",
