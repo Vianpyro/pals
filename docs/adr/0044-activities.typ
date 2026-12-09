@@ -44,7 +44,9 @@ Instructors will maintain these definitions through a web interface that only cr
 - The formula is a bounded, pure expression: no loop or recursion, limited size and depth, inputs limited to slot scores, points, items solved and failed attempts. NaN and infinity are refused and the result is clamped to [0, 100]. The publisher evaluates it on every combination of solved and unsolved slots, at the attempt bounds, and refuses the release on any error: content is untrusted (#adr("0023")).
 - A grade exists only once every final job of the student is done; a failed job blocks it (#adr("0043")).
 
-*A sitting pins its release.* The release active when a sitting first opens is recorded with it, and every job records its release. Draw, access and grade use that release; a later publication only reaches later sittings.
+*A graded sitting pins its release.* The release active when a sitting of a graded activity first opens is recorded with it. Draw, access, tests and grade use that release; a later publication only reaches later sittings. Practice has no grade to protect and follows the active release, so a fix reaches it at once. Every job records its release, practice included.
+
+*A release names its hidden tests.* Its identifier also covers the manifest and the assessment data of every exercise, which stay out of the projection (#adr("0005")). The judges keep the content of each release and read the tests of the job's release: a test changed during a sitting changes no verdict of that sitting, and correcting a wrong test is an explicit rejudge.
 
 *One window rule, in Rust.* A student's window needs settings of the file (`minutes`, the grading rule, `competitor`) that the database does not hold, so `Schedule::window` is the only rule: extension, else subgroup, else group, else offering; then the closing is the row's start plus `minutes` for a timed activity, otherwise the row's `closes_at`; then the accommodation. A timed activity's row carries no `closes_at`: the schedule import refuses one. The judge creates final submissions with this rule, from the rows and the pinned release, and skips activities without a final submission; a group row, an extension or an accommodation thus gets its final submission at its own close. No SQL function repeats the rule.
 
@@ -60,13 +62,13 @@ Instructors will maintain these definitions through a web interface that only cr
 
 - A new format is a file. A new grading rule is a catalog entry or a formula, never a mode.
 - Every practice exercise needs an activity file, written by its author, an agent or the editor.
-- A statement fixed during a sitting reaches only later sittings.
+- A statement or a test fixed during a graded sitting reaches only later sittings.
 - A formula is grading logic written by an instructor: bounded and tested at publication, but a wrong formula is still a wrong grade. `validate --resolved` and the publication report show it with its values at the bounds for review.
 - With attempt penalties on, a grade depends on the verdicts of finished checks, never on the queue or on a judge failure.
 - The schema grows: `groups.parent`, the release of a sitting and of a job, and the SQL window function. Subgroups and sitting releases are purged with their offering (#adr("0012")).
 
 #validation(id: "V-0044")[
-  An activity file with an unknown field, an exercise in two pools, a template that extends another, or a formula leaving [0, 100] is refused at publication with its file and line. A schedule row that names no activity opens nothing, even if an exercise has that name. A 50 % accommodation extends a timed activity and not an assignment; a practice activity that closes creates no final submission. A release published during a sitting changes neither its draw nor its grades. A student of `g01-a` gets the `g01-a` row over the `g01` row; an extension added during a sitting keeps the same three exercises. A group row, an extension and a 50 % accommodation each produce their final submission at their own close. A replaced or judge-failed check costs no point. #course("LOG200")'s contest is one file, and a quiz scored +1, 0 and −0.5 is another, with no code change. A read-only activity shows its statement and the student's results after its close and refuses a run.
+  An activity file with an unknown field, an exercise in two pools, a template that extends another, or a formula leaving [0, 100] is refused at publication with its file and line. A schedule row that names no activity opens nothing, even if an exercise has that name. A 50 % accommodation extends a timed activity and not an assignment; a practice activity that closes creates no final submission. A release published during a graded sitting, even one that changes only a hidden test, changes neither its draw nor its verdicts nor its grades; a statement fixed in an open practice is shown at once. A student of `g01-a` gets the `g01-a` row over the `g01` row; an extension added during a sitting keeps the same three exercises. A group row, an extension and a 50 % accommodation each produce their final submission at their own close. A replaced or judge-failed check costs no point. #course("LOG200")'s contest is one file, and a quiz scored +1, 0 and −0.5 is another, with no code change. A read-only activity shows its statement and the student's results after its close and refuses a run.
 ]
 
 === Decisions Log
@@ -108,6 +110,8 @@ Instructors will maintain these definitions through a web interface that only cr
   [D31], [Accommodations], [Deduced from `minutes`, for individual activities; no setting], [A timed session that ignores extra time must not be writable], [Interview], [2026-12-06],
   [D32], [Final submission], [Deduced from the grading rule; no setting], [A graded activity without a final submission must not be writable], [Interview], [2026-12-06],
   [D33], [Order], [After steps 1 to 3 of #adr("0049")], [The routes of activities are written once, with the names of spaces], [Interview], [2026-12-06],
+  [D34], [Pinned tests], [A release's identifier covers the hidden tests, and the judge reads those of the job's release], [Students of one sitting must be judged on the same tests], [Interview], [2026-12-08],
+  [D35], [Pinned sittings], [Only graded activities pin, amending D13; deduced from the grading rule, no setting], [A practice open all term would keep its mistakes until the end], [Interview], [2026-12-08],
 )
 
 === Dependency Graph & Implementation Order
