@@ -21,12 +21,14 @@
     argv: [git, -C, "{{ artifacts_checkout }}", archive, --format=tar.gz, -o, "{{ artifacts_archive }}", "{{ artifacts_fetched.after }}"]
     creates: "{{ artifacts_archive }}"
 
-# Named by the hash of what it holds: publishing the same content again writes nothing new
+# Named by the hash of what it holds: publishing the same content again writes nothing new.
+# Also in check mode, where drift.sh needs the name to find the release on the judges.
 - name: Publish the release of {{ artifacts_course.id }}
   ansible.builtin.command:
     argv: ["{{ artifacts_dirs.publisher }}/publisher", "{{ artifacts_checkout }}", "{{ artifacts_published }}"]
   register: artifacts_released
   changed_when: false
+  check_mode: false
 
 - name: Remember what was published for {{ artifacts_course.id }}
   ansible.builtin.set_fact:
