@@ -6,11 +6,7 @@ use contracts::{AccountId, Id};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::{
-    Final, Grade, Release, Seat, Title,
-    exercise::exercise_dir,
-    grade::{Grading, solves},
-};
+use crate::{Final, Grade, Release, Seat, Title, exercise::exercise_dir, grade::Grading};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -219,7 +215,7 @@ impl Activity {
             match final_ {
                 Final::Missing => solved.push(false),
                 Final::Pending | Final::Failed => return Grade::Pending,
-                Final::Judged(verdicts) => solved.push(solves(&verdicts)),
+                Final::Judged { passed } => solved.push(passed),
                 Final::Scored(score) => solved.push(score == 100),
             }
         }
@@ -264,7 +260,6 @@ fn invalid(reason: &str) -> io::Error {
 mod tests {
     use super::*;
     use crate::fixtures::{ACTIVITY as VALID, course_with_activity as course, student};
-    use contracts::CaseVerdict;
     use std::assert_matches;
 
     fn id(value: &str) -> Id {
@@ -310,7 +305,7 @@ mod tests {
 
     fn solved<'a>(exercises: &'a [&str]) -> impl FnMut(&Id) -> Final + 'a {
         |exercise| match exercises.contains(&exercise.as_str()) {
-            true => Final::Judged(vec![CaseVerdict::Passed]),
+            true => Final::Judged { passed: true },
             false => Final::Missing,
         }
     }
@@ -508,7 +503,7 @@ mod tests {
     fn scale_counts_solved_slots() {
         let text = format!("scale = [0, 50, 90, 100]\n{VALID}");
         let activity = read("activity-scale-grade", &text).unwrap();
-        let failed = |_: &Id| Final::Judged(vec![CaseVerdict::WrongAnswer]);
+        let failed = |_: &Id| Final::Judged { passed: false };
         assert_eq!(graded(&activity, failed), Grade::Graded(0.0));
         assert_eq!(graded(&activity, solved(&["d"])), Grade::Graded(50.0));
         assert_eq!(graded(&activity, solved(&["c", "d"])), Grade::Graded(90.0));
@@ -526,7 +521,7 @@ mod tests {
             let mut blocking = Some(blocking);
             let grade = graded(&activity, |exercise| match exercise.as_str() {
                 "c" => blocking.take().unwrap(),
-                _ => Final::Judged(vec![CaseVerdict::Passed]),
+                _ => Final::Judged { passed: true },
             });
             assert_eq!(grade, Grade::Pending);
         }

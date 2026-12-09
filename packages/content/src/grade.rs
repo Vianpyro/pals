@@ -2,15 +2,13 @@
 
 use std::num::NonZeroU32;
 
-use contracts::CaseVerdict;
-
 /// A student's final submission for one drawn exercise
 #[derive(Debug)]
 pub enum Final {
     Missing,
     Pending,
     Failed,
-    Judged(Vec<CaseVerdict>),
+    Judged { passed: bool },
     Scored(u8),
 }
 
@@ -58,17 +56,9 @@ impl Grading {
     }
 }
 
-pub(crate) fn solves(verdicts: &[CaseVerdict]) -> bool {
-    !verdicts.is_empty()
-        && verdicts
-            .iter()
-            .all(|verdict| *verdict == CaseVerdict::Passed)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use CaseVerdict::{Passed, WrongAnswer};
 
     fn scale() -> Grading {
         Grading::Scale(vec![0, 50, 90, 100])
@@ -103,16 +93,5 @@ mod tests {
     #[test]
     fn practice_is_never_graded() {
         assert_eq!(Grading::Practice.grade(&[true]), Grade::Ungraded);
-    }
-
-    #[test]
-    fn failed_hidden_case_unsolved() {
-        assert!(solves(&[Passed, Passed]));
-        assert!(!solves(&[Passed, WrongAnswer]));
-    }
-
-    #[test]
-    fn no_verdict_is_not_solved() {
-        assert!(!solves(&[]));
     }
 }
