@@ -2,7 +2,8 @@
 # The whole platform, from an operator's machine on the ÉTS VPN (ADR-0006, ADR-0010):
 #   ansible-playbook -i inventory/ets site.yml
 # Rerunning it changes nothing. The plays run in this order on purpose: the database before
-# the API migrates it, and the migration before a judge built for the new schema starts.
+# the API migrates it, the migration before a judge built for the new schema starts, and every
+# release on the judges before a web host offers it.
 
 - name: The operator's machine verifies the images and publishes the courses
   hosts: localhost
@@ -40,3 +41,14 @@
     # Before content, which gives its hidden tests to the judge's group
     - judge
     - content
+
+# Last: a job records the release its student saw, so the web hosts offer a release only once
+# every judge holds its hidden tests (ADR-0044)
+- name: Every host switches to the new releases
+  hosts: web:judge
+  become: true
+  tasks:
+    - name: Switch the release pointers
+      ansible.builtin.include_role:
+        name: content
+        tasks_from: switch

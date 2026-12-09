@@ -1,8 +1,8 @@
 ---
-# Publishing needs no restart: the API and the judge read the current release on each request
-# (ADR-0005). The artifacts role published everything on the operator's machine.
+# Publishing needs no restart: the API reads the current release on each request, the judge the
+# release of each job (ADR-0005, ADR-0044). The artifacts role published everything on the
+# operator's machine; switch.yml moves the pointer once every host holds the new releases.
 
-# First: once the pointer names a release, the judge reads its hidden tests
 - name: Copy the raw content to the judges
   ansible.builtin.include_tasks: raw.yml
   loop: "{{ log791_publications | dict2items }}"

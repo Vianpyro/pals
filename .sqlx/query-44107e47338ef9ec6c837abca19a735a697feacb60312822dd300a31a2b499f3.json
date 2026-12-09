@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                id AS \"id!\",\n                contract AS \"contract!\",\n                kind AS \"kind!: JobKind\",\n                space AS \"space!: String\",\n                course AS \"course!: String\",\n                activity AS \"activity!: String\",\n                exercise AS \"exercise!: String\",\n                author AS \"author!\",\n                work::text AS \"work!\",\n                enqueued_at AS \"enqueued_at!\"\n            FROM claim_job()\n        ",
+  "query": "\n            SELECT\n                id AS \"id!\",\n                contract AS \"contract!\",\n                kind AS \"kind!: JobKind\",\n                space AS \"space!: String\",\n                course AS \"course!: String\",\n                activity AS \"activity!: String\",\n                exercise AS \"exercise!: String\",\n                release AS \"release!: String\",\n                author AS \"author!\",\n                work::text AS \"work!\",\n                enqueued_at AS \"enqueued_at!\"\n            FROM claim_job()\n        ",
   "describe": {
     "columns": [
       {
@@ -58,18 +58,24 @@
       },
       {
         "ordinal": 7,
+        "name": "release!: String",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
         "name": "author!",
         "type_info": "Uuid",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "work!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "enqueued_at!",
         "type_info": "Timestamptz",
         "origin": "Expression"
@@ -88,8 +94,9 @@
       null,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "9051aa5537810326428a1f49be1b650cb4aa5c6d7c2fb85d7132b4d704cfee7c"
+  "hash": "44107e47338ef9ec6c837abca19a735a697feacb60312822dd300a31a2b499f3"
 }

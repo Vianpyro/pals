@@ -234,7 +234,9 @@ async fn statement(
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ExerciseKey>,
 ) -> Result<String, StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, &session, &key).await?;
+    let dir = gate::open_exercise(&pool, &courses, &session, &key)
+        .await?
+        .dir;
     fs::read_to_string(dir.join("statement.md")).map_err(gate::status_of)
 }
 
@@ -244,7 +246,9 @@ async fn visible_cases(
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ExerciseKey>,
 ) -> Result<([(HeaderName, &'static str); 1], Vec<u8>), StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, &session, &key).await?;
+    let dir = gate::open_exercise(&pool, &courses, &session, &key)
+        .await?
+        .dir;
     let cases = content::published_cases(&dir).map_err(gate::status_of)?;
     Ok(([(header::CONTENT_TYPE, "application/json")], cases))
 }
@@ -271,9 +275,9 @@ async fn submit(
         activity,
         exercise,
     };
-    gate::open_exercise(&pool, &courses, &session, &key).await?;
+    let opened = gate::open_exercise(&pool, &courses, &session, &key).await?;
 
-    let id = enqueue_replacing(&pool, session.account, &key, work, kind)
+    let id = enqueue_replacing(&pool, session.account, &key, &opened.release, work, kind)
         .await
         .map_err(|error| {
             eprintln!("api: enqueue: {error}");
@@ -288,6 +292,7 @@ async fn enqueue_replacing(
     pool: &PgPool,
     author: AccountId,
     key: &ExerciseKey,
+    release: &content::Revision,
     work: Work,
     kind: RunKind,
 ) -> sqlx::Result<Uuid> {
@@ -308,11 +313,12 @@ async fn enqueue_replacing(
 
     let id = sqlx::query_scalar!(
         r#"
-        INSERT INTO jobs (contract, space, activity, exercise, work, author, kind)
-        VALUES ($1, $2::text, $3, $4::text, $5, $6, $7)
+        INSERT INTO jobs (contract, release, space, activity, exercise, work, author, kind)
+        VALUES ($1, $2::text, $3::text, $4, $5::text, $6, $7, $8)
         RETURNING id AS "id!"
         "#,
         CONTRACT,
+        release.as_str(),
         key.space.as_str(),
         key.activity.as_str(),
         key.exercise.as_str(),
@@ -573,8 +579,8 @@ mod tests {
     async fn enqueue(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, space, activity, exercise, work, author)
-                VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
+                INSERT INTO jobs (contract, release, space, activity, exercise, work, author)
+                VALUES (1, 'abc123', 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
                 RETURNING id
             "#,
         )
@@ -587,8 +593,8 @@ mod tests {
     async fn enqueue_at(pool: &PgPool, author: &str, exercise: &str, at: &str) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, space, activity, exercise, work, author, enqueued_at)
-                VALUES (1, 'log200', $1, $1, '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $2, $3::timestamptz)
+                INSERT INTO jobs (contract, release, space, activity, exercise, work, author, enqueued_at)
+                VALUES (1, 'abc123', 'log200', $1, $1, '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $2, $3::timestamptz)
                 RETURNING id
             "#,
         )
@@ -663,8 +669,8 @@ mod tests {
     async fn enqueue_choice_at(pool: &PgPool, at: &str) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, space, activity, exercise, work, author, enqueued_at)
-                VALUES (1, 'log200', 'sum', 'sum', '{"type":"choice","selected":[1]}', $1, $2::timestamptz)
+                INSERT INTO jobs (contract, release, space, activity, exercise, work, author, enqueued_at)
+                VALUES (1, 'abc123', 'log200', 'sum', 'sum', '{"type":"choice","selected":[1]}', $1, $2::timestamptz)
                 RETURNING id
             "#,
         )
@@ -1028,6 +1034,11 @@ mod tests {
             StatusCode::ACCEPTED
         );
         assert_eq!(waiting_jobs(&pool).await, 1);
+        let release: String = sqlx::query_scalar("SELECT release FROM jobs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(release, "abc123");
     }
 
     #[sqlx::test(
@@ -1516,8 +1527,8 @@ mod tests {
     async fn new_submission_keeps_a_waiting_final(pool: PgPool) {
         sqlx::query(
             r#"
-                INSERT INTO jobs (contract, kind, space, activity, exercise, work, author)
-                VALUES (1, 'final', 'log200', 'other', 'other', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
+                INSERT INTO jobs (contract, release, kind, space, activity, exercise, work, author)
+                VALUES (1, 'abc123', 'final', 'log200', 'other', 'other', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
             "#,
         )
         .bind(account(&pool, "etudiant1").await.uuid())
@@ -1798,8 +1809,8 @@ mod tests {
     async fn history_is_per_student_and_exercise(pool: PgPool) {
         sqlx::query(
             r#"
-                INSERT INTO jobs (contract, space, activity, exercise, work, author)
-                VALUES (1, 'log200', 'weekly', 'sum', '{"type":"choice","selected":[1]}', $1)
+                INSERT INTO jobs (contract, release, space, activity, exercise, work, author)
+                VALUES (1, 'abc123', 'log200', 'weekly', 'sum', '{"type":"choice","selected":[1]}', $1)
             "#,
         )
         .bind(account(&pool, "etudiant1").await.uuid())

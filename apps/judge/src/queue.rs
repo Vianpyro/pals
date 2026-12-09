@@ -26,6 +26,7 @@ pub struct Job {
     pub course: String,
     pub activity: String,
     pub exercise: String,
+    pub release: String,
     pub author: AccountId,
     /// A `contracts::Work`, parsed by the judge: it does not trust the queue (ADR-0041)
     pub work: String,
@@ -45,6 +46,7 @@ pub async fn claim(connection: &mut PgConnection) -> sqlx::Result<Option<Job>> {
                 course AS "course!: String",
                 activity AS "activity!: String",
                 exercise AS "exercise!: String",
+                release AS "release!: String",
                 author AS "author!",
                 work::text AS "work!",
                 enqueued_at AS "enqueued_at!"
@@ -220,15 +222,16 @@ pub async fn enqueue_finals(connection: &mut PgConnection, courses: &Path) -> sq
     let now = SystemTime::now();
     let mut queued = 0;
     for candidate in candidates {
-        let activity = match final_activity(courses, &candidate.course, &candidate.activity) {
-            Ok(activity) => activity,
-            // A row that names no activity opens nothing (ADR-0044)
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => {
-                eprintln!("judge: finals of {}: {error}", candidate.activity);
-                continue;
-            }
-        };
+        let (release, activity) =
+            match final_activity(courses, &candidate.course, &candidate.activity) {
+                Ok(found) => found,
+                // A row that names no activity opens nothing (ADR-0044)
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    eprintln!("judge: finals of {}: {error}", candidate.activity);
+                    continue;
+                }
+            };
         if !activity.has_final_submission() {
             continue;
         }
@@ -244,9 +247,10 @@ pub async fn enqueue_finals(connection: &mut PgConnection, courses: &Path) -> sq
             .await?;
             if schedule.has_closed(&activity, now) {
                 queued += sqlx::query_scalar!(
-                    r#"SELECT enqueue_final($1, $2, $3) AS "queued!""#,
+                    r#"SELECT enqueue_final($1, $2, $3, $4) AS "queued!""#,
                     candidate.space,
                     candidate.activity,
+                    release.revision().as_str(),
                     author
                 )
                 .fetch_one(&mut *connection)
@@ -258,11 +262,13 @@ pub async fn enqueue_finals(connection: &mut PgConnection, courses: &Path) -> sq
     Ok(queued)
 }
 
-fn final_activity(courses: &Path, course: &str, activity: &str) -> io::Result<Activity> {
+fn final_activity(courses: &Path, course: &str, activity: &str) -> io::Result<(Release, Activity)> {
     let id = activity
         .parse()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    content::activity(&Release::active(&courses.join(course))?, &id)
+    let release = Release::active(&courses.join(course))?;
+    let activity = content::activity(&release, &id)?;
+    Ok((release, activity))
 }
 
 #[cfg(test)]
@@ -281,8 +287,8 @@ mod tests {
     async fn enqueue(pool: &PgPool) -> Uuid {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, space, activity, exercise, work, author)
-                VALUES (1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
+                INSERT INTO jobs (contract, release, space, activity, exercise, work, author)
+                VALUES (1, 'abc123', 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $1)
                 RETURNING id
             "#,
         )
@@ -295,8 +301,8 @@ mod tests {
     async fn enqueue_kind(pool: &PgPool, kind: JobKind) {
         sqlx::query(
             r#"
-                INSERT INTO jobs (contract, kind, space, activity, exercise, work, author)
-                VALUES (1, $1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $2)
+                INSERT INTO jobs (contract, release, kind, space, activity, exercise, work, author)
+                VALUES (1, 'abc123', $1, 'log200', 'sum', 'sum', '{"type":"code","language_pack":"python","files":[{"path":"main.py","source":"print(0)"}]}', $2)
             "#,
         )
         .bind(kind)
@@ -458,6 +464,38 @@ mod tests {
             enqueue_kind(&pool, kind).await;
             assert_eq!(claimed_kind(&pool).await, kind);
         }
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn claimed_job_holds_its_release(pool: PgPool) {
+        enqueue(&pool).await;
+        let mut transaction = begin_as(&pool, AS_JUDGE).await;
+        let job = claim(&mut transaction).await.unwrap().unwrap();
+        assert_eq!(job.release, "abc123");
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn job_release_is_a_hash(pool: PgPool) {
+        let error = sqlx::query(
+            r#"
+                INSERT INTO jobs (contract, release, space, activity, exercise, work, author)
+                VALUES (1, '../abc123', 'log200', 'sum', 'sum', '{"type":"choice","selected":[1]}', $1)
+            "#,
+        )
+        .bind(account(&pool, "etudiant1").await.uuid())
+        .execute(&pool)
+        .await
+        .unwrap_err();
+        let code = error.as_database_error().and_then(|error| error.code());
+        assert_eq!(code.as_deref(), Some("23514"), "{error}"); // SQLSTATE check_violation
     }
 
     #[sqlx::test(
@@ -781,8 +819,8 @@ mod tests {
     async fn enqueue_choice(pool: &PgPool, kind: JobKind) -> sqlx::Result<Uuid> {
         sqlx::query_scalar(
             r#"
-                INSERT INTO jobs (contract, kind, space, activity, exercise, work, author)
-                VALUES (1, $1, 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', $2)
+                INSERT INTO jobs (contract, release, kind, space, activity, exercise, work, author)
+                VALUES (1, 'abc123', $1, 'log200', 'quiz', 'quiz', '{"type":"choice","selected":[1]}', $2)
                 RETURNING id
             "#,
         )
@@ -1197,6 +1235,22 @@ mod tests {
         .unwrap();
         assert!(on_time);
         assert_eq!(claimed_kind(&pool).await, JobKind::Final);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn final_job_holds_active_release(pool: PgPool) {
+        schedule_sum(&pool, "-1 minute").await;
+        save_draft(&pool, "etudiant1", "print(1)").await;
+        enqueue_finals_as_judge(&pool).await;
+        let release: String = sqlx::query_scalar("SELECT release FROM jobs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(release, "abc123");
     }
 
     #[sqlx::test(

@@ -6,6 +6,7 @@ use std::{
     error::Error,
     future, io,
     path::{Path, PathBuf},
+    str::FromStr,
     time::Duration,
 };
 
@@ -301,15 +302,15 @@ fn exercise(
     job: &Job,
     schedule: &Schedule,
 ) -> io::Result<Exercise> {
-    let space = id(&job.space)?;
-    let course = id(&job.course)?;
-    let activity = id(&job.activity)?;
-    let exercise = id(&job.exercise)?;
+    let space: Id = parse(&job.space)?;
+    let course: Id = parse(&job.course)?;
+    let activity: Id = parse(&job.activity)?;
+    let exercise: Id = parse(&job.exercise)?;
 
     let seat = schedule
         .seat(&space, &activity, job.author)
         .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "no sitting"))?;
-    let release = Release::active(&courses.join(course.as_str()))?;
+    let release = Release::at(&courses.join(course.as_str()), parse(&job.release)?);
     let released = activity_exercise(&release, &exercise, seat, schedule, job.enqueued_at.into())?;
 
     Ok(Exercise {
@@ -322,7 +323,10 @@ fn exercise(
     })
 }
 
-fn id(value: &str) -> io::Result<Id> {
+fn parse<T: FromStr>(value: &str) -> io::Result<T>
+where
+    T::Err: Into<Box<dyn Error + Send + Sync>>,
+{
     value
         .parse()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
@@ -451,6 +455,7 @@ mod tests {
             author: Uuid::default().into(),
             work: work.to_string(),
             enqueued_at: OffsetDateTime::UNIX_EPOCH + Duration::from_secs(30),
+            release: "abc123".to_string(),
         }
     }
 
@@ -780,19 +785,32 @@ mod tests {
     }
 
     #[test]
-    fn release_keeps_its_tests() {
+    fn job_keeps_its_release() {
         let (content, courses) = log200("release-tests");
         add_release(&content, &courses, "def456");
         let hidden = content.join("log200/def456/exercises/sum/assessment/hidden");
         fs::write(hidden.join("hidden.out"), "4").unwrap();
 
-        for (revision, expected) in [("def456", "4"), ("abc123", "3")] {
-            fs::write(courses.join("log200/current"), revision).unwrap();
-            let job = job("python", "sum", "");
+        for (release, expected) in [("def456", "4"), ("abc123", "3")] {
+            let job = Job {
+                release: release.to_string(),
+                ..job("python", "sum", "")
+            };
             let plan = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
             let cases = cases(plan.unwrap());
             assert_eq!(cases[0].1.expected, expected.as_bytes());
         }
+    }
+
+    #[test]
+    fn release_must_be_a_hash() {
+        let (content, courses) = log200("release-hash");
+        let job = Job {
+            release: "../abc123".to_string(),
+            ..job("python", "sum", "")
+        };
+        let result = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
     }
 
     fn set_time(content: &Path, time_ms: u32) {

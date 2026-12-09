@@ -7,7 +7,7 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use content::{Release, Schedule, Seat, activity_exercise, activity_exercises};
+use content::{Release, Revision, Schedule, Seat, activity_exercise, activity_exercises};
 use contracts::{AccountId, Id};
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -64,12 +64,17 @@ pub(super) async fn drawn_exercises(
     .await
 }
 
+pub(super) struct Opened {
+    pub(super) release: Revision,
+    pub(super) dir: PathBuf,
+}
+
 pub(super) async fn open_exercise(
     pool: &PgPool,
     courses: &Path,
     session: &Session,
     key: &ExerciseKey,
-) -> Result<PathBuf, StatusCode> {
+) -> Result<Opened, StatusCode> {
     seated(
         pool,
         courses,
@@ -77,7 +82,11 @@ pub(super) async fn open_exercise(
         &key.space,
         &key.activity,
         |release, seat, schedule| {
-            activity_exercise(release, &key.exercise, seat, schedule, SystemTime::now())
+            let dir = activity_exercise(release, &key.exercise, seat, schedule, SystemTime::now())?;
+            Ok(Opened {
+                release: release.revision().clone(),
+                dir,
+            })
         },
     )
     .await

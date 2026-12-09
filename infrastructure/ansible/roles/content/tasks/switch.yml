@@ -1,0 +1,12 @@
+---
+# Run by the last play of site.yml: a job records the release its student saw, and every judge
+# must already hold that release's hidden tests (ADR-0044)
+- name: Switch to the new releases
+  ansible.builtin.copy:
+    src: "{{ content_course.value.published }}/current"
+    dest: "{{ log791_courses_dir }}/{{ content_course.key }}/current"
+    mode: "0644"
+  loop: "{{ log791_publications | dict2items }}"
+  loop_control:
+    loop_var: content_course
+    label: "{{ content_course.key }}"

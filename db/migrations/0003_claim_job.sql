@@ -10,6 +10,7 @@ RETURNS TABLE (
     course identifier,
     activity identifier,
     exercise identifier,
+    release revision,
     author uuid,
     work jsonb,
     enqueued_at timestamptz
@@ -36,7 +37,7 @@ BEGIN ATOMIC
         WHERE j.state = 'waiting'
         ORDER BY j.enqueued_at, j.id LIMIT 1 FOR UPDATE SKIP LOCKED
     )
-    RETURNING jobs.id, jobs.contract, jobs.kind, jobs.space, spaces.course, jobs.activity, jobs.exercise, jobs.author, jobs.work, jobs.enqueued_at;
+    RETURNING jobs.id, jobs.contract, jobs.kind, jobs.space, spaces.course, jobs.activity, jobs.exercise, jobs.release, jobs.author, jobs.work, jobs.enqueued_at;
 END;
 
 REVOKE EXECUTE ON FUNCTION claim_job() FROM PUBLIC;

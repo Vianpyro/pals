@@ -29,6 +29,8 @@ CREATE TYPE build_outcome AS ENUM (
     'timed-out'
 );
 
+CREATE DOMAIN revision AS text CHECK (value ~ '^[0-9a-f]+$');
+
 CREATE TABLE jobs (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     contract integer NOT NULL CHECK (contract > 0),
@@ -36,6 +38,7 @@ CREATE TABLE jobs (
     space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
     activity identifier NOT NULL, -- (ADR-0043)
     exercise identifier NOT NULL,
+    release revision NOT NULL,
     author uuid NOT NULL REFERENCES accounts,
     work jsonb NOT NULL CHECK (jsonb_typeof(work) = 'object'), -- contracts::Work (ADR-0041)
     state job_state NOT NULL DEFAULT 'waiting',

@@ -84,10 +84,15 @@ impl Release {
             .trim()
             .parse()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        Ok(Self {
+        Ok(Self::at(course_dir, revision))
+    }
+
+    /// The release a job recorded, active or not
+    pub fn at(course_dir: &Path, revision: Revision) -> Self {
+        Self {
             dir: course_dir.join("releases").join(revision.as_str()),
             revision,
-        })
+        }
     }
 
     pub fn revision(&self) -> &Revision {
@@ -133,6 +138,14 @@ mod tests {
         let release = Release::active(&course).unwrap();
         assert_eq!(release.revision().as_str(), "ab12cd");
         assert_eq!(release.dir(), course.join("releases").join("ab12cd"));
+    }
+
+    #[test]
+    fn revision_names_a_release_directory() {
+        let course = temp_dir("release-at");
+        let release = Release::at(&course, "ef34".parse().unwrap());
+        assert_eq!(release.revision().as_str(), "ef34");
+        assert_eq!(release.dir(), course.join("releases").join("ef34"));
     }
 
     #[test]

@@ -30,14 +30,14 @@ BEGIN ATOMIC
     GROUP BY drafts.space, spaces.course, drafts.activity;
 END;
 
-CREATE FUNCTION enqueue_final(space text, activity text, author uuid)
+CREATE FUNCTION enqueue_final(space text, activity text, release text, author uuid)
 RETURNS integer
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 BEGIN ATOMIC
     WITH queued AS (
         -- Saved before the close: the judge accepts it as submitted in time
-        INSERT INTO public.jobs (contract, kind, space, activity, exercise, author, work, enqueued_at)
-        SELECT 1, 'final', drafts.space, drafts.activity, drafts.exercise, drafts.author, drafts.work, drafts.saved_at
+        INSERT INTO public.jobs (contract, kind, space, activity, exercise, release, author, work, enqueued_at)
+        SELECT 1, 'final', drafts.space, drafts.activity, drafts.exercise, enqueue_final.release, drafts.author, drafts.work, drafts.saved_at
         FROM public.drafts
         WHERE drafts.space = enqueue_final.space AND drafts.activity = enqueue_final.activity
             AND drafts.author = enqueue_final.author AND public.judgeable(drafts.work)
@@ -47,5 +47,5 @@ BEGIN ATOMIC
     SELECT count(*)::integer FROM queued;
 END;
 
-REVOKE EXECUTE ON FUNCTION final_candidates(), enqueue_final(text, text, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION final_candidates(), enqueue_final(text, text, uuid) TO judge;
+REVOKE EXECUTE ON FUNCTION final_candidates(), enqueue_final(text, text, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION final_candidates(), enqueue_final(text, text, text, uuid) TO judge;
