@@ -2,11 +2,11 @@
 
 use std::{collections::HashSet, fs, io, num::NonZeroU32, str::FromStr};
 
-use contracts::{AccountId, Id};
+use contracts::{AccountId, Grade, Id};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::{Final, Grade, Release, Seat, Title, exercise::exercise_dir, grade::Grading};
+use crate::{Final, Release, Seat, Title, exercise::exercise_dir, grade::Grading};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

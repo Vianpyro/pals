@@ -2,6 +2,8 @@
 
 use std::num::NonZeroU32;
 
+use contracts::Grade;
+
 /// A student's final submission for one drawn exercise
 #[derive(Debug)]
 pub enum Final {
@@ -10,18 +12,6 @@ pub enum Final {
     Failed,
     Judged { passed: bool },
     Scored(u8),
-}
-
-#[derive(Debug, PartialEq)]
-pub enum Grade {
-    /// Practice: no grading rule, so no final submission (ADR-0044)
-    Ungraded,
-    /// No final submission at all: maybe excused, so never a 0
-    Absent,
-    /// A final is still queued, or the judge failed it (ADR-0043)
-    Pending,
-    /// Out of 100
-    Graded(f64),
 }
 
 // Checked when the activity is read: a scale holds one grade per number of slots solved, points one weight per slot
