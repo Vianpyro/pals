@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT enqueue_final($1, $2, $3, $4) AS \"queued!\"",
+  "query": "SELECT enqueue_final($1, $2, $3, $4) as \"queued!\"",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       null
     ]
   },
-  "hash": "6f909809d1ce026c957a8714403813305facd7d9578cd003601ae779ef527907"
+  "hash": "ab156fb77c0ae15b45d6a92b32e5117b8291d3eba04b601346092cc3eabe7d80"
 }
