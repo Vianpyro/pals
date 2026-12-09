@@ -1,8 +1,10 @@
 //! The schedule of an exercise, reread before judging it (ARD-0005, ADR-0020)
 
+use std::collections::HashMap;
+
 use content::{Accommodation, GroupWindow, Schedule, Window};
 use contracts::AccountId;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, types::Uuid};
 
 // An exercise without a row gets no window: its jobs are never judged
 pub async fn read_schedule(
@@ -11,24 +13,43 @@ pub async fn read_schedule(
     exercise: &str,
     author: AccountId,
 ) -> sqlx::Result<Schedule> {
+    let mut schedules = read_schedules(connection, space, exercise, &[author]).await?;
+    Ok(schedules.remove(&author).unwrap_or_default())
+}
+
+/// The schedule of each author, in two queries whatever their number
+pub(crate) async fn read_schedules(
+    connection: &mut PgConnection,
+    space: &str,
+    exercise: &str,
+    authors: &[AccountId],
+) -> sqlx::Result<HashMap<AccountId, Schedule>> {
+    let ids: Vec<Uuid> = authors.iter().map(|author| author.uuid()).collect();
+    let mut schedules: HashMap<AccountId, Schedule> = authors
+        .iter()
+        .map(|author| (*author, Schedule::default()))
+        .collect();
+
     let rows = sqlx::query!(
         r#"
             SELECT
+                author AS "author!",
                 extension AS "extension!",
                 group_id,
                 opens_at AS "opens_at!",
                 closes_at
-            FROM schedule_windows($1, $2, $3)
+            FROM unnest($1::uuid[]) AS authors (author)
+            CROSS JOIN LATERAL schedule_windows($2, $3, author)
         "#,
+        &ids,
         space,
         exercise,
-        author.uuid()
     )
     .fetch_all(&mut *connection)
     .await?;
 
-    let mut schedule = Schedule::default();
     for row in rows {
+        let schedule = schedules.entry(row.author.into()).or_default();
         let window = Window {
             opens_at: row.opens_at.into(),
             closes_at: row.closes_at.map(Into::into),
@@ -45,29 +66,33 @@ pub async fn read_schedule(
         }
     }
 
-    let accommodation = sqlx::query!(
+    let accommodations = sqlx::query!(
         r#"
-            SELECT extra_numerator, extra_denominator, extra_fixed_secs, start_shift_secs
-            FROM accommodation_of($1, $2)
+            SELECT author AS "author!", extra_numerator, extra_denominator, extra_fixed_secs, start_shift_secs
+            FROM unnest($1::uuid[]) AS authors (author)
+            CROSS JOIN LATERAL accommodation_of($2, author)
         "#,
+        &ids,
         space,
-        author.uuid()
     )
-    .fetch_optional(connection)
+    .fetch_all(connection)
     .await?;
-    schedule.accommodation = accommodation
-        .map(|row| {
-            Accommodation::from_columns(
-                row.extra_numerator,
-                row.extra_denominator,
-                row.extra_fixed_secs,
-                row.start_shift_secs,
-            )
-        })
-        .transpose()
-        .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
 
-    Ok(schedule)
+    for row in accommodations {
+        let accommodation = Accommodation::from_columns(
+            row.extra_numerator,
+            row.extra_denominator,
+            row.extra_fixed_secs,
+            row.start_shift_secs,
+        )
+        .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+        schedules
+            .entry(row.author.into())
+            .or_default()
+            .accommodation = Some(accommodation);
+    }
+
+    Ok(schedules)
 }
 
 #[cfg(test)]
@@ -186,5 +211,46 @@ mod tests {
             Some(half)
         );
         assert_eq!(read_as_judge(&pool, "sum", "bob").await.accommodation, None);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn schedules_read_at_once(pool: PgPool) {
+        windows(&pool).await;
+        sqlx::query("INSERT INTO accommodations (space, account, extra_numerator, extra_denominator) VALUES ('log200', $1, 1, 2)")
+            .bind(account(&pool, "erin").await.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let names = ["alice", "carol", "erin", "frank"];
+        let mut authors = Vec::new();
+        for name in names {
+            authors.push(account(&pool, name).await);
+        }
+        let mut transaction = pool.begin().await.unwrap();
+        sqlx::query("SET LOCAL ROLE judge")
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        let schedules = read_schedules(&mut transaction, "log200", "sum", &authors)
+            .await
+            .unwrap();
+
+        let practice = "title = \"Sum\"\n[[slots]]\npool = [\"sum\"]\n"
+            .parse()
+            .unwrap();
+        let open: Vec<bool> = authors
+            .iter()
+            .map(|author| schedules[author].is_open(&practice, SystemTime::now()))
+            .collect();
+        assert_eq!(open, [true, false, true, false]);
+        let accommodated: Vec<bool> = authors
+            .iter()
+            .map(|author| schedules[author].accommodation.is_some())
+            .collect();
+        assert_eq!(accommodated, [false, false, true, false]);
     }
 }

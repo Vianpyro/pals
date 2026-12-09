@@ -1,7 +1,7 @@
 //! A person on the platform, whichever provider signs them in (ADR-0049)
 
 use uuid::Uuid;
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AccountId(Uuid);
 
 impl AccountId {
