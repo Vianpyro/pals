@@ -10,22 +10,26 @@ use std::{
 use contracts::AccountId;
 use sqlx::{PgPool, types::Uuid};
 
-// log200 grades `sum`, `weekly` and `quiz`, timed; `drill` is practice
+// log200 grades `sum`, `weekly` and `quiz`, timed; `drill` is practice in the current abc123 and
+// graded in def456
 pub(crate) fn courses() -> &'static Path {
     static COURSES: OnceLock<PathBuf> = OnceLock::new();
     COURSES.get_or_init(|| {
         let courses = env::temp_dir().join(format!("judge-courses-{}", process::id()));
-        let release = courses.join("log200/releases/abc123");
-        fs::create_dir_all(release.join("exercises/sum")).unwrap();
-        fs::create_dir_all(release.join("activities")).unwrap();
-        for (activity, grading) in [
-            ("sum", "scale = [0, 100]\n"),
-            ("weekly", "scale = [0, 100]\n"),
-            ("drill", ""),
-            ("quiz", "minutes = 60\nscale = [0, 100]\n"),
-        ] {
-            let text = format!("title = \"{activity}\"\n{grading}[[slots]]\npool = [\"sum\"]\n");
-            fs::write(release.join(format!("activities/{activity}.toml")), text).unwrap();
+        for (revision, drill) in [("abc123", ""), ("def456", "scale = [0, 100]\n")] {
+            let release = courses.join("log200/releases").join(revision);
+            fs::create_dir_all(release.join("exercises/sum")).unwrap();
+            fs::create_dir_all(release.join("activities")).unwrap();
+            for (activity, grading) in [
+                ("sum", "scale = [0, 100]\n"),
+                ("weekly", "scale = [0, 100]\n"),
+                ("drill", drill),
+                ("quiz", "minutes = 60\nscale = [0, 100]\n"),
+            ] {
+                let text =
+                    format!("title = \"{activity}\"\n{grading}[[slots]]\npool = [\"sum\"]\n");
+                fs::write(release.join(format!("activities/{activity}.toml")), text).unwrap();
+            }
         }
         fs::write(courses.join("log200/current"), "abc123").unwrap();
         courses

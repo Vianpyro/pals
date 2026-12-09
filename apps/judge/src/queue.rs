@@ -1,21 +1,22 @@
 //! Jobs claimed from the PostgreSQL queue (ADR-0001)
 
 use std::{
+    collections::{HashMap, hash_map::Entry},
     io,
     path::Path,
     pin::pin,
     time::{Duration, SystemTime},
 };
 
-use content::{Activity, Release};
-use contracts::AccountId;
+use content::{Activity, Release, Revision, Sitting};
+use contracts::{AccountId, Id};
 use sqlx::{
     PgConnection,
     types::{Uuid, time::OffsetDateTime},
 };
 use tokio::time::{self, Instant};
 
-use crate::{BuildReport, CaseReport, JobKind, TestReport, Verdict, read_schedule};
+use crate::{BuildReport, CaseReport, JobKind, TestReport, Verdict, schedule::read_schedules};
 
 #[derive(Debug)]
 pub struct Job {
@@ -215,60 +216,154 @@ pub async fn enqueue_finals(connection: &mut PgConnection, courses: &Path) -> sq
             SELECT space AS "space!", course AS "course!", activity AS "activity!", authors AS "authors!"
             FROM final_candidates()
         "#
-    )
-    .fetch_all(&mut *connection)
-    .await?;
+    ).fetch_all(&mut *connection).await?;
 
     let now = SystemTime::now();
     let mut queued = 0;
     for candidate in candidates {
-        let (release, activity) =
-            match final_activity(courses, &candidate.course, &candidate.activity) {
-                Ok(found) => found,
-                // A row that names no activity opens nothing (ADR-0044)
-                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                Err(error) => {
-                    eprintln!("judge: finals of {}: {error}", candidate.activity);
-                    continue;
-                }
-            };
-        if !activity.has_final_submission() {
-            continue;
-        }
-
-        // Shortcut: one schedule read per author on every idle poll; batch them when drafts grow
-        for author in candidate.authors {
-            let schedule = read_schedule(
-                connection,
-                &candidate.space,
-                &candidate.activity,
-                author.into(),
-            )
-            .await?;
-            if schedule.has_closed(&activity, now) {
-                queued += sqlx::query_scalar!(
-                    r#"SELECT enqueue_final($1, $2, $3, $4) AS "queued!""#,
-                    candidate.space,
-                    candidate.activity,
-                    release.revision().as_str(),
-                    author
-                )
-                .fetch_one(&mut *connection)
-                .await?;
-            }
-        }
+        let authors: Vec<AccountId> = candidate.authors.into_iter().map(Into::into).collect();
+        let finals = Finals {
+            course: &courses.join(&candidate.course),
+            space: &candidate.space,
+            activity: &candidate.activity,
+            now,
+        };
+        queued += finals.enqueue(connection, &authors).await?;
     }
 
     Ok(queued)
 }
 
-fn final_activity(courses: &Path, course: &str, activity: &str) -> io::Result<(Release, Activity)> {
-    let id = activity
-        .parse()
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let release = Release::active(&courses.join(course))?;
-    let activity = content::activity(&release, &id)?;
-    Ok((release, activity))
+/// The final submissions of one activity whose drafts are waiting
+struct Finals<'a> {
+    course: &'a Path,
+    space: &'a str,
+    activity: &'a str,
+    now: SystemTime,
+}
+
+impl Finals<'_> {
+    async fn enqueue(
+        &self,
+        connection: &mut PgConnection,
+        authors: &[AccountId],
+    ) -> sqlx::Result<i32> {
+        let (id, active) = match self.scope() {
+            Ok(scope) => scope,
+            Err(error) => return Ok(self.skip(&error)),
+        };
+
+        let schedules = read_schedules(connection, self.space, self.activity, authors).await?;
+        let pins = pins(connection, self.space, self.activity).await?;
+        let mut activities = HashMap::new();
+        let mut queued = 0;
+
+        for author in authors {
+            let schedule = &schedules[author];
+            let release = schedule
+                .sitting(*author)
+                .and_then(|sitting| pinned(&pins, sitting))
+                .unwrap_or_else(|| active.revision());
+            let activity = match self.read(&mut activities, &id, release) {
+                Ok(activity) => activity,
+                Err(error) => {
+                    self.skip(&error);
+                    continue;
+                }
+            };
+            if activity.has_final_submission() && schedule.has_closed(activity, self.now) {
+                queued += sqlx::query_scalar!(
+                    r#"SELECT enqueue_final($1, $2, $3, $4) as "queued!""#,
+                    self.space,
+                    self.activity,
+                    release.as_str(),
+                    author.uuid()
+                )
+                .fetch_one(&mut *connection)
+                .await?;
+            }
+        }
+
+        Ok(queued)
+    }
+
+    fn scope(&self) -> io::Result<(Id, Release)> {
+        let id = self
+            .activity
+            .parse()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        Ok((id, Release::active(self.course)?))
+    }
+
+    fn read<'c>(
+        &self,
+        activities: &'c mut HashMap<Revision, Activity>,
+        id: &Id,
+        release: &Revision,
+    ) -> io::Result<&'c Activity> {
+        match activities.entry(release.clone()) {
+            Entry::Occupied(entry) => Ok(entry.into_mut()),
+            Entry::Vacant(entry) => {
+                let activity = content::activity(&Release::at(self.course, release.clone()), id)?;
+                Ok(entry.insert(activity))
+            }
+        }
+    }
+
+    fn skip(&self, error: &io::Error) -> i32 {
+        if error.kind() != io::ErrorKind::NotFound {
+            eprint!("judge: finals of {}: {error}", self.activity);
+        }
+        0
+    }
+}
+
+/// A sitting of the activity, and the release it opened on
+struct Pin {
+    group: Option<String>,
+    account: Option<Uuid>,
+    release: Revision,
+}
+
+async fn pins(
+    connection: &mut PgConnection,
+    space: &str,
+    activity: &str,
+) -> sqlx::Result<Vec<Pin>> {
+    let rows = sqlx::query!(
+        r#"
+            SELECT group_id::text AS "group", account, release AS "release!"
+            FROM sittings
+            WHERE space = $1::text AND activity = $2::text
+        "#,
+        space,
+        activity
+    )
+    .fetch_all(connection)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            let release = row
+                .release
+                .parse()
+                .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+            Ok(Pin {
+                group: row.group,
+                account: row.account,
+                release,
+            })
+        })
+        .collect()
+}
+
+fn pinned<'p>(pins: &'p [Pin], sitting: Sitting) -> Option<&'p Revision> {
+    let (group, account) = sitting.owner();
+    pins.iter()
+        .find(|pin| {
+            pin.group.as_deref() == group.map(Id::as_str)
+                && pin.account == account.map(AccountId::uuid)
+        })
+        .map(|pin| &pin.release)
 }
 
 #[cfg(test)]
@@ -1321,6 +1416,52 @@ mod tests {
     async fn practice_gets_no_final(pool: PgPool) {
         closed_draft_in(&pool, "drill").await;
         assert_eq!(enqueue_finals_as_judge(&pool).await, 0);
+    }
+
+    async fn pin(pool: &PgPool, activity: &str, group: Option<&str>, release: &str) {
+        sqlx::query(
+            "INSERT INTO sittings (space, activity, group_id, release) VALUES ('log200', $1, $2, $3)",
+        )
+        .bind(activity)
+        .bind(group)
+        .bind(release)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    async fn final_release(pool: &PgPool) -> String {
+        sqlx::query_scalar("SELECT release FROM jobs WHERE kind = 'final'")
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn final_follows_pinned_release(pool: PgPool) {
+        closed_draft_in(&pool, "drill").await;
+        pin(&pool, "drill", None, "def456").await;
+        assert_eq!(enqueue_finals_as_judge(&pool).await, 1);
+        assert_eq!(final_release(&pool).await, "def456");
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn group_final_follows_its_pin(pool: PgPool) {
+        join_g01(&pool, "etudiant1").await;
+        schedule_for(&pool, Some("g01"), None, "-1 minute").await;
+        save_draft(&pool, "etudiant1", "print(1)").await;
+        pin(&pool, "sum", None, "abc123").await;
+        pin(&pool, "sum", Some("g01"), "def456").await;
+        assert_eq!(enqueue_finals_as_judge(&pool).await, 1);
+        assert_eq!(final_release(&pool).await, "def456");
     }
 
     #[sqlx::test(

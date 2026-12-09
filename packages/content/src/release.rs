@@ -36,7 +36,7 @@ pub fn published_suites(exercise: &Path) -> io::Result<BTreeMap<Id, Suites>> {
 }
 
 /// The hash that names a release, safe to put in a server path
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Revision(String);
 
 impl Revision {
