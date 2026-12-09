@@ -11,6 +11,10 @@
   ansible.builtin.apt:
     name: runsc
     update_cache: true
+  register: gvisor_runsc
+  until: gvisor_runsc is succeeded
+  retries: 5
+  delay: 60
 
 - name: Register runsc with Docker
   ansible.builtin.copy:

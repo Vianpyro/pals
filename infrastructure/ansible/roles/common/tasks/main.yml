@@ -11,6 +11,12 @@
       - ufw
     update_cache: true
     cache_valid_time: 3600
+  # Ubuntu's mirrors serve lists that disagree with their index while they sync, for minutes:
+  # every task that refreshes the lists retries
+  register: common_packages
+  until: common_packages is succeeded
+  retries: 5
+  delay: 60
 
 - name: Create the platform's directories
   ansible.builtin.file:

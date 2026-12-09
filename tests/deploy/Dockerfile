@@ -3,7 +3,8 @@
 ARG UBUNTU=26.04
 FROM ubuntu:${UBUNTU}
 
-RUN apt-get update \
+# Retried as the roles do: a syncing Ubuntu mirror serves lists that disagree with their index
+RUN for try in 1 2 3 4 5; do apt-get update && break; [ "$try" = 5 ] && exit 1; sleep 60; done \
     && apt-get install -y --no-install-recommends ca-certificates curl iproute2 python3 sudo systemd systemd-sysv \
     && rm -rf /var/lib/apt/lists/*
 

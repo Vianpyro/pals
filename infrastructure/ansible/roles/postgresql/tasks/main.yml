@@ -17,6 +17,10 @@
       # For the community.postgresql modules below
       - python3-psycopg2
     update_cache: true
+  register: postgresql_packages
+  until: postgresql_packages is succeeded
+  retries: 5
+  delay: 60
 
 - name: Listen on the network, where pg_hba.conf and the firewall decide who gets in
   ansible.builtin.copy:
