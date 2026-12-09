@@ -10,7 +10,7 @@ use std::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderName, StatusCode, header},
 };
 use content::{Activity, Final, Release, Revision};
 use contracts::{AccountId, DirectoryId, Id, StudentGrade};
@@ -18,6 +18,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{
+    export::Export,
     gate::{self, ActivityKey},
     runs::{JobState, internal_error},
     schedule,
@@ -39,27 +40,58 @@ pub(super) async fn results(
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ActivityKey>,
 ) -> Result<Json<Vec<StudentGrade>>, StatusCode> {
+    grades(&pool, &courses, &session, &key).await.map(Json)
+}
+
+/// The grades as a file to download, in the format `E` writes
+pub(super) async fn download<E: Export>(
+    session: Session,
+    State(pool): State<PgPool>,
+    State(courses): State<Arc<path::Path>>,
+    Path(key): Path<ActivityKey>,
+) -> Result<([(HeaderName, String); 2], String), StatusCode> {
+    let grades = grades(&pool, &courses, &session, &key).await?;
+    // Safe in a header: identifiers hold only [a-z0-9-] (ADR-0023)
+    let file = format!(
+        "attachment; filename=\"{}-{}.{}\"",
+        key.space.as_str(),
+        key.activity.as_str(),
+        E::EXTENSION
+    );
+    Ok((
+        [
+            (header::CONTENT_TYPE, E::CONTENT_TYPE.to_owned()),
+            (header::CONTENT_DISPOSITION, file),
+        ],
+        E::write(&grades),
+    ))
+}
+
+async fn grades(
+    pool: &PgPool,
+    courses: &path::Path,
+    session: &Session,
+    key: &ActivityKey,
+) -> Result<Vec<StudentGrade>, StatusCode> {
     let (space, id) = (&key.space, &key.activity);
     let course_dir = gate::course_dir(
-        &pool,
-        &courses,
+        pool,
+        courses,
         space,
         session.account,
         Capability::ViewResults,
     )
     .await?;
     let internal = |error: sqlx::Error| internal_error("results", error);
-    let members = members(&pool, space, session.account)
+    let members = members(pool, space, session.account)
         .await
         .map_err(internal)?;
     let accounts: Vec<AccountId> = members.iter().map(|member| member.account).collect();
-    let schedules = schedule::windows(&pool, space, id, &accounts)
+    let schedules = schedule::windows(pool, space, id, &accounts)
         .await
         .map_err(internal)?;
-    let pins = sittings::pins(&pool, space, id).await.map_err(internal)?;
-    let mut finals = finals(&pool, space, id, &accounts)
-        .await
-        .map_err(internal)?;
+    let pins = sittings::pins(pool, space, id).await.map_err(internal)?;
+    let mut finals = finals(pool, space, id, &accounts).await.map_err(internal)?;
     let active = Release::active(&course_dir).map_err(gate::status_of)?;
 
     let mut activities = HashMap::new();
@@ -82,7 +114,7 @@ pub(super) async fn results(
         });
     }
 
-    Ok(Json(grades))
+    Ok(grades)
 }
 
 fn read<'c>(
@@ -220,6 +252,7 @@ mod tests {
     use axum::{
         body::{self, Body},
         http::{Request, header},
+        response::Response,
     };
     use std::{assert_matches, env, fs, path::PathBuf};
     use tower::ServiceExt;
@@ -321,11 +354,11 @@ mod tests {
         .unwrap();
     }
 
-    async fn get_results(pool: &PgPool, courses: PathBuf, person: &str) -> (StatusCode, String) {
+    async fn get(pool: &PgPool, courses: PathBuf, person: &str, uri: &str) -> Response {
         let token = session::open(pool, account(pool, person).await)
             .await
             .unwrap();
-        let request = Request::get("/spaces/log200/activities/sum/results")
+        let request = Request::get(uri)
             .header(header::COOKIE, format!("{}={token}", session::COOKIE))
             .body(Body::empty())
             .unwrap();
@@ -335,12 +368,25 @@ mod tests {
             courses,
             notify::channel(),
         );
-        let response = router.oneshot(request).await.unwrap();
-        let status = response.status();
+        router.oneshot(request).await.unwrap()
+    }
+
+    async fn text(response: Response) -> String {
         let body = body::to_bytes(response.into_body(), usize::MAX)
             .await
             .unwrap();
-        (status, String::from_utf8(body.to_vec()).unwrap())
+        String::from_utf8(body.to_vec()).unwrap()
+    }
+
+    async fn get_results(pool: &PgPool, courses: PathBuf, person: &str) -> (StatusCode, String) {
+        let response = get(
+            pool,
+            courses,
+            person,
+            "/spaces/log200/activities/sum/results",
+        )
+        .await;
+        (response.status(), text(response).await)
     }
 
     #[sqlx::test(
@@ -550,6 +596,49 @@ mod tests {
         assert_matches!(
             final_of(JobState::Done, None, Some(99)),
             Some(Final::Scored(99))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn csv_export_is_a_file(pool: PgPool) {
+        members(&pool).await;
+        schedule(&pool, Some("g01")).await;
+        final_job(&pool, "alice", "done", Some(r#"{"cases":["passed"]}"#)).await;
+        let courses = courses("csv", &[("abc123", GRADED)]);
+        let uri = "/spaces/log200/activities/sum/results.csv";
+        let response = get(&pool, courses, "irene", uri).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/csv; charset=utf-8"
+        );
+        assert_eq!(
+            response.headers()[header::CONTENT_DISPOSITION],
+            "attachment; filename=\"log200-sum.csv\""
+        );
+        assert_eq!(
+            text(response).await,
+            "account,grade,status\r\nalice,100,graded\r\nbob,,absent\r\n"
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn csv_export_needs_view_results(pool: PgPool) {
+        members(&pool).await;
+        schedule(&pool, None).await;
+        let courses = courses("csv-student", &[("abc123", GRADED)]);
+        let uri = "/spaces/log200/activities/sum/results.csv";
+        assert_eq!(
+            get(&pool, courses, "alice", uri).await.status(),
+            StatusCode::FORBIDDEN
         );
     }
 }

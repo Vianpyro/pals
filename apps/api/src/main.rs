@@ -34,6 +34,7 @@ mod catalog;
 mod directory;
 mod drafts;
 mod events;
+mod export;
 #[cfg(test)]
 mod fixtures;
 mod gate;
@@ -175,6 +176,10 @@ fn app(
         .route(
             "/spaces/{space}/activities/{activity}/results",
             get(results::results),
+        )
+        .route(
+            "/spaces/{space}/activities/{activity}/results.csv",
+            get(results::download::<export::Csv>),
         )
         .route("/spaces/{space}/activities", get(catalog::catalog))
         .route("/submissions", post(submit))
