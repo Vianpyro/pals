@@ -1098,7 +1098,7 @@ The published catalog contains *all* exercises. The API shows each student every
 
 == Releases and rollback <arch-releases-and-rollback>
 
-Each publication produces a release directory whose identifier is the hash of its content. Republishing unchanged content creates nothing, and a change creates a new release that coexists with the previous ones.
+Each publication produces a release directory whose identifier is the hash of its content. Republishing unchanged content creates nothing, and a change creates a new release that coexists with the previous ones. The hash also covers the assessment data, which the release does not hold: the judges keep the content of each release, so going back to a release also goes back to its tests (#adr("0044")).
 
 The active release is designated by a pointer, a file rather than a symbolic link. A container mount resolves the link at startup, so a change of link would only be visible after a restart.
 

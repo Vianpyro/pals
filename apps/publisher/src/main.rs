@@ -26,5 +26,6 @@ fn main() -> ExitCode {
 
 fn publish(content: &Path, course: &Path) -> io::Result<PathBuf> {
     let projection = publisher::projection(content)?;
-    publisher::publish(course, &projection)
+    let assessment = publisher::assessment_digest(content)?;
+    publisher::publish(course, &projection, &assessment)
 }

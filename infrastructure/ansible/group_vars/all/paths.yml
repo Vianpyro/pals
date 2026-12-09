@@ -10,9 +10,8 @@ log791_web_dir: /srv/log791/web
 log791_packs_dir: /opt/log791/packs
 # Releases, named by their content's hash: statements only, never tests (ADR-0005)
 log791_courses_dir: /srv/log791/courses
-# Raw content with the hidden tests: judge VMs only, one directory per git revision
+# Raw content with the hidden tests: judge VMs only, one directory per release of each course
 log791_content_dir: /srv/log791/content
-log791_content_revisions: /srv/log791/content-revisions
 
 # On the operator's machine: what the images hold, extracted once per image
 log791_artifacts: "{{ playbook_dir }}/.artifacts"

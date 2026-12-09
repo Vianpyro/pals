@@ -2,8 +2,10 @@
 
 use std::{
     collections::BTreeMap,
-    fs, io,
+    error::Error,
+    fmt, fs, io,
     path::{Path, PathBuf},
+    str::FromStr,
 };
 
 use contracts::Id;
@@ -33,29 +35,63 @@ pub fn published_suites(exercise: &Path) -> io::Result<BTreeMap<Id, Suites>> {
     }
 }
 
+/// The hash that names a release, safe to put in a server path
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Revision(String);
+
+impl Revision {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl FromStr for Revision {
+    type Err = InvalidRevision;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let is_hash = !value.is_empty()
+            && value
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+        is_hash
+            .then(|| Self(value.to_owned()))
+            .ok_or_else(|| InvalidRevision(value.to_owned()))
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct InvalidRevision(String);
+
+impl fmt::Display for InvalidRevision {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid release revision: {:?}", self.0)
+    }
+}
+
+impl Error for InvalidRevision {}
+
 /// One immutable release of a course: all that is read through it comes from the same publication
 #[derive(Debug)]
 pub struct Release {
+    revision: Revision,
     dir: PathBuf,
 }
 
 impl Release {
     pub fn active(course_dir: &Path) -> io::Result<Self> {
         let pointer = fs::read_to_string(course_dir.join("current"))?;
-        let revision = pointer.trim();
-        let is_hash = !revision.is_empty()
-            && revision
-                .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
-        is_hash.ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("invalid release pointer: {revision:?}"),
-            )
-        })?;
+        let revision: Revision = pointer
+            .trim()
+            .parse()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         Ok(Self {
-            dir: course_dir.join("releases").join(revision),
+            dir: course_dir.join("releases").join(revision.as_str()),
+            revision,
         })
+    }
+
+    pub fn revision(&self) -> &Revision {
+        &self.revision
     }
 
     pub fn dir(&self) -> &Path {
@@ -94,9 +130,27 @@ mod tests {
     #[test]
     fn pointer_names_a_release_directory() {
         let course = course_with_pointer("release-valid", "ab12cd\n");
+        let release = Release::active(&course).unwrap();
+        assert_eq!(release.revision().as_str(), "ab12cd");
+        assert_eq!(release.dir(), course.join("releases").join("ab12cd"));
+    }
+
+    #[test]
+    fn revision_is_lowercase_hex() {
+        assert_eq!("09af".parse::<Revision>().unwrap().as_str(), "09af");
+        for value in ["", "09AF", "abcg", "ab/cd", "..", "ab\n"] {
+            assert_eq!(
+                value.parse::<Revision>(),
+                Err(InvalidRevision(value.to_owned()))
+            );
+        }
+    }
+
+    #[test]
+    fn revision_error_quotes_value() {
         assert_eq!(
-            Release::active(&course).unwrap().dir(),
-            course.join("releases").join("ab12cd")
+            InvalidRevision("../a".to_owned()).to_string(),
+            r#"invalid release revision: "../a""#
         );
     }
 

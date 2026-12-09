@@ -18,7 +18,7 @@ For the MVP, a single VM can belong to every group.
 
 On the operator's machine, the `artifacts` role does two things:
 - It verifies the build provenance of each image that `images.yml` pushed, then extracts the files the image holds. The VMs receive only these files: nothing on them pulls from GitHub.
-- It publishes each course's content at the revision named in the inventory. Releases (statements only) go to the web and judge VMs. The raw content, hidden tests included, goes to the judges only, readable by `log791-judge` alone.
+- It publishes each course's content at the revision named in the inventory. Releases (statements only) go to the web and judge VMs. The raw content, hidden tests included, goes to the judges only, one copy per release, readable by `log791-judge` alone.
 
 ## The operator's machine
 

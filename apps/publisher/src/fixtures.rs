@@ -2,11 +2,26 @@
 
 use std::{assert_matches, fmt, fs, io, path::PathBuf};
 
+use content::MANIFEST;
+
 pub(crate) fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("publisher-test-{name}"));
     let _ = fs::remove_dir_all(&dir); // left by a previous run
     fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+pub(crate) fn content_with_sum(name: &str) -> PathBuf {
+    let content = temp_dir(name);
+    let exercise = content.join("exercises/sum");
+    let hidden = exercise.join("assessment/hidden");
+    fs::create_dir_all(&hidden).unwrap();
+    fs::write(exercise.join("statement.md"), "# Somme").unwrap();
+    fs::write(exercise.join(MANIFEST), "title = \"Somme\"\n[code]\n").unwrap();
+    fs::write(hidden.join("cases.toml"), "[[case]]\nname = \"big\"\n").unwrap();
+    fs::write(hidden.join("big.in"), "1 2").unwrap();
+    fs::write(hidden.join("big.out"), "3").unwrap();
+    content
 }
 
 #[track_caller]

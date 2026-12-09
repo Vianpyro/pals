@@ -69,9 +69,9 @@ for _ in $(seq 60); do
   sleep 1
 done
 
-mkdir -p "$work/content" "$work/courses/log200"
-ln -s "$PWD/examples/content" "$work/content/log200"
-"$bin/publisher" examples/content "$work/courses/log200" >/dev/null
+mkdir -p "$work/content/log200" "$work/courses/log200"
+release=$("$bin/publisher" examples/content "$work/courses/log200")
+ln -s "$PWD/examples/content" "$work/content/log200/$(basename "$release")"
 DATABASE_URL=$database "$bin/api" migrate
 DATABASE_URL=$database "$bin/api" create-offering log200-a26 log200 a26 teacher >/dev/null
 sql "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL)"

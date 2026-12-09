@@ -282,7 +282,7 @@ fn choice_score(key: &ChoiceKey, work: &Work) -> io::Result<u8> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("{error:?}")))
 }
 
-/// An exercise open to the job: its active release, and its source in the course's content
+/// An exercise open to the job: as published in a release, and as authored in the same release
 #[derive(Debug)]
 struct Exercise {
     released: PathBuf,
@@ -309,18 +309,14 @@ fn exercise(
     let seat = schedule
         .seat(&space, &activity, job.author)
         .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "no sitting"))?;
-    let released = activity_exercise(
-        &Release::active(&courses.join(course.as_str()))?,
-        &exercise,
-        seat,
-        schedule,
-        job.enqueued_at.into(),
-    )?;
+    let release = Release::active(&courses.join(course.as_str()))?;
+    let released = activity_exercise(&release, &exercise, seat, schedule, job.enqueued_at.into())?;
 
     Ok(Exercise {
         released,
         authored: content
             .join(course.as_str())
+            .join(release.revision().as_str())
             .join("exercises")
             .join(exercise.as_str()),
     })
@@ -411,26 +407,26 @@ mod tests {
         fs::write(dir.join(format!("{name}.out")), "3").unwrap();
     }
 
-    // log200 with sum published in its active release and one hidden case in its content repository
-    fn log200(name: &str) -> (PathBuf, PathBuf) {
-        let root = env::temp_dir().join("judge-tests").join(name);
-        let _ = fs::remove_dir_all(&root); // left by a previous run
-        let content = root.join("content");
-        let exercise = content.join("log200/exercises/sum");
+    // sum published in this release of log200, with one hidden case in its content
+    fn add_release(content: &Path, courses: &Path, revision: &str) {
+        let exercise = content.join("log200").join(revision).join("exercises/sum");
         declare_case(&exercise.join("assessment"), Visibility::Hidden);
         let manifest = "title = \"Sum\"\n[code]\nvisible_cases = \"graded\"\n";
         fs::write(exercise.join(MANIFEST), manifest).unwrap();
 
-        let courses = root.join("courses");
-        fs::create_dir_all(courses.join("log200/releases/abc123/exercises/sum")).unwrap();
+        let release = courses.join("log200/releases").join(revision);
+        fs::create_dir_all(release.join("exercises/sum")).unwrap();
+        fs::create_dir_all(release.join("activities")).unwrap();
         let practice = "title = \"Sum\"\n[[slots]]\npool = [\"sum\"]\n";
-        fs::create_dir_all(courses.join("log200/releases/abc123/activities")).unwrap();
-        fs::write(
-            courses.join("log200/releases/abc123/activities/sum.toml"),
-            practice,
-        )
-        .unwrap();
-        fs::write(courses.join("log200/current"), "abc123").unwrap();
+        fs::write(release.join("activities/sum.toml"), practice).unwrap();
+        fs::write(courses.join("log200/current"), revision).unwrap();
+    }
+
+    fn log200(name: &str) -> (PathBuf, PathBuf) {
+        let root = env::temp_dir().join("judge-tests").join(name);
+        let _ = fs::remove_dir_all(&root); // left by a previous run
+        let (content, courses) = (root.join("content"), root.join("courses"));
+        add_release(&content, &courses, "abc123");
         (content, courses)
     }
 
@@ -532,7 +528,7 @@ mod tests {
         assert_eq!(
             tested(plan.unwrap()),
             (
-                content.join("log200/exercises/sum/assessment/c"),
+                content.join("log200/abc123/exercises/sum/assessment/c"),
                 vec!["visible/test_a.c".to_owned(), "hidden/test_b.c".to_owned()]
             )
         );
@@ -696,7 +692,7 @@ mod tests {
     #[test]
     fn precheck_keeps_only_visible() {
         let (content, courses) = log200("precheck-visible");
-        let assessment = content.join("log200/exercises/sum/assessment");
+        let assessment = content.join("log200/abc123/exercises/sum/assessment");
         declare_case(&assessment, Visibility::Visible);
         let mut job = job("python", "sum", "");
         job.kind = JobKind::Precheck;
@@ -722,7 +718,7 @@ mod tests {
     #[test]
     fn unvalidated_example_refused() {
         let (content, courses) = log200("unvalidated-example");
-        let exercise = content.join("log200/exercises/sum");
+        let exercise = content.join("log200/abc123/exercises/sum");
         declare_case(&exercise.join("assessment"), Visibility::Visible);
         fs::write(exercise.join(MANIFEST), "title = \"Sum\"\n[code]\n").unwrap();
         let job = job("python", "sum", "");
@@ -783,10 +779,26 @@ mod tests {
         assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::NotFound);
     }
 
+    #[test]
+    fn release_keeps_its_tests() {
+        let (content, courses) = log200("release-tests");
+        add_release(&content, &courses, "def456");
+        let hidden = content.join("log200/def456/exercises/sum/assessment/hidden");
+        fs::write(hidden.join("hidden.out"), "4").unwrap();
+
+        for (revision, expected) in [("def456", "4"), ("abc123", "3")] {
+            fs::write(courses.join("log200/current"), revision).unwrap();
+            let job = job("python", "sum", "");
+            let plan = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+            let cases = cases(plan.unwrap());
+            assert_eq!(cases[0].1.expected, expected.as_bytes());
+        }
+    }
+
     fn set_time(content: &Path, time_ms: u32) {
         let manifest = format!("title = \"Sum\"\n[code]\ntime_ms = {time_ms}\n");
         fs::write(
-            content.join("log200/exercises/sum").join(MANIFEST),
+            content.join("log200/abc123/exercises/sum").join(MANIFEST),
             manifest,
         )
         .unwrap();
