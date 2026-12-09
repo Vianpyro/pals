@@ -16,10 +16,7 @@ pub(super) async fn course(
         r#"
             SELECT course::text AS "course!"
             FROM spaces
-            WHERE id = $1::text AND (owner = $2 OR EXISTS (
-                SELECT FROM member_roles JOIN role_capabilities USING (space, role)
-                WHERE member_roles.space = spaces.id AND account = $2 AND capability = $3
-            ))
+            WHERE id = $1::text AND holds (id, $2, $3)
         "#,
         space.as_str(),
         account.uuid(),

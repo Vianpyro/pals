@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT course::text AS \"course!\"\n            FROM spaces\n            WHERE id = $1::text AND (owner = $2 OR EXISTS (\n                SELECT FROM member_roles JOIN role_capabilities USING (space, role)\n                WHERE member_roles.space = spaces.id AND account = $2 AND capability = $3\n            ))\n        ",
+  "query": "\n            SELECT course::text AS \"course!\"\n            FROM spaces\n            WHERE id = $1::text AND holds (id, $2, $3)\n        ",
   "describe": {
     "columns": [
       {
@@ -40,5 +40,5 @@
       null
     ]
   },
-  "hash": "c283a1c065b65fd894ad93a58eee051b88644d5ed04d3bb04f9df5276172db8f"
+  "hash": "6db60bde3ddecceeada6b2aa08e9c38a3c0b0cc5f75bd3d2155312dbf22c4a7a"
 }
