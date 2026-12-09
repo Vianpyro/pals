@@ -13,6 +13,10 @@ yanked = "deny"
 ignore = [
     # shortcut: 0.2.17 is yanked and 0.2.19 is younger than global-min-publish-age (.cargo/config.toml); on 2026-12-09, run `cargo update -p pin-project-lite` and remove this
     { crate = "pin-project-lite@0.2.17", reason = "yanked; its fix is not 7 days old before 2026-12-09" },
+    # shortcut: 1.0.229 is yanked and 1.0.230 is younger than global-min-publish-age (.cargo/config.toml); on 2026-12-16, run `cargo update -p serde -p serde_core -p serde_derive` and remove these
+    { crate = "serde@1.0.229", reason = "yanked; its fix is not 7 days old before 2026-12-16" },
+    { crate = "serde_core@1.0.229", reason = "yanked; its fix is not 7 days old before 2026-12-16" },
+    { crate = "serde_derive@1.0.229", reason = "yanked; its fix is not 7 days old before 2026-12-16" },
 ]
 
 [licenses]
