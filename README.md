@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/Vianpyro/pals/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vianpyro/pals/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Vianpyro/pals/badge)](https://scorecard.dev/viewer/?uri=github.com/Vianpyro/pals)
+
 **A modular, self-hostable platform for programming education and automated code assessment.**
 
 PALS provides an environment where students can write, execute and submit programming exercises, with submissions evaluated in isolated sandboxes. Built in Rust, it separates the web platform, assessment infrastructure and course-specific content into independent components.

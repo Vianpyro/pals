@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT members.account AS \"account!\", identities.subject AS \"id!\", group_members.group_id::text AS \"group\"\n            FROM (SELECT DISTINCT account FROM member_roles WHERE space = $1::text) AS members\n            JOIN identities ON identities.account = members.account AND identities.provider = 'ets-ldap'\n            LEFT JOIN group_members ON group_members.space = $1::text AND group_members.account = members.account\n            WHERE holds($1, members.account, 'run') AND NOT holds($1, members.account, 'view_results')\n                AND (holds($1, $2, 'all_groups') OR group_members.group_id = (\n                    SELECT holder.group_id FROM group_members AS holder\n                    WHERE holder.space = $1::text AND holder.account = $2\n                ))\n            ORDER BY identities.subject\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "member_roles",
+            "name": "account"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identities",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "group",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "1c3c6414dbc33effb95bd7b6e43716c04668a830fd5ebe10ac6713315ceee9c8"
+}

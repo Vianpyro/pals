@@ -39,6 +39,7 @@ mod fixtures;
 mod gate;
 mod kind;
 mod notify;
+mod results;
 mod roles;
 mod roster;
 mod runs;
@@ -170,6 +171,10 @@ fn app(
         .route(
             "/spaces/{space}/activities/{activity}/exercises/{exercise}/submissions",
             get(runs::history),
+        )
+        .route(
+            "/spaces/{space}/activities/{activity}/results",
+            get(results::results),
         )
         .route("/spaces/{space}/activities", get(catalog::catalog))
         .route("/submissions", post(submit))

@@ -3,6 +3,8 @@
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::{DirectoryId, Id};
+
 #[derive(Debug, PartialEq, Serialize, TS)]
 #[serde(tag = "status", content = "grade", rename_all = "kebab-case")]
 #[ts(export)]
@@ -15,6 +17,17 @@ pub enum Grade {
     Pending,
     /// Out of 100
     Graded(f64),
+}
+
+/// A student's grade in an activity, as its staff reads it
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct StudentGrade {
+    #[ts(as = "String")]
+    pub account: DirectoryId,
+    pub group: Option<Id>,
+    #[serde(flatten)]
+    pub grade: Grade,
 }
 
 #[cfg(test)]
@@ -42,5 +55,27 @@ mod tests {
                 json!({ "status": status })
             );
         }
+    }
+
+    #[test]
+    fn student_grade_flattens_its_grade() {
+        let graded = StudentGrade {
+            account: "etudiant1".parse().unwrap(),
+            group: Some("g01".parse().unwrap()),
+            grade: Grade::Graded(75.0),
+        };
+        assert_eq!(
+            serde_json::to_value(graded).unwrap(),
+            json!({ "account": "etudiant1", "group": "g01", "status": "graded", "grade": 75.0 })
+        );
+        let absent = StudentGrade {
+            account: "etudiant2".parse().unwrap(),
+            group: None,
+            grade: Grade::Absent,
+        };
+        assert_eq!(
+            serde_json::to_value(absent).unwrap(),
+            json!({ "account": "etudiant2", "group": null, "status": "absent" })
+        );
     }
 }

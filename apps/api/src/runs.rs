@@ -13,7 +13,7 @@ use super::{gate::ExerciseKey, kind::JobKind, session::Account};
 
 #[derive(Debug, sqlx::Type)]
 #[sqlx(type_name = "job_state", rename_all = "lowercase")]
-enum JobState {
+pub(super) enum JobState {
     Waiting,
     Running,
     Done,

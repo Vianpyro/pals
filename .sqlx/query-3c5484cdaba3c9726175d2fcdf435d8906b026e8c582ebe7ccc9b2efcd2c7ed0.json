@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT author, exercise::text AS \"exercise!\"\n            FROM drafts\n            WHERE space = $1::text AND activity = $2::text AND author = ANY($3) AND judgeable(work)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "author",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "drafts",
+            "name": "author"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "exercise!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "3c5484cdaba3c9726175d2fcdf435d8906b026e8c582ebe7ccc9b2efcd2c7ed0"
+}
