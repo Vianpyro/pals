@@ -1,6 +1,6 @@
 //! Test fixtures shared by the content modules.
 
-use std::{assert_matches, fs, io, path::PathBuf};
+use std::{assert_matches, fmt::Debug, fs, io, path::PathBuf};
 
 use contracts::AccountId;
 use uuid::Uuid;
@@ -45,7 +45,7 @@ pub(crate) fn course_with_activity(name: &str, activity: &str) -> PathBuf {
 }
 
 #[track_caller]
-pub(crate) fn assert_invalid(result: io::Result<PathBuf>) {
+pub(crate) fn assert_invalid<T: Debug>(result: io::Result<T>) {
     assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
 }
 

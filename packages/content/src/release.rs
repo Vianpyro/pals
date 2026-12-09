@@ -33,20 +33,34 @@ pub fn published_suites(exercise: &Path) -> io::Result<BTreeMap<Id, Suites>> {
     }
 }
 
-pub fn active_release(course_dir: &Path) -> io::Result<PathBuf> {
-    let pointer = fs::read_to_string(course_dir.join("current"))?;
-    let revision = pointer.trim();
-    let is_hash = !revision.is_empty()
-        && revision
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    is_hash.ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("invalid release pointer: {revision:?}"),
-        )
-    })?;
-    Ok(course_dir.join("releases").join(revision))
+/// One immutable release of a course: all that is read through it comes from the same publication
+#[derive(Debug)]
+pub struct Release {
+    dir: PathBuf,
+}
+
+impl Release {
+    pub fn active(course_dir: &Path) -> io::Result<Self> {
+        let pointer = fs::read_to_string(course_dir.join("current"))?;
+        let revision = pointer.trim();
+        let is_hash = !revision.is_empty()
+            && revision
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+        is_hash.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("invalid release pointer: {revision:?}"),
+            )
+        })?;
+        Ok(Self {
+            dir: course_dir.join("releases").join(revision),
+        })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
 }
 
 #[cfg(test)]
@@ -81,7 +95,7 @@ mod tests {
     fn pointer_names_a_release_directory() {
         let course = course_with_pointer("release-valid", "ab12cd\n");
         assert_eq!(
-            active_release(&course).unwrap(),
+            Release::active(&course).unwrap().dir(),
             course.join("releases").join("ab12cd")
         );
     }
@@ -89,13 +103,13 @@ mod tests {
     #[test]
     fn pointer_cannot_escape_the_course() {
         let course = course_with_pointer("release-escape", "../abc123");
-        assert_invalid(active_release(&course));
+        assert_invalid(Release::active(&course));
     }
 
     #[test]
     fn empty_pointer_is_invalid() {
         let course = course_with_pointer("release-empty", "\n");
-        assert_invalid(active_release(&course));
+        assert_invalid(Release::active(&course));
     }
 
     #[test]
@@ -118,7 +132,7 @@ mod tests {
     fn missing_pointer_is_not_found() {
         let course = temp_dir("release-missing");
         assert_matches!(
-            active_release(&course),
+            Release::active(&course),
             Err(error) if error.kind() == io::ErrorKind::NotFound
         );
     }

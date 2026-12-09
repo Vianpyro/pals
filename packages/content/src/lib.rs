@@ -24,7 +24,7 @@ pub use grade::{Final, Grade};
 pub use manifest::{
     Code, Compare, Family, MANIFEST, Manifest, TimeLimit, VisibleCases, read_manifest,
 };
-pub use release::{CASES, SUITES, active_release, published_cases, published_suites};
+pub use release::{CASES, Release, SUITES, published_cases, published_suites};
 pub use schedule::{
     Accommodation, ExtraTime, GroupWindow, InvalidAccommodation, Schedule, Window,
     session_closes_at,

@@ -7,6 +7,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
+use content::Release;
 use contracts::{CatalogEntry, Id};
 use sqlx::PgPool;
 
@@ -20,13 +21,14 @@ pub(super) async fn catalog(
 ) -> Result<Json<Vec<CatalogEntry>>, StatusCode> {
     let course_dir =
         gate::course_dir(&pool, &courses, &space, session.account, Capability::Run).await?;
-    let ids = content::activities(&course_dir).map_err(gate::status_of)?;
+    let release = Release::active(&course_dir).map_err(gate::status_of)?;
+    let ids = content::activities(&release).map_err(gate::status_of)?;
     // One instant for the whole list: two activities never disagree about what time it is
     let now = SystemTime::now();
 
     let mut entries = Vec::with_capacity(ids.len());
     for id in ids {
-        let activity = content::activity(&course_dir, &id).map_err(gate::status_of)?;
+        let activity = content::activity(&release, &id).map_err(gate::status_of)?;
         let schedule = schedule::read(&pool, &session, &space, &id)
             .await
             .map_err(|error| {

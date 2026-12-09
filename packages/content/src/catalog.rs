@@ -1,14 +1,14 @@
-//! The activities of a course's active release, open or not (ADR-0020, ADR-0044)
+//! The activities of a release, open or not (ADR-0020, ADR-0044)
 
-use std::{fs, io, path::Path};
+use std::{fs, io};
 
 use contracts::Id;
 
-use crate::active_release;
+use crate::Release;
 
 // Lists what the gate could resolve; whether each one is open is the schedule's call
-pub fn activities(course_dir: &Path) -> io::Result<Vec<Id>> {
-    let entries = match fs::read_dir(active_release(course_dir)?.join("activities")) {
+pub fn activities(release: &Release) -> io::Result<Vec<Id>> {
+    let entries = match fs::read_dir(release.dir().join("activities")) {
         Ok(entries) => entries,
         // A release published from content without exercises has no `activities/`
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -43,7 +43,7 @@ pub fn activities(course_dir: &Path) -> io::Result<Vec<Id>> {
 mod tests {
     use super::*;
     use crate::fixtures::temp_dir;
-    use std::{assert_matches, path::PathBuf};
+    use std::path::{Path, PathBuf};
 
     fn course_with_release(name: &str) -> PathBuf {
         let course = temp_dir(name);
@@ -54,6 +54,10 @@ mod tests {
 
     fn add_activity(course: &Path, file: &str) {
         fs::write(course.join("releases/abc123/activities").join(file), "").unwrap();
+    }
+
+    fn listed(course: &Path) -> io::Result<Vec<Id>> {
+        activities(&Release::active(course)?)
     }
 
     fn names(ids: &[Id]) -> Vec<&str> {
@@ -67,7 +71,7 @@ mod tests {
             add_activity(&course, file);
         }
         assert_eq!(
-            names(&activities(&course).unwrap()),
+            names(&listed(&course).unwrap()),
             ["average", "product", "sum"]
         );
     }
@@ -79,7 +83,7 @@ mod tests {
             add_activity(&course, file);
         }
         fs::create_dir(course.join("releases/abc123/activities/weekly.toml")).unwrap();
-        assert_eq!(names(&activities(&course).unwrap()), ["sum"]);
+        assert_eq!(names(&listed(&course).unwrap()), ["sum"]);
     }
 
     #[test]
@@ -87,16 +91,7 @@ mod tests {
         let course = temp_dir("catalog-empty");
         fs::write(course.join("current"), "abc123").unwrap();
         fs::create_dir_all(course.join("releases/abc123")).unwrap();
-        assert_eq!(activities(&course).unwrap(), []);
-    }
-
-    #[test]
-    fn course_without_release_is_not_found() {
-        let course = temp_dir("catalog-unpublished");
-        assert_matches!(
-            activities(&course),
-            Err(error) if error.kind() == io::ErrorKind::NotFound
-        );
+        assert_eq!(listed(&course).unwrap(), []);
     }
 
     #[cfg(unix)]
@@ -107,6 +102,6 @@ mod tests {
         let link = course.join("releases/abc123/activities/link.toml");
         let _ = fs::remove_file(&link); // left by a previous run
         std::os::unix::fs::symlink(course.join("current"), &link).unwrap();
-        assert_eq!(names(&activities(&course).unwrap()), ["sum"]);
+        assert_eq!(names(&listed(&course).unwrap()), ["sum"]);
     }
 }

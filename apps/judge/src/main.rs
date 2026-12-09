@@ -10,7 +10,7 @@ use std::{
 };
 
 use content::{
-    Family, Schedule, Suite, Suites, Visibility, VisibleCases, activity_exercise,
+    Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases, activity_exercise,
     assessment::{Case, read_assessment},
     published_suites, read_manifest,
 };
@@ -310,7 +310,7 @@ fn exercise(
         .seat(&space, &activity, job.author)
         .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "no sitting"))?;
     let released = activity_exercise(
-        &courses.join(course.as_str()),
+        &Release::active(&courses.join(course.as_str()))?,
         &exercise,
         seat,
         schedule,

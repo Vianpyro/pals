@@ -1,13 +1,13 @@
 //! An activity: the exercises a student is given, in which order (ADR-0044)
 
-use std::{collections::HashSet, fs, io, num::NonZeroU32, path::Path, str::FromStr};
+use std::{collections::HashSet, fs, io, num::NonZeroU32, str::FromStr};
 
 use contracts::{AccountId, Id};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    Final, Grade, Seat, Title, active_release,
+    Final, Grade, Release, Seat, Title,
     exercise::exercise_dir,
     grade::{Grading, solves},
 };
@@ -225,9 +225,9 @@ fn word(parts: &[&str]) -> u64 {
     u64::from_le_bytes(chunks[0])
 }
 
-pub fn activity(course_dir: &Path, id: &Id) -> io::Result<Activity> {
-    let release = active_release(course_dir)?;
+pub fn activity(release: &Release, id: &Id) -> io::Result<Activity> {
     let file = release
+        .dir()
         .join("activities")
         .join(format!("{}.toml", id.as_str()));
     let text = fs::read_to_string(file)?;
@@ -236,7 +236,7 @@ pub fn activity(course_dir: &Path, id: &Id) -> io::Result<Activity> {
         .map_err(|error| invalid(&error.to_string()))?;
 
     for exercise in activity.exercises() {
-        exercise_dir(&release, exercise)?;
+        exercise_dir(release.dir(), exercise)?;
     }
 
     Ok(activity)
@@ -258,7 +258,7 @@ mod tests {
     }
 
     fn read(name: &str, text: &str) -> io::Result<Activity> {
-        activity(&course(name, text), &id("weekly"))
+        activity(&Release::active(&course(name, text))?, &id("weekly"))
     }
 
     fn names(ids: Vec<&Id>) -> Vec<String> {
@@ -331,8 +331,8 @@ mod tests {
 
     #[test]
     fn missing_activity_not_found() {
-        let course = course("activity-missing", VALID);
-        assert_kind(activity(&course, &id("other")), io::ErrorKind::NotFound);
+        let release = Release::active(&course("activity-missing", VALID)).unwrap();
+        assert_kind(activity(&release, &id("other")), io::ErrorKind::NotFound);
     }
 
     #[test]

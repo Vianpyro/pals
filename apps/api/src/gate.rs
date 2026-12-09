@@ -7,7 +7,7 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use content::{Schedule, Seat, activity_exercise, activity_exercises};
+use content::{Release, Schedule, Seat, activity_exercise, activity_exercises};
 use contracts::{AccountId, Id};
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -59,9 +59,7 @@ pub(super) async fn drawn_exercises(
         session,
         &key.space,
         &key.activity,
-        |course_dir, seat, schedule| {
-            activity_exercises(course_dir, seat, schedule, SystemTime::now())
-        },
+        |release, seat, schedule| activity_exercises(release, seat, schedule, SystemTime::now()),
     )
     .await
 }
@@ -78,21 +76,21 @@ pub(super) async fn open_exercise(
         session,
         &key.space,
         &key.activity,
-        |course_dir, seat, schedule| {
-            activity_exercise(course_dir, &key.exercise, seat, schedule, SystemTime::now())
+        |release, seat, schedule| {
+            activity_exercise(release, &key.exercise, seat, schedule, SystemTime::now())
         },
     )
     .await
 }
 
-/// Reads through the session's seat in the activity: the course, its seat and its schedule
+/// Reads through the session's seat in the activity: one release, its seat and its schedule
 async fn seated<T>(
     pool: &PgPool,
     courses: &Path,
     session: &Session,
     space: &Id,
     activity: &Id,
-    read: impl FnOnce(&Path, Seat, &Schedule) -> io::Result<T>,
+    read: impl FnOnce(&Release, Seat, &Schedule) -> io::Result<T>,
 ) -> Result<T, StatusCode> {
     let course_dir = course_dir(pool, courses, space, session.account, Capability::Run).await?;
 
@@ -106,7 +104,9 @@ async fn seated<T>(
         .seat(space, activity, session.account)
         .ok_or(StatusCode::FORBIDDEN)?;
 
-    read(&course_dir, seat, &schedule).map_err(status_of)
+    Release::active(&course_dir)
+        .and_then(|release| read(&release, seat, &schedule))
+        .map_err(status_of)
 }
 
 pub(super) fn status_of(error: io::Error) -> StatusCode {

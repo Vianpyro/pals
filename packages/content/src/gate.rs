@@ -1,14 +1,10 @@
 //! The single gate every read of an exercise goes through (ADR-0020).
 
-use std::{
-    io,
-    path::{Path, PathBuf},
-    time::SystemTime,
-};
+use std::{io, path::PathBuf, time::SystemTime};
 
 use contracts::{AccountId, Id};
 
-use crate::{Schedule, Sitting, active_release, activity, exercise::exercise_dir};
+use crate::{Release, Schedule, Sitting, activity, exercise::exercise_dir};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Seat<'a> {
@@ -19,12 +15,12 @@ pub struct Seat<'a> {
 }
 
 pub fn activity_exercises(
-    course_dir: &Path,
+    release: &Release,
     seat: Seat,
     schedule: &Schedule,
     now: SystemTime,
 ) -> io::Result<Vec<Id>> {
-    let activity = activity(course_dir, seat.activity)?;
+    let activity = activity(release, seat.activity)?;
     schedule
         .is_open(&activity, now)
         .ok_or_else(|| closed(seat.activity))?;
@@ -32,16 +28,16 @@ pub fn activity_exercises(
 }
 
 pub fn activity_exercise(
-    course_dir: &Path,
+    release: &Release,
     exercise: &Id,
     seat: Seat,
     schedule: &Schedule,
     now: SystemTime,
 ) -> io::Result<PathBuf> {
-    activity_exercises(course_dir, seat, schedule, now)?
+    activity_exercises(release, seat, schedule, now)?
         .contains(exercise)
         .ok_or_else(|| closed(exercise))?;
-    exercise_dir(&active_release(course_dir)?, exercise)
+    exercise_dir(release.dir(), exercise)
 }
 
 fn closed(id: &Id) -> io::Error {
@@ -59,7 +55,7 @@ mod tests {
         fixtures::{ACTIVITY, course_with_activity, student},
     };
     use std::{
-        assert_matches,
+        assert_matches, fs,
         time::{Duration, UNIX_EPOCH},
     };
 
@@ -87,23 +83,23 @@ mod tests {
         })
     }
 
-    fn weekly(course: &Path, exercise: &str, schedule: &Schedule) -> io::Result<PathBuf> {
-        on_weekly(|seat| activity_exercise(course, &id(exercise), seat, schedule, UNIX_EPOCH))
+    fn weekly(release: &Release, exercise: &str, schedule: &Schedule) -> io::Result<PathBuf> {
+        on_weekly(|seat| activity_exercise(release, &id(exercise), seat, schedule, UNIX_EPOCH))
     }
 
     #[test]
     fn open_activity_lists_draw() {
-        let course = course_with_activity("gate-draw", ACTIVITY);
-        let drawn = on_weekly(|seat| activity_exercises(&course, seat, &open(), UNIX_EPOCH));
+        let release = Release::active(&course_with_activity("gate-draw", ACTIVITY)).unwrap();
+        let drawn = on_weekly(|seat| activity_exercises(&release, seat, &open(), UNIX_EPOCH));
         assert_eq!(drawn.unwrap(), [id("a"), id("d"), id("c")]);
     }
 
     #[test]
     fn closed_activity_lists_nothing() {
-        let course = course_with_activity("gate-draw-closed", ACTIVITY);
+        let release = Release::active(&course_with_activity("gate-draw-closed", ACTIVITY)).unwrap();
         let closed = Schedule::default();
         assert_matches!(
-            on_weekly(|seat| activity_exercises(&course, seat, &closed, UNIX_EPOCH)),
+            on_weekly(|seat| activity_exercises(&release, seat, &closed, UNIX_EPOCH)),
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied
         );
     }
@@ -111,26 +107,40 @@ mod tests {
     #[test]
     fn drawn_exercise_resolves() {
         let course = course_with_activity("gate-drawn", ACTIVITY);
+        let release = Release::active(&course).unwrap();
         assert_eq!(
-            weekly(&course, "a", &open()).unwrap(),
+            weekly(&release, "a", &open()).unwrap(),
+            course.join("releases/abc123/exercises/a")
+        );
+    }
+
+    #[test]
+    fn release_outlives_publication() {
+        let course = course_with_activity("gate-published", ACTIVITY);
+        let release = Release::active(&course).unwrap();
+        fs::create_dir_all(course.join("releases/def456")).unwrap();
+        fs::write(course.join("current"), "def456").unwrap();
+        assert_eq!(
+            weekly(&release, "a", &open()).unwrap(),
             course.join("releases/abc123/exercises/a")
         );
     }
 
     #[test]
     fn undrawn_exercise_is_denied() {
-        let course = course_with_activity("gate-undrawn", ACTIVITY);
+        let release = Release::active(&course_with_activity("gate-undrawn", ACTIVITY)).unwrap();
         assert_matches!(
-            weekly(&course, "b", &open()),
+            weekly(&release, "b", &open()),
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied
         );
     }
 
     #[test]
     fn closed_activity_is_denied() {
-        let course = course_with_activity("gate-activity-closed", ACTIVITY);
+        let release =
+            Release::active(&course_with_activity("gate-activity-closed", ACTIVITY)).unwrap();
         assert_matches!(
-            weekly(&course, "a", &Schedule::default()),
+            weekly(&release, "a", &Schedule::default()),
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied
         );
     }

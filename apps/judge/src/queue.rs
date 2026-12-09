@@ -7,7 +7,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use content::Activity;
+use content::{Activity, Release};
 use contracts::AccountId;
 use sqlx::{
     PgConnection,
@@ -262,7 +262,7 @@ fn final_activity(courses: &Path, course: &str, activity: &str) -> io::Result<Ac
     let id = activity
         .parse()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    content::activity(&courses.join(course), &id)
+    content::activity(&Release::active(&courses.join(course))?, &id)
 }
 
 #[cfg(test)]

@@ -71,7 +71,7 @@ mod tests {
     fn pointer_names_the_published_release() {
         let course = temp_dir("release-pointer");
         let release = publish(&course, &projection_of("# Somme")).unwrap();
-        assert_eq!(content::active_release(&course).unwrap(), release);
+        assert_eq!(content::Release::active(&course).unwrap().dir(), release);
         assert_eq!(
             fs::read_to_string(release.join("exercises/sum/statement.md")).unwrap(),
             "# Somme"
@@ -94,7 +94,7 @@ mod tests {
         let new = publish(&course, &projection_of("# Addition")).unwrap();
         assert_ne!(old, new);
         assert!(old.is_dir());
-        assert_eq!(content::active_release(&course).unwrap(), new);
+        assert_eq!(content::Release::active(&course).unwrap().dir(), new);
     }
 
     #[test]
