@@ -126,13 +126,22 @@ pub enum Sitting<'a> {
     Student(AccountId),
 }
 
-impl Sitting<'_> {
+impl<'a> Sitting<'a> {
     // Prefixed: a group and a student never share a draw
     fn seed(self) -> String {
         match self {
             Sitting::Space => "space".to_owned(),
             Sitting::Group(group) => format!("group/{}", group.as_str()),
             Sitting::Student(student) => format!("student/{}", student.uuid()),
+        }
+    }
+
+    /// Who the sitting belongs to, as schedules and sittings store it
+    pub fn owner(self) -> (Option<&'a Id>, Option<AccountId>) {
+        match self {
+            Sitting::Space => (None, None),
+            Sitting::Group(group) => (Some(group), None),
+            Sitting::Student(student) => (None, Some(student)),
         }
     }
 }

@@ -44,6 +44,7 @@ mod roster;
 mod runs;
 mod schedule;
 mod session;
+mod sittings;
 mod spaces;
 
 static MIGRATOR: Migrator = sqlx::migrate!("../../db/migrations");
@@ -762,6 +763,110 @@ mod tests {
             get_statement(&pool, courses, &signed_in(&pool).await, "sum").await,
             (StatusCode::OK, "# Somme".to_string())
         );
+    }
+
+    const GRADED: &str = "title = \"Somme\"\nscale = [0, 100]\n[[slots]]\npool = [\"sum\"]\n";
+
+    fn graded_courses(name: &str) -> PathBuf {
+        let courses = published_courses(name);
+        let activity = courses.join("log200/releases/abc123/activities/sum.toml");
+        fs::write(activity, GRADED).unwrap();
+        courses
+    }
+
+    // def456, the same activity with a new statement of sum, becomes current
+    fn republish(courses: &path::Path) {
+        let (old, new) = (
+            courses.join("log200/releases/abc123"),
+            courses.join("log200/releases/def456"),
+        );
+        fs::create_dir_all(new.join("exercises/sum")).unwrap();
+        fs::create_dir_all(new.join("activities")).unwrap();
+        fs::write(new.join("exercises/sum/statement.md"), "# Somme v2").unwrap();
+        fs::write(new.join("exercises/sum").join(content::CASES), SUM_CASES).unwrap();
+        fs::copy(
+            old.join("activities/sum.toml"),
+            new.join("activities/sum.toml"),
+        )
+        .unwrap();
+        fs::write(courses.join("log200/current"), "def456").unwrap();
+    }
+
+    async fn statement_of(pool: &PgPool, courses: &path::Path, student: &str) -> String {
+        let cookie = signed_in_as(pool, student).await;
+        let (status, statement) = get_statement(pool, courses.to_path_buf(), &cookie, "sum").await;
+        assert_eq!(status, StatusCode::OK);
+        statement
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn graded_sitting_keeps_release(pool: PgPool) {
+        schedule_sum(&pool, "-1 hour", Some("1 hour")).await;
+        let courses = graded_courses("sitting-graded");
+        assert_eq!(statement_of(&pool, &courses, "etudiant1").await, "# Somme");
+        republish(&courses);
+        assert_eq!(statement_of(&pool, &courses, "etudiant1").await, "# Somme");
+        assert_eq!(statement_of(&pool, &courses, "etudiant2").await, "# Somme");
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn practice_follows_active_release(pool: PgPool) {
+        schedule_sum(&pool, "-1 hour", Some("1 hour")).await;
+        let courses = published_courses("sitting-practice");
+        assert_eq!(statement_of(&pool, &courses, "etudiant1").await, "# Somme");
+        republish(&courses);
+        assert_eq!(
+            statement_of(&pool, &courses, "etudiant1").await,
+            "# Somme v2"
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn closed_sitting_pins_nothing(pool: PgPool) {
+        schedule_sum(&pool, "1 hour", Some("2 hours")).await;
+        let courses = graded_courses("sitting-closed");
+        let (status, _) = get_statement(&pool, courses, &signed_in(&pool).await, "sum").await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let pinned: i64 = sqlx::query_scalar("SELECT count(*) FROM sittings")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(pinned, 0);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn pinned_submission_holds_release(pool: PgPool) {
+        schedule_sum(&pool, "-1 hour", Some("1 hour")).await;
+        let courses = graded_courses("sitting-submission");
+        statement_of(&pool, &courses, "etudiant1").await;
+        republish(&courses);
+        let body = r#"{"space": "log200", "activity": "sum", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        let cookie = signed_in(&pool).await;
+        assert_eq!(
+            post_submission(&pool, courses, &cookie, body).await,
+            StatusCode::ACCEPTED
+        );
+        let release: String = sqlx::query_scalar("SELECT release FROM jobs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(release, "abc123");
     }
 
     #[sqlx::test(

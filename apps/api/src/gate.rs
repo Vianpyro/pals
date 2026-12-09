@@ -12,7 +12,7 @@ use contracts::{AccountId, Id};
 use serde::Deserialize;
 use sqlx::PgPool;
 
-use super::{roles, schedule, session::Session, spaces::Capability};
+use super::{roles, schedule, session::Session, sittings, spaces::Capability};
 
 pub(super) async fn course_dir(
     pool: &PgPool,
@@ -113,9 +113,32 @@ async fn seated<T>(
         .seat(space, activity, session.account)
         .ok_or(StatusCode::FORBIDDEN)?;
 
-    Release::active(&course_dir)
-        .and_then(|release| read(&release, seat, &schedule))
-        .map_err(status_of)
+    let release = sitting_release(pool, &course_dir, seat, &schedule).await?;
+    read(&release, seat, &schedule).map_err(status_of)
+}
+
+async fn sitting_release(
+    pool: &PgPool,
+    course_dir: &Path,
+    seat: Seat<'_>,
+    schedule: &Schedule,
+) -> Result<Release, StatusCode> {
+    let internal = |error: sqlx::Error| {
+        eprintln!("api: sitting: {error}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    };
+    if let Some(revision) = sittings::pinned(pool, seat).await.map_err(internal)? {
+        return Ok(Release::at(course_dir, revision));
+    }
+    let active = Release::active(course_dir).map_err(status_of)?;
+    let activity = content::activity(&active, seat.activity).map_err(status_of)?;
+    if !activity.has_final_submission() || !schedule.is_open(&activity, SystemTime::now()) {
+        return Ok(active);
+    }
+    let revision = sittings::pin(pool, seat, active.revision())
+        .await
+        .map_err(internal)?;
+    Ok(Release::at(course_dir, revision))
 }
 
 pub(super) fn status_of(error: io::Error) -> StatusCode {

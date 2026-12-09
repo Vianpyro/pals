@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO sittings (space, activity, group_id, account, release)\n            VALUES ($1::text, $2::text, $3::text, $4, $5::text)\n            ON CONFLICT ON CONSTRAINT sittings_key DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "74a6d49eb105958ae0ef601b10427c3ff65dd7219e8dbd08734feb165ad03d2a"
+}
