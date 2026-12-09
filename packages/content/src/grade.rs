@@ -11,12 +11,15 @@ pub enum Final {
     Pending,
     Failed,
     Judged(Vec<CaseVerdict>),
+    Scored(u8),
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Grade {
     /// Practice: no grading rule, so no final submission (ADR-0044)
     Ungraded,
+    /// No final submission at all: maybe excused, so never a 0
+    Absent,
     /// A final is still queued, or the judge failed it (ADR-0043)
     Pending,
     /// Out of 100

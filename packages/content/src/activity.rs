@@ -206,16 +206,21 @@ impl Activity {
     }
 
     /// Graded on the sitting's slots, so each final meets its slot's points
-    pub fn grade(&self, seat: Seat<'_>, mut final_of: impl FnMut(&Id) -> Final) -> Grade {
+    pub fn grade(&self, seat: Seat<'_>, final_of: impl FnMut(&Id) -> Final) -> Grade {
         if !self.has_final_submission() {
             return Grade::Ungraded;
         }
-        let mut solved = Vec::with_capacity(self.slots.len());
-        for exercise in self.drawn(seat) {
-            match final_of(exercise) {
+        let finals: Vec<Final> = self.drawn(seat).into_iter().map(final_of).collect();
+        if finals.iter().all(|final_| matches!(final_, Final::Missing)) {
+            return Grade::Absent;
+        }
+        let mut solved = Vec::with_capacity(finals.len());
+        for final_ in finals {
+            match final_ {
                 Final::Missing => solved.push(false),
                 Final::Pending | Final::Failed => return Grade::Pending,
                 Final::Judged(verdicts) => solved.push(solves(&verdicts)),
+                Final::Scored(score) => solved.push(score == 100),
             }
         }
         self.grading.grade(&solved)
@@ -503,7 +508,8 @@ mod tests {
     fn scale_counts_solved_slots() {
         let text = format!("scale = [0, 50, 90, 100]\n{VALID}");
         let activity = read("activity-scale-grade", &text).unwrap();
-        assert_eq!(graded(&activity, solved(&[])), Grade::Graded(0.0));
+        let failed = |_: &Id| Final::Judged(vec![CaseVerdict::WrongAnswer]);
+        assert_eq!(graded(&activity, failed), Grade::Graded(0.0));
         assert_eq!(graded(&activity, solved(&["d"])), Grade::Graded(50.0));
         assert_eq!(graded(&activity, solved(&["c", "d"])), Grade::Graded(90.0));
         assert_eq!(
@@ -532,6 +538,25 @@ mod tests {
         let activity = read("activity-points", &text).unwrap();
         assert!(activity.has_final_submission());
         assert_eq!(graded(&activity, solved(&["c", "d"])), Grade::Graded(75.0));
+    }
+
+    #[test]
+    fn choice_solves_at_full_score() {
+        let text = format!("scale = [0, 50, 90, 100]\n{VALID}");
+        let activity = read("activity-choice-grade", &text).unwrap();
+        let grade = graded(&activity, |exercise| match exercise.as_str() {
+            "c" => Final::Scored(100),
+            "d" => Final::Scored(99),
+            _ => Final::Missing,
+        });
+        assert_eq!(grade, Grade::Graded(50.0));
+    }
+
+    #[test]
+    fn no_final_is_absent() {
+        let text = format!("scale = [0, 50, 90, 100]\n{VALID}");
+        let activity = read("activity-absent", &text).unwrap();
+        assert_eq!(graded(&activity, solved(&[])), Grade::Absent);
     }
 
     #[test]
