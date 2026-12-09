@@ -34,3 +34,6 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt && rm /tmp/requirements.txt
+
+# GHCR refuses the push of nightly.yml for an image that names no repository
+LABEL org.opencontainers.image.source=https://github.com/Vianpyro/pals
