@@ -2,7 +2,7 @@
 
 == ADR-0037 — Web interface stack <adr-0037>
 
-*Status:* proposed. Settles the library that #adr("0011") left to the web stack. \
+*Status:* proposed. Settles the library that #adr("0011") left to the web stack. Refined by #adr("0055"). \
 *See also:* #arch("purpose-of-the-document")[architecture], sections #arch("implementation-language")[Implementation language], #arch("cache")[Cache] and #arch("safe-exam-browser")[Safe Exam Browser]; #adr("0008"), #adr("0019"), #adr("0023"), #adr("0024"), #adr("0025"), #adr("0034"), #adr("0035").
 
 === Context
@@ -11,7 +11,7 @@ The web interface is one `index.html` and one `app.js`, plain JavaScript that bu
 
 - Static files are served by nginx, versioned by hash, and the previous release's files stay served (#arch("cache")[Cache], #adr("0024")). That needs a build that names files by their content.
 - Nothing is loaded from a CDN, and the interface runs under #ext("seb")[Safe Exam Browser]: Chromium on Windows, WebKit on macOS (#arch("safe-exam-browser")[architecture]).
-- The interface targets #ext("wcag")[WCAG 2.1 AA] and runs under a strict #ext("csp")[CSP] (#adr("0019"), #adr("0023")).
+- The interface targets #ext("wcag")[WCAG 2.2 AA] (#adr("0055")) and runs under a strict #ext("csp")[CSP] (#adr("0019"), #adr("0023")).
 - Strings go through #ext("icu")[ICU MessageFormat] keys, and CI checks that `en` and `fr` have the same keys (#adr("0011")).
 - #ext("codemirror")[CodeMirror 6] is bundled, and each language's grammar is loaded when an editor for it opens (#adr("0034")). The browser also loads large runtimes: #ext("pyodide")[Pyodide], #ext("esbuild")[esbuild-wasm] and TypeScript's language service (#adr("0008"), #adr("0035")).
 - The platform is handed over to people who will maintain it (#plan("risks")[risk R10]).

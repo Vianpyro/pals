@@ -13,7 +13,7 @@ CTester's editor is a `textarea` under a `pre` that paints the highlighting, wit
 
 - The catalog has some thirty languages (#adr("0013")), each needing at least highlighting.
 - It runs under #ext("seb")[Safe Exam Browser]: Chromium on Windows, WebKit on macOS; no CDN; shortcuts and the clipboard may be restricted (#arch("safe-exam-browser")[architecture]). Copy and paste is the frustration LOG200 students cite most with today's Moodle editor; under SEB, a multi-line paste keeps only its first two lines (#arch("appendix-student-survey")[student survey]).
-- The interface targets #ext("wcag")[WCAG 2.1 AA] with a keyboard-navigable editor, in English and French (#adr("0011")).
+- The interface targets #ext("wcag")[WCAG 2.2 AA] (#adr("0055")) with a keyboard-navigable editor, in English and French (#adr("0011")).
 - Completion is requested (#adr("0035")), and compiler diagnostics should point at the line they are about.
 - The platform is handed over to people who will maintain it (#plan("risks")[risk R10]).
 

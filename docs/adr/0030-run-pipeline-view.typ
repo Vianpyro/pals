@@ -32,7 +32,7 @@ Students know the step-by-step view of #ext("github-actions")[GitHub Actions]: o
   [Verdict], [The run's verdict and total duration.],
 )
 
-Each step has an icon and a label as well as a color, and the current step is announced through an `aria-live` region (#ext("wcag")[WCAG 2.1 AA]). Beyond the hidden-test rule above, the detail shown follows the feedback policy of the activity mode (#adr("0014")). The student's past runs on an exercise are listed with their status, newest first.
+Each step has an icon and a label as well as a color, and the current step is announced through an `aria-live` region (#ext("wcag")[WCAG 2.2 AA], #adr("0055")). Beyond the hidden-test rule above, the detail shown follows the feedback policy of the activity mode (#adr("0014")). The student's past runs on an exercise are listed with their status, newest first.
 
 *One event per step change, and one per visible case.* The job row records its current step; the judge writes it and sends `NOTIFY` when it claims the job, after compilation and with the verdict. That is two more writes per job than today, on a row the judge already updates. Step durations come from the timestamps of these writes.
 

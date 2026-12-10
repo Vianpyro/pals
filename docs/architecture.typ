@@ -916,7 +916,7 @@ The platform serves several courses, each taught every term by several people in
 - *Accommodations*: extra time and a shifted time slot, per student and per offering, relative to the group's window and applied by the activity mode; computed by the server. Only the measure is stored, never its reason.
 - *Instructor tools* (minimum): dates per group, results per group, CSV export, re-judging an exercise after a test is fixed, individual extensions, preview.
 - *Personal data*: an instructor only sees their offerings; retention is purged per completed offering (#ext("law25")[Law 25]).
-- *Accessibility*: the interface targets #ext("wcag")[WCAG 2.1 AA], including a keyboard-navigable editor.
+- *Accessibility*: the interface targets #ext("wcag")[WCAG 2.2 AA] (#adr("0055")), including a keyboard-navigable editor.
 
 Enrollments and grades through Moodle:
 

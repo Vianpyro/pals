@@ -1,0 +1,124 @@
+#import "../template.typ": adr, arch, ext, mermaid, validation
+
+== ADR-0055 — Design system and motion <adr-0055>
+
+*Status:* proposed. Refines #adr("0037"): the interface targets #ext("wcag")[WCAG 2.2 AA]. Applies #adr("0023"), #adr("0024") and #adr("0030"). \
+*See also:* #arch("safe-exam-browser")[Safe Exam Browser]; #adr("0008"), #adr("0011"), #adr("0033"), #adr("0034"), #adr("0038"), #adr("0044"), #adr("0049").
+
+=== Context
+
+The web interface (#adr("0037")) has five components and no styling. The screens to come (question types, the dashboard, the run pipeline, activities) need one visual language before they multiply, or each screen invents its own colours, spacing and motion.
+
+The interface is a working tool. Students spend hours in an editor, often under exam conditions; staff read tables of runs and grades. It should feel like a developer tool, sober and dense, closer to #ext("vscode")[VS Code] than to playful learning software. Some students work in a dark editor all day, others on bright lab screens, so dark and light are equal themes: neither is derived from the other.
+
+Several constraints are fixed elsewhere:
+- The CSP allows scripts and styles from our own origin only, with no `'unsafe-inline'` (#adr("0023")).
+- The interface runs in #ext("seb")[Safe Exam Browser]: Chromium on Windows, WebKit on macOS, on shared lab computers whose local storage is cleared after each session.
+- The first page must stay under its size budget, and nothing is loaded from a CDN.
+- A run's state comes from the judge (#adr("0030")); hidden test cases may still be pending when the visible ones pass (#adr("0008"), #adr("0033")).
+
+=== Options considered
+
+#table(
+  columns: (3.2cm, 1fr, 1fr),
+  stroke: 0.5pt,
+  [*Option*], [*Pros*], [*Cons*],
+  [A component library (a Svelte UI kit)], [Ready-made widgets.], [Its look, its motion and its weight; styles that may need inline attributes the CSP blocks; a dependency to follow.],
+  [Utility CSS (Tailwind)], [Fast to write; a constrained scale.], [A build plugin and a second vocabulary; the design lives in class lists rather than in named tokens.],
+  [Own tokens in CSS custom properties, scoped component styles], [No dependency; Svelte already scopes styles; tokens name roles, so both themes share one structure.], [The scale, the components and their checks are the project's to write.],
+)
+
+=== Decision
+
+*Own tokens.* `packages/ui` exports `tokens.css`: CSS custom properties for colour, type, spacing, radius and motion, under the same names in both themes. Components use roles (`--surface-2`, `--text-2`, `--accent`), never raw values.
+
+*Colour follows 60-30-10, in #ext("oklch")[OKLCH].*
+- 60 %: base surfaces (`--surface-0` the canvas, `--surface-1` the editor and main pane).
+- 30 %: secondary surfaces and structure (`--surface-2` for sidebars, panels and inputs, `--surface-3` for hover and neutral selection, borders, secondary text).
+- 10 %: one accent, blue, for the primary action, focus and selection. At most one accent-filled element per view, so the primary action stands out (the Von Restorff effect).
+- Run statuses form a separate semantic layer, outside the rule: success, danger, warning and info families, low in chroma. A verdict maps to a family and an icon; it is never shown by colour alone. The accent is never green, red or amber.
+
+*Themes.* Tokens are declared for light under `:root`, for dark under `prefers-color-scheme: dark` unless the page is forced to light, and under an explicit `data-theme`. Selectors are used rather than `light-dark()`, which older WebKit versions in SEB lack.
+
+*The theme is a preference of the account.* `accounts.theme` is a `theme_preference` enum (`system`, `light`, `dark`), `NOT NULL`, `system` by default, so it follows a student from one lab computer to the next. `GET /preferences` and `PUT /preferences/theme` act on the session's account only. Signing in and changing the theme set a `theme` cookie (not `HttpOnly`: it holds one of three fixed values and nothing personal); signing out clears it, so the next student on a shared computer starts on the system theme. A small script from our own origin, loaded in the `head` before the stylesheet, reads the cookie and sets `data-theme` before the first paint; any other value is ignored.
+
+*Type and density.* #ext("inter")[Inter] for the interface and #ext("jetbrains-mono")[JetBrains Mono] for code, variable woff2 files subset to Latin, served from our own origin, so that SEB on Windows and on macOS lay text out the same way. Interface text is 13 px, code 13 px, statements 15 px with lines of at most 72 characters. Spacing follows a 4 px grid. Controls are 28 px high; every hit area is at least 24 by 24 px. Changing numbers use tabular figures.
+
+*Institution brand.* An institution may show its name and logo in the header and on sign-in, in a fixed slot; PALS is shown by default. Colours, type and motion are never configurable per institution, so every check above holds for every deployment.
+
+*Depth by surfaces, not shadows.* Elevation is a step on the surface scale with a 1 px border; only floating layers (menus, popovers, dialogs) get a shadow.
+
+*Concentric radii.* A nested element's radius is the outer radius minus the padding minus the border width, never less than half the outer radius and never more than half the element's height. The radius scale stays between 4 and 12 px.
+
+*Motion serves the state.* Only `transform` and `opacity` are animated, with three durations (120, 200, 300 ms). Every animation can be interrupted, and none blocks input. The rules:
+- *Response.* Input is acknowledged within 100 ms; content appears within 400 ms or is replaced by a skeleton of its known layout. A run shows its real pipeline steps when it takes longer; no delay or progress is ever simulated.
+- *Optimistic updates* only for reversible actions (theme, filters, ordering), rolled back visibly on failure. Never for a submission, a grade, an enrolment or a draft save (#adr("0038")).
+- *Changes are made visible.* A value updated in place by passive updates (#adr("0024")) or by a run is highlighted briefly and announced politely to assistive technology. Changing counters roll their digits; only the final value is exposed to assistive technology. A count of visible tests is always labelled as such.
+- *Continuity.* Lists stagger on first render only (at most 12 items, 300 ms in all). Menus and popovers grow from their trigger. Moving between a catalog entry and its exercise, or between a run and its detail, uses #ext("view-transitions")[view transitions] at route level, at most 250 ms; where the browser lacks them, the page changes without animation.
+- *Peaks.* A short emphasis (at most 3 % of scale, once) marks only a definitive outcome: every case judged, hidden ones included, or a submission confirmed by the server. An assessment ends on a calm receipt: what was submitted, when, and its receipt number.
+- *Gestures.* Dragging is limited to what can be dragged: split panes resist past their limits, toasts and side panels can be flung away. Each has a keyboard or button equivalent. Horizontal strips of test cases snap to items.
+- *Reduced motion.* Under `prefers-reduced-motion: reduce`, digits do not roll, lists do not stagger, routes do not transition and gestures do not overshoot; fades last at most 120 ms. This is the only switch: assessments use the same rules.
+
+*Accessibility target: #ext("wcag")[WCAG 2.2 AA]* in both themes and both SEB engines, including target size (2.5.8), alternatives to dragging (2.5.7) and focus not obscured (2.4.11).
+
+*No library.* Svelte's transitions and motion classes, which use the Web Animations API, and the platform cover all of the above. Templates carry no `style` attribute: Svelte inserts templates as HTML, and the CSP blocks those attributes in production while `vite dev` accepts them.
+
+=== Consequences
+
+- `accounts` gains a column and the API two routes; the contracts gain `ThemePreference`. This fits the accounts step of #adr("0049").
+- Two font files are served beside the bundle; the Lighthouse budgets count them.
+- CI gains checks: the contrast of every declared text and surface pair in both themes, the radius rule on nested pairs, a ban on `style` attributes in templates, an anti-pattern detector for generic interface patterns (`impeccable detect`), axe under the WCAG 2.2 rules in both themes and both engines, reference screenshots per theme and engine, and a reduced-motion pass that expects no running animation.
+- A new screen starts from the tokens; a raw colour or duration in a component is a review finding.
+
+#validation(id: "V-0055")[
+  Every declared text and surface pair meets 4.5:1, and every control border and focus ring 3:1, in both themes. axe reports nothing in light and in dark, on Chromium and WebKit. With the account set to dark on a computer whose system is light, the first paint after sign-in is dark, and after sign-out the page follows the system. Under reduced motion, no animation runs after the key interactions. A run whose visible tests pass while hidden cases are pending shows no emphasis. A failed theme change reverts and says so. The first page stays within its budget.
+]
+
+=== Decisions Log
+
+#table(
+  columns: (0.8cm, 2.2cm, 1fr, 1fr, 1.6cm, 1.9cm),
+  stroke: 0.5pt,
+  [*ID*], [*Topic*], [*Decision*], [*Rationale*], [*Source*], [*Date*],
+  [D1], [Feel], [A dense, sober developer tool; dark and light equal], [Long sessions in an editor, under exam conditions], [Interview], [2026-12-09],
+  [D2], [Colour], [60-30-10 with one blue accent; statuses in a separate semantic layer, always with icon and label], [The primary action stays distinct; colour is never the only signal], [Interview], [2026-12-09],
+  [D3], [Theme storage], [On the account, system by default], [Shared lab computers clear local storage], [Interview], [2026-12-09],
+  [D4], [First paint], [`theme` cookie read by a script from our own origin], [No inline script under the CSP], [Red Team], [2026-12-09],
+  [D5], [Theme switch], [Selectors, not `light-dark()`], [Older WebKit in SEB], [Red Team], [2026-12-09],
+  [D6], [Type], [Inter and JetBrains Mono, self-hosted], [Same layout on both SEB engines; tabular figures], [Interview], [2026-12-09],
+  [D7], [Radius], [Outer minus padding minus border, between half the outer radius and half the height], [Concentric corners without near-square or pill shapes], [Interview], [2026-12-09],
+  [D8], [Waiting], [Response time first; only real pipeline steps], [An assessment tool must not misstate its state], [Interview], [2026-12-09],
+  [D9], [Optimism], [Reversible actions only], [A false "submitted" or "saved" can cost a student their work], [Interview], [2026-12-09],
+  [D10], [Peaks], [Definitive outcomes only], [Passing visible tests must not suggest a full grade], [Interview], [2026-12-09],
+  [D11], [Playful motion], [Emphasis only at peaks; gestures only on draggable things; snap only on horizontal strips], [Sober by default], [Interview], [2026-12-09],
+  [D12], [Assessments], [Reduced motion is the only switch], [One set of rules to test], [Interview], [2026-12-09],
+  [D13], [Accessibility], [WCAG 2.2 AA], [Dense targets and gestures fall under 2.5.7 and 2.5.8], [Red Team], [2026-12-09],
+  [D14], [Inline styles], [None in templates, checked in CI], [The CSP blocks them in production only], [Red Team], [2026-12-09],
+  [D15], [Transitions], [Route level only, short, skipped by a new navigation; springs inside components], [View transitions cannot be retargeted mid-flight], [Red Team], [2026-12-09],
+  [D16], [Dependencies], [No animation or component library], [Size budget, CSP, fewer packages to audit], [Interview], [2026-12-09],
+)
+
+=== Dependency Graph & Implementation Order
+
+#mermaid(
+  "
+  flowchart LR
+    T[1 Tokens, fonts, token tests] --> M[3 Motion primitives]
+    T --> C[2 CI checks]
+    P[4 Theme preference: column, routes, cookie] --> S[5 Theme script and toggle]
+    T --> S
+    M --> V[6 Five screens]
+    S --> V
+    V --> E[7 End-to-end: axe, screenshots, reduced motion]
+  ",
+  document-context: true,
+  width: 100%,
+)
+
++ `tokens.css` in both themes, the two fonts, the contrast and radius tests.
++ The CI checks: no `style` attribute in templates, the anti-pattern detector.
++ Motion primitives: rolling digits, stagger, view-transition helper, change highlight, reduced-motion handling.
++ The theme preference: enum, column, contract, routes and cookie.
++ The theme script and the toggle in the header.
++ Sign-in, catalog, results, exercise and the application shell, one at a time.
++ End-to-end checks in both themes and both engines.
