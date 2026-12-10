@@ -14,8 +14,3 @@
     </RowList>
 </section>
 
-<style>
-    h1 {
-        view-transition-name: activity-title;
-    }
-</style>

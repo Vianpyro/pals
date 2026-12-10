@@ -2,7 +2,7 @@
 # Measures the demo page with Lighthouse on one screen profile and holds it to the budgets of
 # tests/lighthouse/budgets.mjs. Run by the lighthouse job of ci.yml, and by hand from the dev
 # container, after npm ci at the root.
-# Usage: bash tests/lighthouse/run.sh [laptop|lab]    LH_RUNS=1 for a quicker look; the reports go
+# Usage: bash tests/lighthouse/run.sh [scaled|laptop|lab|wide|tablet|phone]    LH_RUNS=1 for a quicker look; the reports go
 #        to $LH_OUT (a temporary folder by default), one HTML file per run.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

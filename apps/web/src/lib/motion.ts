@@ -1,6 +1,5 @@
 // Motion primitives (ADR-0055). Durations and curves come from tokens.css; prefers-reduced-motion is
-// the only switch, and turns off stagger and view transitions. motion.css holds the CSS half.
-import { tick } from "svelte";
+// the only switch, and turns off stagger. motion.css holds the CSS half.
 import type { Attachment } from "svelte/attachments";
 import { prefersReducedMotion } from "svelte/motion";
 
@@ -59,24 +58,3 @@ export const changed =
         // Two names, so a change during the tint restarts it
         element.dataset.tint = element.dataset.tint === "a" ? "b" : "a";
     };
-
-let running: ViewTransition | undefined;
-
-/**
- * Applies a route change inside a view transition, or at once without one (older SEB WebKit, or
- * reduced motion). A new navigation skips the transition still running rather than queueing.
- */
-export function navigate(update: () => void) {
-    running?.skipTransition();
-    running = undefined;
-    if (prefersReducedMotion.current || !("startViewTransition" in document)) {
-        update();
-        return;
-    }
-    running = document.startViewTransition(async () => {
-        update();
-        await tick();
-    });
-    // A skipped transition rejects `ready`; that is the intent, not an error
-    running.ready.catch(() => {});
-}

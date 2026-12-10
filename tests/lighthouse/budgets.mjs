@@ -5,10 +5,17 @@
  * students' laptops and on the lab computers (architecture, Safe Exam Browser).
  */
 export const PROFILES = {
-    // The smallest common laptop screen
-    laptop: { width: 1366, height: 768, deviceScaleFactor: 1 },
+    // A 1920 × 1080 laptop at Windows' 150 % scaling: the commonest student screen, and the smallest
+    scaled: { formFactor: "desktop", width: 1280, height: 720, deviceScaleFactor: 1.5 },
+    // The smallest common laptop screen at 100 %
+    laptop: { formFactor: "desktop", width: 1366, height: 768, deviceScaleFactor: 1 },
     // A lab computer's monitor
-    lab: { width: 1920, height: 1080, deviceScaleFactor: 1 },
+    lab: { formFactor: "desktop", width: 1920, height: 1080, deviceScaleFactor: 1 },
+    // A staff member's large monitor
+    wide: { formFactor: "desktop", width: 2560, height: 1440, deviceScaleFactor: 1 },
+    // Practice outside assessments, on a tablet held upright and on a phone
+    tablet: { formFactor: "mobile", width: 820, height: 1180, deviceScaleFactor: 2 },
+    phone: { formFactor: "mobile", width: 390, height: 844, deviceScaleFactor: 3 },
 };
 
 /**
@@ -32,7 +39,7 @@ export const THROTTLING = {
  * "good") and leaves room for sub-pixel rounding. Measure again (run.sh PROFILE) when the layout
  * changes on purpose.
  */
-const CLS = { laptop: 0.01, lab: 0.01 };
+const CLS = { scaled: 0.01, laptop: 0.01, lab: 0.01, wide: 0.01, tablet: 0.01, phone: 0.01 };
 
 /** @param {keyof typeof PROFILES} profile */
 export function budgets(profile) {

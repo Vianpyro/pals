@@ -51,9 +51,10 @@ test("a correct program passes and is listed first in the history", async ({ pag
         if (/\/api\/submissions\/[0-9a-f-]{36}$/.test(request.url())) polled.push(request.url());
     });
     await signIn(page, student);
+    const read = page.waitForResponse((response) => response.request().method() === "GET" && response.url().endsWith("/submissions"));
     await openSum(page);
+    const before = (await (await read).json()).length;
     const history = page.getByRole("list", { name: "Vos soumissions" }).getByRole("listitem");
-    const before = await history.count();
 
     await page.getByLabel("Code Python").fill(SOLUTION);
     await page.getByRole("button", { name: "Soumettre" }).click();

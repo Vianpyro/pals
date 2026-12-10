@@ -30,7 +30,6 @@
     import { withBuild, withCase, withRun, type Builds, type Cases } from "./lib/cases.ts";
     import type { Key, Translate } from "./lib/i18n.ts";
     import { failureText, isSignedOut, isTransient } from "./lib/messages.ts";
-    import { navigate } from "./lib/motion.ts";
     import { nextTheme, showTheme, shownTheme, themeSaver } from "./lib/theme.ts";
 
     let { t }: { t: Translate } = $props();
@@ -57,7 +56,6 @@
     let view: View = $state({ kind: "loading" });
     // Why the last opening failed, shown above the screen it was asked from
     let problem = $state("");
-    let lastActivity = $state<string>();
     let shown: { flush(): Promise<void> | undefined } | undefined = $state();
     let status = $state("");
     const say = (text: string) => (status = text);
@@ -132,9 +130,8 @@
 
     function move(screen: Screen) {
         if (view.kind !== "course") return;
-        const course = view;
         problem = "";
-        navigate(() => (course.screen = screen));
+        view.screen = screen;
     }
 
     // Saved first: reopening the same exercise must read this draft, not the one before it
@@ -151,14 +148,12 @@
         move(screen);
     }
 
-    function openActivity(entry: CatalogEntry) {
-        lastActivity = entry.id;
-        return open(
+    const openActivity = (entry: CatalogEntry) =>
+        open(
             () => exercises(space, entry.id),
             { 403: "activity.notOpen", 404: "activity.notFound" },
             (list) => ({ kind: "activity", activity: { id: entry.id, title: entry.title, exercises: list } }),
         );
-    }
 
     const openResults = (entry: CatalogEntry) =>
         open(() => results(space, entry.id), { 403: "results.forbidden", 404: "activity.notFound" }, (grades) => ({ kind: "results", activity: entry, grades }));
@@ -184,7 +179,6 @@
         theme = "system";
         say("");
         problem = "";
-        lastActivity = undefined;
         view = { kind: "sign-in" };
     }
 
@@ -236,41 +230,43 @@
                 <div class="problem"><Alert text={problem} /></div>
             {/if}
             {@const screen = view.screen}
-            {#if screen.kind === "catalog"}
-                <Catalog
-                    {t}
-                    entries={view.entries}
-                    current={lastActivity}
-                    onOpen={openActivity}
-                    onResults={view.readsResults ? openResults : undefined}
-                />
-            {:else if screen.kind === "activity"}
-                <Activity
-                    id={screen.activity.id}
-                    title={screen.activity.title}
-                    exercises={screen.activity.exercises}
-                    onOpen={(id) => openExercise(screen.activity, id)}
-                />
-            {:else if screen.kind === "results"}
-                <Results {t} {space} activity={screen.activity.id} title={screen.activity.title} grades={screen.grades} />
-            {:else}
-                {#key screen}
-                    <Exercise
-                        bind:this={shown}
-                        {t}
-                        {say}
-                        {space}
-                        {live}
-                        {builds}
-                        {cases}
-                        {streaming}
-                        activity={screen.activity.id}
-                        id={screen.id}
-                        statement={screen.statement}
-                        onSignedOut={() => (view = { kind: "sign-in" })}
-                    />
-                {/key}
-            {/if}
+            <!-- A new object on every move: the screen fades in, and takes clicks from its first frame -->
+            {#key screen}
+                <div class="screen">
+                    {#if screen.kind === "catalog"}
+                        <Catalog
+                            {t}
+                            entries={view.entries}
+                            onOpen={openActivity}
+                            onResults={view.readsResults ? openResults : undefined}
+                        />
+                    {:else if screen.kind === "activity"}
+                        <Activity
+                            id={screen.activity.id}
+                            title={screen.activity.title}
+                            exercises={screen.activity.exercises}
+                            onOpen={(id) => openExercise(screen.activity, id)}
+                        />
+                    {:else if screen.kind === "results"}
+                        <Results {t} {space} activity={screen.activity.id} title={screen.activity.title} grades={screen.grades} />
+                    {:else}
+                        <Exercise
+                            bind:this={shown}
+                            {t}
+                            {say}
+                            {space}
+                            {live}
+                            {builds}
+                            {cases}
+                            {streaming}
+                            activity={screen.activity.id}
+                            id={screen.id}
+                            statement={screen.statement}
+                            onSignedOut={() => (view = { kind: "sign-in" })}
+                        />
+                    {/if}
+                </div>
+            {/key}
         {/if}
     </main>
 
@@ -352,6 +348,17 @@
 
     .problem {
         margin-bottom: var(--space-4);
+    }
+
+    /* Opacity only, so the new screen is clickable at once; at most 120 ms, reduced motion included */
+    .screen {
+        animation: screen-in var(--dur-fast) var(--ease-out);
+    }
+
+    @keyframes screen-in {
+        from {
+            opacity: 0;
+        }
     }
 
     .unavailable {

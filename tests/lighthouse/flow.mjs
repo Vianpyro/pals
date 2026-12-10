@@ -31,9 +31,10 @@ const ACCOUNT = { id: "etudiant1", password: "log791-dev" };
 // By accessible name and role, as the e2e journeys find them
 const aria = (label, role) => `::-p-aria([name="${label}"][role="${role}"])`;
 
+const { formFactor, ...size } = screen;
 const settings = {
-    formFactor: "desktop",
-    screenEmulation: { ...screen, mobile: false, disabled: false },
+    formFactor,
+    screenEmulation: { ...size, mobile: formFactor === "mobile", disabled: false },
     throttlingMethod: "devtools",
     throttling: THROTTLING,
 };
@@ -78,7 +79,7 @@ async function journey(url) {
     });
     try {
         const page = await browser.newPage();
-        const flow = await startFlow(page, { name: `LOG791 demo, ${name}`, config: desktopConfig, flags: settings });
+        const flow = await startFlow(page, { name: `LOG791 demo, ${name}`, config: formFactor === "desktop" ? desktopConfig : undefined, flags: settings });
 
         await flow.navigate(url, { ...whole, name: "Sign-in page" });
 

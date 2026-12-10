@@ -54,10 +54,10 @@ Several constraints are fixed elsewhere:
 - *Response.* Input is acknowledged within 100 ms; content appears within 400 ms or is replaced by a skeleton of its known layout. A run shows its real pipeline steps when it takes longer; no delay or progress is ever simulated.
 - *Optimistic updates* only for reversible actions (theme, filters, ordering), rolled back visibly on failure. Never for a submission, a grade, an enrolment or a draft save (#adr("0038")).
 - *Changes are made visible.* A value updated in place by passive updates (#adr("0024")) or by a run is highlighted briefly and announced politely to assistive technology. Changing counters roll their digits; only the final value is exposed to assistive technology. A count of visible tests is always labelled as such.
-- *Continuity.* Lists stagger on first render only (at most 12 items, 300 ms in all). Menus and popovers grow from their trigger. Moving between a catalog entry and its exercise, or between a run and its detail, uses #ext("view-transitions")[view transitions] at route level, at most 250 ms; where the browser lacks them, the page changes without animation.
+- *Continuity.* Lists stagger on first render only (at most 12 items, 300 ms in all). Menus and popovers grow from their trigger. A new screen fades in over 120 ms, opacity only, and takes clicks from its first frame. Screens do not use #ext("view-transitions")[view transitions]: while one runs, the browser sends every click to the root element, so a quick click would be lost.
 - *Peaks.* A short emphasis (at most 3 % of scale, once) marks only a definitive outcome: every case judged, hidden ones included, or a submission confirmed by the server. An assessment ends on a calm receipt: what was submitted, when, and its receipt number.
 - *Gestures.* Dragging is limited to what can be dragged: split panes resist past their limits, toasts and side panels can be flung away. Each has a keyboard or button equivalent. Horizontal strips of test cases snap to items.
-- *Reduced motion.* Under `prefers-reduced-motion: reduce`, digits do not roll, lists do not stagger, routes do not transition and gestures do not overshoot; fades last at most 120 ms. This is the only switch: assessments use the same rules.
+- *Reduced motion.* Under `prefers-reduced-motion: reduce`, digits do not roll, lists do not stagger and gestures do not overshoot; fades last at most 120 ms. This is the only switch: assessments use the same rules.
 
 *Accessibility target: #ext("wcag")[WCAG 2.2 AA]* in both themes and both SEB engines, including target size (2.5.8), alternatives to dragging (2.5.7) and focus not obscured (2.4.11).
 
@@ -94,7 +94,7 @@ Several constraints are fixed elsewhere:
   [D12], [Assessments], [Reduced motion is the only switch], [One set of rules to test], [Interview], [2026-12-09],
   [D13], [Accessibility], [WCAG 2.2 AA], [Dense targets and gestures fall under 2.5.7 and 2.5.8], [Red Team], [2026-12-09],
   [D14], [Inline styles], [None in templates, checked in CI], [The CSP blocks them in production only], [Red Team], [2026-12-09],
-  [D15], [Transitions], [Route level only, short, skipped by a new navigation; springs inside components], [View transitions cannot be retargeted mid-flight], [Red Team], [2026-12-09],
+  [D15], [Transitions], [A new screen fades in (opacity, 120 ms); no view transitions; springs inside components], [A running view transition sends every click to the root element, so it blocks input], [Build], [2026-12-10],
   [D16], [Dependencies], [No animation or component library], [Size budget, CSP, fewer packages to audit], [Interview], [2026-12-09],
 )
 
@@ -117,7 +117,7 @@ Several constraints are fixed elsewhere:
 
 + `tokens.css` in both themes, the two fonts, the contrast and radius tests.
 + The CI checks: no `style` attribute in templates, the anti-pattern detector.
-+ Motion primitives: rolling digits, stagger, view-transition helper, change highlight, reduced-motion handling.
++ Motion primitives: rolling digits, stagger, change highlight, reduced-motion handling.
 + The theme preference: enum, column, contract, routes and cookie.
 + The theme script and the toggle in the header.
 + Sign-in, catalog, results, exercise and the application shell, one at a time.

@@ -1,13 +1,5 @@
 /* The CSS half of motion.ts (ADR-0055) */
 
-/* Route changes (navigate): 200 ms, under the 250 ms the design allows */
-::view-transition-group(*),
-::view-transition-old(*),
-::view-transition-new(*) {
-    animation-duration: var(--dur-base);
-    animation-timing-function: var(--ease-out);
-}
-
 /* Change highlight (changed): a layer between the element's background and its content, whose
    opacity fades over 1 s. :where() lets the element's own position win. A row's layer would become a
    cell of its own, so a row tints each of its cells. */

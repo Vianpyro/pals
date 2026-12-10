@@ -9,14 +9,11 @@
     let {
         t,
         entries,
-        current,
         onOpen,
         onResults,
     }: {
         t: Translate;
         entries: CatalogEntry[];
-        // The activity last opened: its title is the element shared with the activity's heading
-        current?: string;
         onOpen: (entry: CatalogEntry) => void;
         // Only for who may read them (ADR-0049); a closed activity has them too
         onResults?: (entry: CatalogEntry) => void;
@@ -51,7 +48,7 @@
             {#snippet row(entry)}
                 {@const state = availability(entry, now)}
                 {@const badge = BADGES[state.kind]}
-                <button type="button" class="main" class:shared={entry.id === current} disabled={!entry.open} onclick={() => onOpen(entry)}>
+                <button type="button" class="main" disabled={!entry.open} onclick={() => onOpen(entry)}>
                     {entry.title}
                 </button>
                 <span class="date">{date(state)}</span>
@@ -76,9 +73,5 @@
         color: var(--text-2);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
-    }
-
-    .shared {
-        view-transition-name: activity-title;
     }
 </style>
