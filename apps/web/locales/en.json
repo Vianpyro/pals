@@ -1,4 +1,6 @@
 {
+  "signIn.title": "Sign in to P.A.L.S.",
+  "signIn.pending": "Signing in…",
   "signIn.id": "User ID",
   "signIn.password": "Password",
   "signIn.submit": "Sign in",

@@ -1,4 +1,6 @@
 {
+  "signIn.title": "Connexion à P.A.L.S.",
+  "signIn.pending": "Connexion…",
   "signIn.id": "Identifiant",
   "signIn.password": "Mot de passe",
   "signIn.submit": "Se connecter",

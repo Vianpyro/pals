@@ -5,11 +5,14 @@
     import type { StudentGrade } from "@log791/contracts/StudentGrade";
     import { capabilities, catalog, chooseTheme, exercises, preferences, results, signOut, statement } from "@log791/ui/api";
     import { followRuns } from "@log791/ui/events";
+    import type { ThemePreference } from "@log791/contracts/ThemePreference";
     import { onMount } from "svelte";
     import Catalog from "./Catalog.svelte";
     import Exercise from "./Exercise.svelte";
     import Results from "./Results.svelte";
     import SignIn from "./SignIn.svelte";
+    import Button from "./lib/Button.svelte";
+    import type { IconName } from "./lib/icons.ts";
     import { withBuild, withCase, withRun, type Builds, type Cases } from "./lib/cases.ts";
     import type { Translate } from "./lib/i18n.ts";
     import { failureText, isSignedOut } from "./lib/messages.ts";
@@ -40,6 +43,7 @@
         if (isSignedOut(failure)) view = "sign-in";
         else say(t("theme.notSaved"));
     });
+    const THEME_ICONS = { system: "monitor", light: "sun", dark: "moon" } as const satisfies Record<ThemePreference, IconName>;
     function cycleTheme() {
         theme = nextTheme(theme);
         themes.choose(theme);
@@ -148,15 +152,22 @@
     onMount(openCourse);
 </script>
 
-<main>
-    <h1>P.A.L.S.</h1>
+<div class="shell">
+<header class="bar">
+    <span class="brand">P.A.L.S.</span>
+    {#if view === "course"}
+        <div class="actions">
+            <Button variant="ghost" icon={THEME_ICONS[theme]} onclick={cycleTheme}>{t(`theme.${theme}`)}</Button>
+            <Button variant="ghost" icon="log-out" onclick={leave}>{t("signOut")}</Button>
+        </div>
+    {/if}
+</header>
 
+<main class="work">
     {#if view === "sign-in"}
-        <SignIn {t} {say} onSignedIn={signedIn} />
+        <SignIn {t} onSignedIn={signedIn} />
     {:else if view === "course"}
         <section>
-            <button type="button" onclick={cycleTheme}>{t(`theme.${theme}`)}</button>
-            <button type="button" onclick={leave}>{t("signOut")}</button>
             <h2 id="catalog-title">{t("catalog.title")}</h2>
             <Catalog {t} {entries} labelledBy="catalog-title" onOpen={openActivity} onResults={readsResults ? openResults : undefined} />
 
@@ -194,6 +205,55 @@
             {/if}
         </section>
     {/if}
-
-    <p role="status">{status}</p>
 </main>
+
+<footer class="status-bar">
+    <p role="status">{status}</p>
+</footer>
+</div>
+
+<style>
+    .shell {
+        display: grid;
+        min-height: 100dvh;
+        grid-template-rows: var(--size-header) 1fr auto;
+    }
+
+    .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-4);
+        padding: 0 var(--space-3);
+        border-bottom: var(--border-width) solid var(--border);
+        background: var(--surface-1);
+    }
+
+    .brand {
+        font-weight: var(--weight-semibold);
+    }
+
+    .actions {
+        display: flex;
+        gap: var(--space-1);
+    }
+
+    .work {
+        min-width: 0;
+        padding: var(--space-4);
+    }
+
+    .status-bar {
+        padding: var(--space-1) var(--space-3);
+        border-top: var(--border-width) solid var(--border);
+        background: var(--surface-2);
+        color: var(--text-2);
+        font-size: var(--text-caption);
+        line-height: var(--leading-caption);
+    }
+
+    .status-bar p {
+        min-height: 1lh;
+        margin: 0;
+    }
+</style>

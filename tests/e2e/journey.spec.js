@@ -27,7 +27,9 @@ test("a wrong password is refused", async ({ page, student }) => {
     await page.getByLabel("Identifiant").fill(student);
     await page.getByLabel("Mot de passe").fill("not-the-password");
     await page.getByRole("button", { name: "Se connecter" }).click();
-    await expect(page.getByRole("status")).toHaveText("Identifiant ou mot de passe refusé.");
+    await expect(page.getByRole("alert")).toHaveText("Identifiant ou mot de passe refusé.");
+    await expect(page.getByLabel("Mot de passe")).toBeFocused();
+    await expect(page.getByLabel("Mot de passe")).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
 });
 
