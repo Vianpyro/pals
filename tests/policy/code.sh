@@ -39,6 +39,13 @@ rule "no SQL built from strings" "queries are checked by sqlx at compile time" \
 rule "no raw HTML in the page" "only sanitized statements reach the DOM: ADR-0023" \
   '\{\@html\b' "${page[@]}"
 
+mapfile -t templates < <(printf '%s\n' "${page[@]}" | grep -E '\.(svelte|html)$')
+
+# Svelte writes a static style attribute into its HTML template, which style-src 'self' blocks in
+# production only; dynamic values and style: directives go through the CSSOM, which it allows
+rule "no static style attribute in a template" "the CSP blocks inline styles: ADR-0055" \
+  '<[a-zA-Z][^>]*?\sstyle\s*=\s*(?:\x22[^\x22{]*\x22|\x27[^\x27{]*\x27|[^\s>\x22\x27{]+)' "${templates[@]}"
+
 # Under Safe Exam Browser the page loads only from its own origin: no CDN (ADR-0009, ADR-0034)
 rule "no other origin in the page" "same origin only: ADR-0009, ADR-0034" \
   '["'"'"'\x60]https?:\/\/' "${page[@]}"

@@ -85,6 +85,12 @@ expect fails "code: raw HTML in the page" bash "$root/tests/policy/code.sh" "$tr
 clean
 file apps/web/src/lib/editor.ts 'import("https://cdn.example.org/editor.js");'
 expect fails "code: a script from another origin" bash "$root/tests/policy/code.sh" "$tree"
+clean
+file apps/web/src/Badge.svelte '<span class="badge" style="color: red">{label}</span>'
+expect fails "code: a static style attribute in a template" bash "$root/tests/policy/code.sh" "$tree"
+clean
+file apps/web/src/Badge.svelte '<span style:--hue={hue} style="width: {width}px">{label}</span>'
+expect ok "code: style through a directive or an expression" bash "$root/tests/policy/code.sh" "$tree"
 
 # --- adr.sh and migrations.sh, on a throwaway repository
 repo() {

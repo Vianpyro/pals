@@ -506,7 +506,13 @@ jobs:
             ISC, Zlib, Unicode-3.0, BSL-1.0, CC0-1.0, MPL-2.0, BlueOak-1.0.0, 0BSD
           # FSL-1.1 is source-available, not open source. Under Lighthouse's error reporter
           # (@sentry/node), which stays off unless --enable-error-reporting: never loaded here.
-          allow-dependencies-licenses: pkg:npm/sentry
+          # The design detector's engine binaries (ADR-0055) are Apache-2.0, but their manifests
+          # say "SEE LICENSE IN LICENSE", which the review cannot read.
+          allow-dependencies-licenses: >-
+            pkg:npm/sentry,
+            pkg:npm/%40impeccable/cli-linux-x64, pkg:npm/%40impeccable/cli-linux-arm64,
+            pkg:npm/%40impeccable/cli-darwin-x64, pkg:npm/%40impeccable/cli-darwin-arm64,
+            pkg:npm/%40impeccable/cli-windows-x64
 
   # The only required check. Skipped jobs pass: their area did not change.
   gate:

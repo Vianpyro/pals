@@ -15,7 +15,9 @@ RUN npm ci && npm audit signatures
 COPY packages/contracts/bindings packages/contracts/bindings
 COPY packages/ui packages/ui
 COPY apps/web apps/web
+# detect: generic interface patterns (ADR-0055), offline and without telemetry, as its script sets
 RUN npm run check --workspaces --if-present \
+    && npm run detect -w apps/web \
     && npm test --workspaces --if-present \
     && npm run build -w apps/web \
     && npm run budget -w apps/web \

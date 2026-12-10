@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:demo": "vite build --config vite.demo.config.js",
     "check": "svelte-check --fail-on-warnings",
+    "detect": "DO_NOT_TRACK=1 IMPECCABLE_OFFLINE=1 IMPECCABLE_NO_UPDATE_CHECK=1 IMPECCABLE_NO_TELEMETRY=1 impeccable detect --no-design-system --report-unused-ignores src ../../packages/ui/src",
     "test": "node --test \"scripts/*.test.js\" \"locales/*.test.js\" \"src/lib/*.test.ts\" \"demo/*.test.ts\"",
     "budget": "node scripts/size-budget.js dist index.html=50"
   },
@@ -19,6 +20,7 @@
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@tsconfig/svelte": "5.0.8",
     "@types/node": "26.6.6",
+    "impeccable": "4.13.6",
     "smol-toml": "1.9.1",
     "svelte-check": "4.7.7",
     "typescript": "7.0.2",

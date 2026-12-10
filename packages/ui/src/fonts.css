@@ -1,4 +1,5 @@
 /* Inter and JetBrains Mono (OFL-1.1), Latin and Latin Extended only; other scripts use the system font. */
+/* impeccable-disable overused-font: Inter is deliberate, for identical metrics under both SEB engines (ADR-0055) */
 
 @font-face {
     font-family: "Inter Variable";
