@@ -5,6 +5,7 @@
 
 mod account;
 mod build;
+mod capability;
 mod case;
 mod catalog;
 mod draft;
@@ -18,6 +19,7 @@ mod work;
 
 pub use account::AccountId;
 pub use build::{BuildOutcome, BuildResult};
+pub use capability::Capability;
 pub use case::{CaseOutcome, CaseResult, CaseVerdict, TestOutcome, VisibleCase};
 pub use catalog::CatalogEntry;
 pub use draft::{Draft, DraftSaved, DraftWrite};

@@ -182,6 +182,7 @@ fn app(
             get(results::download::<export::Csv>),
         )
         .route("/spaces/{space}/activities", get(catalog::catalog))
+        .route("/spaces/{space}/capabilities", get(roles::capabilities))
         .route("/submissions", post(submit))
         .route("/submissions/{id}", get(runs::progress))
         .with_state(state)

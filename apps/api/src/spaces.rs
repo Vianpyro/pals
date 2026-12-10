@@ -21,6 +21,24 @@ pub(super) enum Capability {
     AllGroups,
 }
 
+impl From<Capability> for contracts::Capability {
+    fn from(capability: Capability) -> Self {
+        match capability {
+            Capability::Run => Self::Run,
+            Capability::ViewResults => Self::ViewResults,
+            Capability::ViewPrivateContent => Self::ViewPrivateContent,
+            Capability::ViewAccommodations => Self::ViewAccommodations,
+            Capability::ManageAccommodations => Self::ManageAccommodations,
+            Capability::ManageSchedules => Self::ManageSchedules,
+            Capability::ManageSources => Self::ManageSources,
+            Capability::ManageMembers => Self::ManageMembers,
+            Capability::ManageRoles => Self::ManageRoles,
+            Capability::Rejudge => Self::Rejudge,
+            Capability::AllGroups => Self::AllGroups,
+        }
+    }
+}
+
 /// What a role allows beyond the one ranked just below it
 struct Preset {
     role: &'static str,
