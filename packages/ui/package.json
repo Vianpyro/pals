@@ -5,14 +5,18 @@
   "type": "module",
   "exports": {
     "./api": "./src/api.ts",
+    "./base.css": "./src/base.css",
     "./events": "./src/events.ts",
-    "./i18n": "./src/i18n.ts"
+    "./i18n": "./src/i18n.ts",
+    "./tokens.css": "./src/tokens.css"
   },
   "scripts": {
     "check": "tsc",
     "test": "node --test \"src/*.test.ts\""
   },
   "dependencies": {
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@log791/contracts": "*",
     "intl-messageformat": "12.1.4"
   },

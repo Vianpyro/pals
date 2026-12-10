@@ -1,0 +1,150 @@
+/* Design tokens (ADR-0055). Components use these roles, never raw values. */
+
+:root {
+    color-scheme: light;
+
+    --surface-0: oklch(0.985 0.003 260);
+    --surface-1: oklch(1 0 0);
+    --surface-2: oklch(0.967 0.004 260);
+    --surface-3: oklch(0.94 0.006 260);
+    --border: oklch(0.91 0.005 260);
+    --border-control: oklch(0.6 0.01 260);
+    --text-1: oklch(0.22 0.012 260);
+    --text-2: oklch(0.47 0.014 260);
+    --text-disabled: oklch(0.7 0.01 260);
+    --accent: oklch(0.54 0.19 257);
+    --accent-hover: oklch(0.49 0.19 257);
+    --accent-fg: oklch(1 0 0);
+    --accent-text: oklch(0.52 0.19 257);
+    --accent-subtle: oklch(0.95 0.03 257);
+    --focus-ring: oklch(0.54 0.19 257);
+    --success-fg: oklch(0.5 0.13 150);
+    --success-bg: oklch(0.96 0.035 150);
+    --danger-fg: oklch(0.53 0.19 27);
+    --danger-bg: oklch(0.96 0.03 27);
+    --warning-fg: oklch(0.53 0.12 70);
+    --warning-bg: oklch(0.965 0.04 80);
+    --info-fg: oklch(0.5 0.02 260);
+    --info-bg: oklch(0.96 0.01 260);
+    --shadow-floating: 0 4px 16px oklch(0 0 0 / 0.08), 0 1px 3px oklch(0 0 0 / 0.06);
+
+    --font-ui: "Inter Variable", "Inter Fallback", system-ui, sans-serif;
+    --font-code: "JetBrains Mono Variable", "JetBrains Mono Fallback", ui-monospace, monospace;
+    --text-caption: 12px;
+    --text-ui: 13px;
+    --text-statement: 15px;
+    --text-title-sm: 15px;
+    --text-title: 18px;
+    --text-title-lg: 22px;
+    --leading-ui: 1.45;
+    --leading-caption: 1.4;
+    --leading-statement: 1.6;
+    --leading-code: 1.5;
+    --leading-title: 1.25;
+    --tracking-title: -0.015em;
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+    --measure: 72ch;
+
+    --space-half: 2px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-6: 24px;
+    --space-8: 32px;
+
+    --size-control: 28px;
+    --size-row: 32px;
+    --size-header: 40px;
+    --size-hit: 24px;
+    --border-width: 1px;
+    --focus-width: 2px;
+    --focus-offset: 2px;
+
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    /* Nested radius: clamp(outer / 2, outer − padding − border, height / 2) */
+    --radius-in-menu: clamp(calc(var(--radius-md) / 2), calc(var(--radius-md) - var(--space-1) - var(--border-width)), calc(var(--size-control) / 2));
+    --radius-in-dialog: clamp(calc(var(--radius-lg) / 2), calc(var(--radius-lg) - var(--space-4) - var(--border-width)), calc(var(--size-control) / 2));
+    --radius-in-segment: clamp(calc(var(--radius-sm) / 2), calc(var(--radius-sm) - var(--space-half) - var(--border-width)), calc((var(--size-control) - 2 * (var(--space-half) + var(--border-width))) / 2));
+
+    --dur-fast: 120ms;
+    --dur-base: 200ms;
+    --dur-slow: 300ms;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --stagger-step: 30ms;
+}
+
+/* The dark theme is declared twice, for the system preference and for an explicit choice; tokens.test.ts keeps both identical */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        color-scheme: dark;
+
+        --surface-0: oklch(0.17 0.006 260);
+        --surface-1: oklch(0.2 0.007 260);
+        --surface-2: oklch(0.225 0.008 260);
+        --surface-3: oklch(0.265 0.009 260);
+        --border: oklch(0.3 0.009 260);
+        --border-control: oklch(0.56 0.012 260);
+        --text-1: oklch(0.94 0.005 260);
+        --text-2: oklch(0.74 0.012 260);
+        --text-disabled: oklch(0.5 0.01 260);
+        --accent: oklch(0.52 0.16 257);
+        --accent-hover: oklch(0.48 0.16 257);
+        --accent-fg: oklch(1 0 0);
+        --accent-text: oklch(0.74 0.13 257);
+        --accent-subtle: oklch(0.27 0.05 257);
+        --focus-ring: oklch(0.74 0.13 257);
+        --success-fg: oklch(0.75 0.14 150);
+        --success-bg: oklch(0.26 0.045 150);
+        --danger-fg: oklch(0.72 0.15 25);
+        --danger-bg: oklch(0.26 0.05 25);
+        --warning-fg: oklch(0.8 0.13 75);
+        --warning-bg: oklch(0.27 0.04 75);
+        --info-fg: oklch(0.75 0.03 260);
+        --info-bg: oklch(0.26 0.012 260);
+        --shadow-floating: 0 8px 24px oklch(0 0 0 / 0.45), 0 1px 3px oklch(0 0 0 / 0.3);
+    }
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --surface-0: oklch(0.17 0.006 260);
+    --surface-1: oklch(0.2 0.007 260);
+    --surface-2: oklch(0.225 0.008 260);
+    --surface-3: oklch(0.265 0.009 260);
+    --border: oklch(0.3 0.009 260);
+    --border-control: oklch(0.56 0.012 260);
+    --text-1: oklch(0.94 0.005 260);
+    --text-2: oklch(0.74 0.012 260);
+    --text-disabled: oklch(0.5 0.01 260);
+    --accent: oklch(0.52 0.16 257);
+    --accent-hover: oklch(0.48 0.16 257);
+    --accent-fg: oklch(1 0 0);
+    --accent-text: oklch(0.74 0.13 257);
+    --accent-subtle: oklch(0.27 0.05 257);
+    --focus-ring: oklch(0.74 0.13 257);
+    --success-fg: oklch(0.75 0.14 150);
+    --success-bg: oklch(0.26 0.045 150);
+    --danger-fg: oklch(0.72 0.15 25);
+    --danger-bg: oklch(0.26 0.05 25);
+    --warning-fg: oklch(0.8 0.13 75);
+    --warning-bg: oklch(0.27 0.04 75);
+    --info-fg: oklch(0.75 0.03 260);
+    --info-bg: oklch(0.26 0.012 260);
+    --shadow-floating: 0 8px 24px oklch(0 0 0 / 0.45), 0 1px 3px oklch(0 0 0 / 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --dur-base: var(--dur-fast);
+        --dur-slow: var(--dur-fast);
+        --stagger-step: 0ms;
+    }
+}
