@@ -16,16 +16,25 @@ export function staggerDelays(count: number, step: number, duration: number): nu
 
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** The items a list first renders enter one after another; items added later appear at once */
-export const stagger: Attachment<HTMLElement> = (list) => {
-    if (prefersReducedMotion.current) return;
-    const duration = parseFloat(token("--dur-fast"));
-    const easing = token("--ease-out");
-    const items = [...list.children];
-    staggerDelays(items.length, parseFloat(token("--stagger-step")), duration).forEach((delay, index) =>
-        items[index].animate([{ opacity: 0, transform: "translateY(8px)" }], { duration, delay, easing, fill: "backwards" }),
-    );
-};
+const staggered = new Set<string>();
+
+/**
+ * The items of the list called `name` enter one after another, the first time it renders in this page
+ * load only: coming back to it, or items added later, appear at once.
+ */
+export const stagger =
+    (name: string): Attachment<HTMLElement> =>
+    (list) => {
+        if (staggered.has(name)) return;
+        staggered.add(name);
+        if (prefersReducedMotion.current) return;
+        const duration = parseFloat(token("--dur-fast"));
+        const easing = token("--ease-out");
+        const items = [...list.children];
+        staggerDelays(items.length, parseFloat(token("--stagger-step")), duration).forEach((delay, index) =>
+            items[index].animate([{ opacity: 0, transform: "translateY(8px)" }], { duration, delay, easing, fill: "backwards" }),
+        );
+    };
 
 type Shown = string | number | boolean | null;
 

@@ -40,6 +40,15 @@ samp {
     color: var(--text-1);
 }
 
+/* One per screen: the screen's own title (DESIGN.md, Typography) */
+h1 {
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-title);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-title);
+    letter-spacing: var(--tracking-title);
+}
+
 a {
     color: var(--accent-text);
 }

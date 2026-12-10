@@ -11,6 +11,7 @@
         type = "button",
         disabled = false,
         onclick,
+        "aria-label": label,
         children,
     }: {
         variant: "primary" | "secondary" | "ghost";
@@ -18,13 +19,15 @@
         type?: "button" | "submit";
         disabled?: boolean;
         onclick?: (event: MouseEvent) => void;
+        // Must contain the visible text (WCAG 2.5.3)
+        "aria-label"?: string;
         children: Snippet;
     } = $props();
 </script>
 
-<button class="button {variant}" {type} {disabled} {onclick}>
+<button class="button {variant}" {type} {disabled} {onclick} aria-label={label}>
     {#if icon}<Icon name={icon} />{/if}
-    {@render children()}
+    <span class="label">{@render children()}</span>
 </button>
 
 <style>

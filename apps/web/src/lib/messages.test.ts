@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Translate } from "./i18n.ts";
-import { availabilityText, buildText, caseText, failureText, gradeText, runText, saveText } from "./messages.ts";
+import { availability, buildText, caseText, failureText, gradeText, isTransient, runText, saveText } from "./messages.ts";
 
 // Shows which key and values were asked for, so the tests check the decision, not the wording
 const t: Translate = (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key);
@@ -66,15 +66,23 @@ test("a draft is saved, being saved, or not saved whatever the reason", () => {
 const at = "2026-01-01T09:00:00Z";
 const now = new Date("2026-01-01T08:00:00Z");
 
-test("an open exercise shows when it closes, or nothing when it never does", () => {
-    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: true, opens_at: null, closes_at: at }, now), `catalog.until {"at":${JSON.stringify(new Date(at))}}`);
-    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }, now), "");
+const entry = (open: boolean, opens_at: string | null, closes_at: string | null) => ({ id: "sum", title: "Somme", open, opens_at, closes_at });
+
+test("an open activity knows when it closes, if it ever does", () => {
+    assert.deepEqual(availability(entry(true, null, at), now), { kind: "open", until: new Date(at) });
+    assert.deepEqual(availability(entry(true, null, null), now), { kind: "open", until: null });
 });
 
-test("a locked exercise says when it opens, that it closed, or that it has no date", () => {
-    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: false, opens_at: at, closes_at: null }, now), `catalog.opensOn {"at":${JSON.stringify(new Date(at))}}`);
-    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: false, opens_at: "2025-01-01T00:00:00Z", closes_at: null }, now), "catalog.closed");
-    assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: false, opens_at: null, closes_at: null }, now), "catalog.notScheduled");
+test("a locked activity is upcoming, closed, or not scheduled", () => {
+    assert.deepEqual(availability(entry(false, at, null), now), { kind: "upcoming", opens: new Date(at) });
+    assert.deepEqual(availability(entry(false, "2025-01-01T00:00:00Z", null), now), { kind: "closed" });
+    assert.deepEqual(availability(entry(false, null, null), now), { kind: "unscheduled" });
+});
+
+test("only an absent answer or a server fault may pass on its own", () => {
+    assert.ok(isTransient({ kind: "unreachable" }));
+    assert.ok(isTransient({ kind: "status", status: 502 }));
+    assert.ok(!isTransient({ kind: "status", status: 403 }));
 });
 
 test("a graded student shows the grade, the others their status", () => {

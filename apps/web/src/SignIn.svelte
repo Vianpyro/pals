@@ -1,8 +1,8 @@
 <script lang="ts">
     import type { Identity } from "@log791/contracts/Identity";
     import { signIn } from "@log791/ui/api";
+    import Alert from "./lib/Alert.svelte";
     import Button from "./lib/Button.svelte";
-    import Icon from "./lib/Icon.svelte";
     import TextField from "./lib/TextField.svelte";
     import type { Translate } from "./lib/i18n.ts";
     import { failureText } from "./lib/messages.ts";
@@ -64,10 +64,7 @@
             problem={refused}
         />
         {#if problem}
-            <p class="problem" id="sign-in-problem" role="alert">
-                <Icon name="circle-alert" />
-                {problem.kind === "refused" ? t("signIn.refused") : problem.text}
-            </p>
+            <Alert id="sign-in-problem" text={problem.kind === "refused" ? t("signIn.refused") : problem.text} />
         {/if}
         <Button variant="primary" type="submit">{slow ? t("signIn.pending") : t("signIn.submit")}</Button>
     </form>
@@ -83,14 +80,6 @@
         background: var(--surface-1);
     }
 
-    h1 {
-        margin: 0 0 var(--space-4);
-        font-size: var(--text-title);
-        font-weight: var(--weight-semibold);
-        line-height: var(--leading-title);
-        letter-spacing: var(--tracking-title);
-    }
-
     form {
         display: flex;
         flex-direction: column;
@@ -100,16 +89,5 @@
     form :global(.button) {
         justify-content: center;
         margin-top: var(--space-1);
-    }
-
-    .problem {
-        display: flex;
-        gap: var(--space-2);
-        margin: 0;
-        color: var(--danger-fg);
-    }
-
-    .problem :global(.icon) {
-        margin-top: calc((1lh - var(--size-icon)) / 2);
     }
 </style>

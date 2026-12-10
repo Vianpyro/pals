@@ -3,19 +3,34 @@
     import type { Identity } from "@log791/contracts/Identity";
     import type { Run } from "@log791/contracts/Run";
     import type { StudentGrade } from "@log791/contracts/StudentGrade";
-    import { capabilities, catalog, chooseTheme, exercises, preferences, results, signOut, statement } from "@log791/ui/api";
-    import { followRuns } from "@log791/ui/events";
     import type { ThemePreference } from "@log791/contracts/ThemePreference";
+    import {
+        capabilities,
+        catalog,
+        chooseTheme,
+        exercises,
+        preferences,
+        results,
+        signOut,
+        statement,
+        type Failure,
+        type Outcome,
+    } from "@log791/ui/api";
+    import { followRuns } from "@log791/ui/events";
     import { onMount } from "svelte";
+    import Activity from "./Activity.svelte";
     import Catalog from "./Catalog.svelte";
     import Exercise from "./Exercise.svelte";
     import Results from "./Results.svelte";
     import SignIn from "./SignIn.svelte";
+    import Alert from "./lib/Alert.svelte";
     import Button from "./lib/Button.svelte";
+    import Icon from "./lib/Icon.svelte";
     import type { IconName } from "./lib/icons.ts";
     import { withBuild, withCase, withRun, type Builds, type Cases } from "./lib/cases.ts";
-    import type { Translate } from "./lib/i18n.ts";
-    import { failureText, isSignedOut } from "./lib/messages.ts";
+    import type { Key, Translate } from "./lib/i18n.ts";
+    import { failureText, isSignedOut, isTransient } from "./lib/messages.ts";
+    import { navigate } from "./lib/motion.ts";
     import { nextTheme, showTheme, shownTheme, themeSaver } from "./lib/theme.ts";
 
     let { t }: { t: Translate } = $props();
@@ -23,13 +38,26 @@
     // shortcut: one space picked by the URL, until the API lists a student's spaces (ADR-0012)
     const space = new URLSearchParams(location.search).get("space") ?? "log200-a26";
 
-    let view: "loading" | "sign-in" | "course" = $state("loading");
-    let entries: CatalogEntry[] = $state([]);
-    let activity: { id: string; title: string; exercises: string[] } | null = $state(null);
-    let readsResults = $state(false);
-    let graded: { id: string; title: string; grades: StudentGrade[] } | null = $state(null);
-    // A new object on every opening, so the exercise reloads its history even when it is the same one
-    let exercise: { activity: string; id: string; statement: string } | null = $state(null);
+    type Opened = { id: string; title: string; exercises: string[] };
+    // One screen at a time: an exercise and a results table are never open together
+    type Screen =
+        | { kind: "catalog" }
+        | { kind: "activity"; activity: Opened }
+        | { kind: "results"; activity: CatalogEntry; grades: StudentGrade[] }
+        // A new object on every opening, so the exercise reloads its history even when it is the same one
+        | { kind: "exercise"; activity: Opened; id: string; statement: string };
+    type View =
+        | { kind: "loading" }
+        | { kind: "sign-in" }
+        // The course could not be read: refused (not enrolled, unknown) or a failure that may pass
+        | { kind: "unavailable"; failure: Failure }
+        | { kind: "course"; entries: CatalogEntry[]; readsResults: boolean; screen: Screen };
+    type Crumb = { label: string; to?: Screen };
+
+    let view: View = $state({ kind: "loading" });
+    // Why the last opening failed, shown above the screen it was asked from
+    let problem = $state("");
+    let lastActivity = $state<string>();
     let shown: { flush(): Promise<void> | undefined } | undefined = $state();
     let status = $state("");
     const say = (text: string) => (status = text);
@@ -40,7 +68,7 @@
     // Optimistic (spec D11): shown at once, and the saved one again if the account refuses it
     const themes = themeSaver(chooseTheme, (saved, failure) => {
         theme = saved;
-        if (isSignedOut(failure)) view = "sign-in";
+        if (isSignedOut(failure)) view = { kind: "sign-in" };
         else say(t("theme.notSaved"));
     });
     const THEME_ICONS = { system: "monitor", light: "sun", dark: "moon" } as const satisfies Record<ThemePreference, IconName>;
@@ -55,7 +83,7 @@
     let cases: Cases = $state({});
     let streaming = $state(true);
     $effect(() => {
-        if (view !== "course") return;
+        if (view.kind !== "course") return;
         streaming = true;
         const stream = followRuns({
             onRun: (run) => {
@@ -70,64 +98,77 @@
         return () => stream.close();
     });
 
+    const crumbs = $derived.by((): Crumb[] => {
+        if (view.kind !== "course") return [];
+        const screen = view.screen;
+        const home: Crumb = { label: t("catalog.title"), to: { kind: "catalog" } };
+        switch (screen.kind) {
+            case "catalog":
+                return [{ label: home.label }];
+            case "activity":
+                return [home, { label: screen.activity.title }];
+            case "results":
+                return [home, { label: t("results.title", { title: screen.activity.title }) }];
+            case "exercise":
+                return [home, { label: screen.activity.title, to: { kind: "activity", activity: screen.activity } }, { label: screen.id }];
+        }
+    });
+
     async function openCourse() {
+        view = { kind: "loading" };
         const outcome = await catalog(space);
         if (!outcome.ok) {
-            if (isSignedOut(outcome.failure)) view = "sign-in";
-            else say(failureText(t, outcome.failure, { 403: "catalog.notEnrolled", 404: "catalog.unknownCourse" }));
+            view = isSignedOut(outcome.failure) ? { kind: "sign-in" } : { kind: "unavailable", failure: outcome.failure };
             return;
         }
-        entries = outcome.value;
-        if (entries.length === 0) say(t("catalog.empty"));
         // The API refuses the others anyway: the button only spares them a dead end (ADR-0049)
         const [held, chosen] = await Promise.all([capabilities(space), preferences()]);
-        readsResults = held.ok && held.value.includes("view_results");
         // A choice made on another device: the theme switches once, here
         if (chosen.ok) theme = chosen.value.theme;
         themes.known(theme);
-        view = "course";
+        const readsResults = held.ok && held.value.includes("view_results");
+        view = { kind: "course", entries: outcome.value, readsResults, screen: { kind: "catalog" } };
     }
 
-    async function openActivity(entry: CatalogEntry) {
-        await shown?.flush();
-        const outcome = await exercises(space, entry.id);
-        if (!outcome.ok) {
-            if (isSignedOut(outcome.failure)) view = "sign-in";
-            else say(failureText(t, outcome.failure, { 403: "activity.notOpen", 404: "activity.notFound" }));
-            return;
-        }
-        activity = { id: entry.id, title: entry.title, exercises: outcome.value };
-        exercise = null;
-        graded = null;
-        say("");
+    function move(screen: Screen) {
+        if (view.kind !== "course") return;
+        const course = view;
+        problem = "";
+        navigate(() => (course.screen = screen));
     }
 
-    async function openResults(entry: CatalogEntry) {
+    // Saved first: reopening the same exercise must read this draft, not the one before it
+    async function open<T>(load: () => Promise<Outcome<T>>, known: Partial<Record<number, Key>>, next: (value: T) => Screen) {
         await shown?.flush();
-        const outcome = await results(space, entry.id);
-        if (!outcome.ok) {
-            if (isSignedOut(outcome.failure)) view = "sign-in";
-            else say(failureText(t, outcome.failure, { 403: "results.forbidden", 404: "activity.notFound" }));
-            return;
-        }
-        graded = { id: entry.id, title: entry.title, grades: outcome.value };
-        activity = null;
-        exercise = null;
-        say("");
+        const outcome = await load();
+        if (outcome.ok) return move(next(outcome.value));
+        if (isSignedOut(outcome.failure)) view = { kind: "sign-in" };
+        else problem = failureText(t, outcome.failure, known);
     }
 
-    async function openExercise(from: string, id: string) {
-        // Saved first: reopening the same exercise must read this draft, not the one before it
+    async function back(screen: Screen) {
         await shown?.flush();
-        const outcome = await statement(space, from, id);
-        if (!outcome.ok) {
-            if (isSignedOut(outcome.failure)) view = "sign-in";
-            else say(failureText(t, outcome.failure, { 403: "exercise.notOpen", 404: "exercise.notFound" }));
-            return;
-        }
-        exercise = { activity: from, id, statement: outcome.value };
-        say("");
+        move(screen);
     }
+
+    function openActivity(entry: CatalogEntry) {
+        lastActivity = entry.id;
+        return open(
+            () => exercises(space, entry.id),
+            { 403: "activity.notOpen", 404: "activity.notFound" },
+            (list) => ({ kind: "activity", activity: { id: entry.id, title: entry.title, exercises: list } }),
+        );
+    }
+
+    const openResults = (entry: CatalogEntry) =>
+        open(() => results(space, entry.id), { 403: "results.forbidden", 404: "activity.notFound" }, (grades) => ({ kind: "results", activity: entry, grades }));
+
+    const openExercise = (activity: Opened, id: string) =>
+        open(
+            () => statement(space, activity.id, id),
+            { 403: "exercise.notOpen", 404: "exercise.notFound" },
+            (text) => ({ kind: "exercise", activity, id, statement: text }),
+        );
 
     async function signedIn(identity: Identity) {
         say(t("signIn.greeting", { name: identity.name ?? identity.id }));
@@ -142,51 +183,78 @@
         // The next person on a shared lab computer starts on the device's theme
         theme = "system";
         say("");
-        exercise = null;
-        activity = null;
-        graded = null;
-        readsResults = false;
-        view = "sign-in";
+        problem = "";
+        lastActivity = undefined;
+        view = { kind: "sign-in" };
     }
 
     onMount(openCourse);
 </script>
 
 <div class="shell">
-<header class="bar">
-    <span class="brand">P.A.L.S.</span>
-    {#if view === "course"}
-        <div class="actions">
-            <Button variant="ghost" icon={THEME_ICONS[theme]} onclick={cycleTheme}>{t(`theme.${theme}`)}</Button>
-            <Button variant="ghost" icon="log-out" onclick={leave}>{t("signOut")}</Button>
+    <header class="bar">
+        <div class="path">
+            <span class="brand">P.A.L.S.</span>
+            {#if crumbs.length > 0}
+                <nav aria-label={t("nav.path")}>
+                    <ol>
+                        {#each crumbs as crumb, index (index)}
+                            <li>
+                                <Icon name="chevron-right" size="small" />
+                                {#if crumb.to}
+                                    {@const to = crumb.to}
+                                    <button type="button" class="crumb" onclick={() => back(to)}>{crumb.label}</button>
+                                {:else}
+                                    <span class="crumb" aria-current="page">{crumb.label}</span>
+                                {/if}
+                            </li>
+                        {/each}
+                    </ol>
+                </nav>
+            {/if}
         </div>
-    {/if}
-</header>
+        {#if view.kind === "course"}
+            <div class="actions">
+                <Button variant="ghost" icon={THEME_ICONS[theme]} onclick={cycleTheme}>{t(`theme.${theme}`)}</Button>
+                <Button variant="ghost" icon="log-out" onclick={leave}>{t("signOut")}</Button>
+            </div>
+        {/if}
+    </header>
 
-<main class="work">
-    {#if view === "sign-in"}
-        <SignIn {t} onSignedIn={signedIn} />
-    {:else if view === "course"}
-        <section>
-            <h2 id="catalog-title">{t("catalog.title")}</h2>
-            <Catalog {t} {entries} labelledBy="catalog-title" onOpen={openActivity} onResults={readsResults ? openResults : undefined} />
-
-            {#if activity}
-                {@const opened = activity}
-                <h3 id="activity-title">{opened.title}</h3>
-                <ul aria-labelledby="activity-title">
-                    {#each opened.exercises as id (id)}
-                        <li><button type="button" onclick={() => openExercise(opened.id, id)}>{id}</button></li>
-                    {/each}
-                </ul>
+    <main class="work">
+        {#if view.kind === "sign-in"}
+            <SignIn {t} onSignedIn={signedIn} />
+        {:else if view.kind === "unavailable"}
+            <div class="unavailable">
+                <Alert text={failureText(t, view.failure, { 403: "catalog.notEnrolled", 404: "catalog.unknownCourse" })} />
+                {#if isTransient(view.failure)}
+                    <Button variant="secondary" onclick={openCourse}>{t("course.retry")}</Button>
+                {/if}
+            </div>
+        {:else if view.kind === "course"}
+            {#if problem}
+                <div class="problem"><Alert text={problem} /></div>
             {/if}
-
-            {#if graded}
-                <Results {t} {space} activity={graded.id} title={graded.title} grades={graded.grades} />
-            {/if}
-
-            {#if exercise}
-                {#key exercise}
+            {@const screen = view.screen}
+            {#if screen.kind === "catalog"}
+                <Catalog
+                    {t}
+                    entries={view.entries}
+                    current={lastActivity}
+                    onOpen={openActivity}
+                    onResults={view.readsResults ? openResults : undefined}
+                />
+            {:else if screen.kind === "activity"}
+                <Activity
+                    id={screen.activity.id}
+                    title={screen.activity.title}
+                    exercises={screen.activity.exercises}
+                    onOpen={(id) => openExercise(screen.activity, id)}
+                />
+            {:else if screen.kind === "results"}
+                <Results {t} {space} activity={screen.activity.id} title={screen.activity.title} grades={screen.grades} />
+            {:else}
+                {#key screen}
                     <Exercise
                         bind:this={shown}
                         {t}
@@ -196,25 +264,25 @@
                         {builds}
                         {cases}
                         {streaming}
-                        activity={exercise.activity}
-                        id={exercise.id}
-                        statement={exercise.statement}
-                        onSignedOut={() => (view = "sign-in")}
+                        activity={screen.activity.id}
+                        id={screen.id}
+                        statement={screen.statement}
+                        onSignedOut={() => (view = { kind: "sign-in" })}
                     />
                 {/key}
             {/if}
-        </section>
-    {/if}
-</main>
+        {/if}
+    </main>
 
-<footer class="status-bar">
-    <p role="status">{status}</p>
-</footer>
+    <footer class="status-bar">
+        <p role="status">{status}</p>
+    </footer>
 </div>
 
 <style>
     .shell {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         min-height: 100dvh;
         grid-template-rows: var(--size-header) 1fr auto;
     }
@@ -229,13 +297,86 @@
         background: var(--surface-1);
     }
 
+    .path,
+    nav ol,
+    nav li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        min-width: 0;
+    }
+
     .brand {
+        flex: none;
         font-weight: var(--weight-semibold);
+    }
+
+    nav ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    nav li {
+        color: var(--text-2);
+    }
+
+    .crumb {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--size-hit);
+        padding: 0 var(--space-1);
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: none;
+        color: var(--text-2);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    button.crumb {
+        cursor: pointer;
+    }
+
+    span.crumb {
+        color: var(--text-1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        button.crumb:hover {
+            background: var(--surface-3);
+            color: var(--text-1);
+        }
+    }
+
+    .problem {
+        margin-bottom: var(--space-4);
+    }
+
+    .unavailable {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-3);
     }
 
     .actions {
         display: flex;
+        flex: none;
         gap: var(--space-1);
+    }
+
+    /* Narrow screens keep the icons; the text stays in the buttons' names */
+    @media (width < 40rem) {
+        .actions :global(.label) {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
     }
 
     .work {

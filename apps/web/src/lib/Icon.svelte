@@ -2,11 +2,11 @@
     import { ICONS, type IconName } from "./icons.ts";
 
     // Decorative: the control or text beside it carries the name
-    let { name }: { name: IconName } = $props();
+    let { name, size = "regular" }: { name: IconName; size?: "regular" | "small" } = $props();
 </script>
 
 <svg
-    class="icon"
+    class="icon {size}"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -24,5 +24,10 @@
         flex: none;
         width: var(--size-icon);
         height: var(--size-icon);
+    }
+
+    .small {
+        width: var(--size-icon-small);
+        height: var(--size-icon-small);
     }
 </style>

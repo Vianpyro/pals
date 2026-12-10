@@ -40,13 +40,18 @@ test("a draft the server cannot take says so, and is saved once it answers again
 test("the API starting up is explained", async ({ page }) => {
     await page.route(CATALOG, (route) => route.fulfill({ status: 502 }));
     await page.goto("/");
-    await expect(page.getByRole("status")).toHaveText("Le serveur démarre ou ne répond pas : réessayez dans un instant.");
+    await expect(page.getByRole("alert")).toHaveText("Le serveur démarre ou ne répond pas : réessayez dans un instant.");
 });
 
-test("an unreachable server is explained", async ({ page }) => {
+test("an unreachable server is explained, and the course read again once it answers", async ({ page }) => {
     await page.route(CATALOG, (route) => route.abort("connectionrefused"));
     await page.goto("/");
-    await expect(page.getByRole("status")).toHaveText("Serveur injoignable.");
+    await expect(page.getByRole("alert")).toHaveText("Serveur injoignable.");
+
+    await page.unroute(CATALOG);
+    await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }] }));
+    await page.getByRole("button", { name: "Réessayer" }).click();
+    await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Somme" })).toBeVisible();
 });
 
 test("a refused submission says why and lets the student submit again", async ({ page }) => {

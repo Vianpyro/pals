@@ -1,18 +1,22 @@
 <script lang="ts">
     import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
+    import Badge from "./lib/Badge.svelte";
+    import Button from "./lib/Button.svelte";
+    import RowList from "./lib/RowList.svelte";
     import type { Translate } from "./lib/i18n.ts";
-    import { availabilityText } from "./lib/messages.ts";
+    import { availability, type Availability } from "./lib/messages.ts";
 
     let {
         t,
         entries,
-        labelledBy,
+        current,
         onOpen,
         onResults,
     }: {
         t: Translate;
         entries: CatalogEntry[];
-        labelledBy: string;
+        // The activity last opened: its title is the element shared with the activity's heading
+        current?: string;
         onOpen: (entry: CatalogEntry) => void;
         // Only for who may read them (ADR-0049); a closed activity has them too
         onResults?: (entry: CatalogEntry) => void;
@@ -23,20 +27,58 @@
         void entries;
         return new Date();
     });
+
+    const BADGES = {
+        open: { family: "success", icon: "lock-open", label: "catalog.open" },
+        upcoming: { family: "info", icon: "clock", label: "catalog.upcoming" },
+        closed: { family: "info", icon: "lock", label: "catalog.closed" },
+        unscheduled: { family: "info", icon: "calendar-off", label: "catalog.notScheduled" },
+    } as const;
+
+    function date(state: Availability): string {
+        if (state.kind === "open") return state.until ? t("catalog.until", { at: state.until }) : "";
+        return state.kind === "upcoming" ? t("catalog.opensOn", { at: state.opens }) : "";
+    }
 </script>
 
-<!-- Titles come from course content: Svelte inserts them as text, never as HTML (ADR-0023) -->
-<ul aria-labelledby={labelledBy}>
-    {#each entries as entry (entry.id)}
-        {@const note = availabilityText(t, entry, now)}
-        <li>
-            <button type="button" disabled={!entry.open} onclick={() => onOpen(entry)}>{entry.title}</button>
-            {#if note}— {note}{/if}
-            {#if onResults}
-                <button type="button" aria-label={t("catalog.resultsOf", { title: entry.title })} onclick={() => onResults(entry)}>
-                    {t("catalog.results")}
+<section aria-labelledby="catalog-title">
+    <h1 id="catalog-title">{t("catalog.title")}</h1>
+    {#if entries.length === 0}
+        <p class="empty">{t("catalog.empty")}</p>
+    {:else}
+        <!-- Titles come from course content: Svelte inserts them as text, never as HTML (ADR-0023) -->
+        <RowList items={entries} key={(entry) => entry.id} labelledBy="catalog-title" name="catalog">
+            {#snippet row(entry)}
+                {@const state = availability(entry, now)}
+                {@const badge = BADGES[state.kind]}
+                <button type="button" class="main" class:shared={entry.id === current} disabled={!entry.open} onclick={() => onOpen(entry)}>
+                    {entry.title}
                 </button>
-            {/if}
-        </li>
-    {/each}
-</ul>
+                <span class="date">{date(state)}</span>
+                <Badge family={badge.family} icon={badge.icon} label={t(badge.label)} />
+                {#if onResults}
+                    <Button variant="ghost" icon="table" aria-label={t("catalog.resultsOf", { title: entry.title })} onclick={() => onResults(entry)}>
+                        {t("catalog.results")}
+                    </Button>
+                {/if}
+            {/snippet}
+        </RowList>
+    {/if}
+</section>
+
+<style>
+    .empty {
+        margin: 0;
+        color: var(--text-2);
+    }
+
+    .date {
+        color: var(--text-2);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .shared {
+        view-transition-name: activity-title;
+    }
+</style>

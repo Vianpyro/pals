@@ -18,6 +18,9 @@ export function failureText(t: Translate, failure: Failure, known: Partial<Recor
 
 export const isSignedOut = (failure: Failure) => failure.kind === "status" && failure.status === 401;
 
+/** A failure that may pass on its own: no answer, or the server's fault. Not a refusal. */
+export const isTransient = (failure: Failure) => failure.kind === "unreachable" || failure.status >= 500;
+
 /** A run's status in words. A state added to the API after this page shows the fallback (spec D22). */
 export function runText(t: Translate, status: RunStatus): string {
     switch (status.state) {
@@ -81,11 +84,18 @@ export function saveText(t: Translate, state: SaveState): string {
 }
 
 /** The note beside an activity in the catalog. Whether it is open is the server's call (ADR-0020). */
-export function availabilityText(t: Translate, entry: CatalogEntry, now: Date): string {
-    if (entry.open) return entry.closes_at ? t("catalog.until", { at: new Date(entry.closes_at) }) : "";
-    if (!entry.opens_at) return t("catalog.notScheduled");
+export type Availability =
+    | { kind: "open"; until: Date | null }
+    | { kind: "upcoming"; opens: Date }
+    | { kind: "closed" }
+    | { kind: "unscheduled" };
+
+/** Where an activity stands at `now`: the catalog shows it as a badge, and its date beside it */
+export function availability(entry: CatalogEntry, now: Date): Availability {
+    if (entry.open) return { kind: "open", until: entry.closes_at ? new Date(entry.closes_at) : null };
+    if (!entry.opens_at) return { kind: "unscheduled" };
     const opens = new Date(entry.opens_at);
-    return opens > now ? t("catalog.opensOn", { at: opens }) : t("catalog.closed");
+    return opens > now ? { kind: "upcoming", opens } : { kind: "closed" };
 }
 
 /** A student's grade as staff read it. A status added to the API after this page shows the fallback (spec D22). */
