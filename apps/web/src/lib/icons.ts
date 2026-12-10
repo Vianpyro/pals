@@ -18,6 +18,8 @@
 // OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 export const ICONS = {
+    "arrow-down": ["M12 5v14", "m19 12-7 7-7-7"],
+    "arrow-up": ["m5 12 7-7 7 7", "M12 19V5"],
     "calendar-off": [
         "M16 2v3",
         "m2 2 20 20",
@@ -27,8 +29,13 @@ export const ICONS = {
         "M8.656 3H19a2 2 0 0 1 2 2v10.344",
     ],
     "chevron-right": ["m9 18 6-6-6-6"],
+    "chevrons-up-down": ["m7 15 5 5 5-5", "m7 9 5-5 5 5"],
     "circle-alert": ["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M12 8v4", "M12 16h.01"],
+    "circle-dot": ["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"],
+    "circle-minus": ["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M8 12h8"],
+    "circle-slash": ["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M9 15l6-6"],
     clock: ["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M12 6v6l4 2"],
+    download: ["M12 15V3", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m7 10 5 5 5-5"],
     lock: ["M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z", "M7 11V7a5 5 0 0 1 10 0v4"],
     "lock-open": ["M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z", "M7 11V7a5 5 0 0 1 9.9-1"],
     "log-out": ["m16 17 5-5-5-5", "M21 12H9", "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"],

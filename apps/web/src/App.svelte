@@ -248,7 +248,14 @@
                             onOpen={(id) => openExercise(screen.activity, id)}
                         />
                     {:else if screen.kind === "results"}
-                        <Results {t} {space} activity={screen.activity.id} title={screen.activity.title} grades={screen.grades} />
+                        <Results
+                            {t}
+                            {space}
+                            activity={screen.activity.id}
+                            title={screen.activity.title}
+                            grades={screen.grades}
+                            onSignedOut={() => (view = { kind: "sign-in" })}
+                        />
                     {:else}
                         <Exercise
                             bind:this={shown}

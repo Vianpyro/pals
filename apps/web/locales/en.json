@@ -91,6 +91,8 @@
   "results.forbidden": "Only the course staff can read the results.",
   "results.download": "Download the grades (CSV)",
   "results.empty": "No student sits this activity.",
+  "results.changed": "{count, plural, one {# row} other {# rows}} changed at {at, time, medium}",
+  "results.stale": "Grades as of {at, time, medium}. {reason}",
   "results.account": "Account",
   "results.group": "Group",
   "results.grade": "Grade",

@@ -91,6 +91,8 @@
   "results.forbidden": "Seule l'équipe du cours peut lire les résultats.",
   "results.download": "Télécharger les notes (CSV)",
   "results.empty": "Aucun étudiant ne passe cette activité.",
+  "results.changed": "{count, plural, one {# ligne a changé} other {# lignes ont changé}} à {at, time, medium}",
+  "results.stale": "Notes de {at, time, medium}. {reason}",
   "results.account": "Compte",
   "results.group": "Groupe",
   "results.grade": "Note",

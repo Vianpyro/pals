@@ -16,6 +16,92 @@ test("the staff reads an activity's results, accessibly", async ({ page }) => {
     await expectAccessible(page);
 });
 
+// The grades simulated: real ones only change once an activity closes and its finals are judged
+const RESULTS = "**/api/spaces/log200-a26/activities/sum/results";
+const REFRESH = { timeout: 10_000 }; // a read every 5 s (apps/web/src/lib/follow.ts)
+
+const students = (count) =>
+    Array.from({ length: count }, (_, index) => ({ account: `etudiant${index + 1}`, group: "g01", status: "graded", grade: index }));
+
+async function openResults(page, answer) {
+    await page.route(RESULTS, (route) => route.fulfill(answer()));
+    await signIn(page, "enseignant1");
+    await page.getByRole("button", { name: "Résultats de Somme" }).click();
+    return page.getByRole("table", { name: "Résultats : Somme" });
+}
+
+test("a column's header sorts the table, and turns it around", async ({ page }) => {
+    const rows = [
+        { account: "etudiant10", group: null, status: "graded", grade: 100 },
+        { account: "etudiant2", group: "g01", status: "graded", grade: 50 },
+        { account: "etudiant1", group: "g01", status: "absent" },
+    ];
+    const table = await openResults(page, () => ({ json: rows }));
+    const accounts = table.getByRole("rowheader");
+    const header = (name) => table.getByRole("columnheader", { name });
+    await expect(accounts).toHaveText(["etudiant1", "etudiant2", "etudiant10"]);
+    await expect(header("Compte")).toHaveAttribute("aria-sort", "ascending");
+
+    const grade = header("Note").getByRole("button");
+    await grade.click();
+    await expect(accounts).toHaveText(["etudiant2", "etudiant10", "etudiant1"]);
+    await expect(header("Note")).toHaveAttribute("aria-sort", "ascending");
+    await expect(header("Compte")).not.toHaveAttribute("aria-sort");
+
+    await grade.press("Enter");
+    await expect(accounts).toHaveText(["etudiant10", "etudiant2", "etudiant1"]);
+    await expect(header("Note")).toHaveAttribute("aria-sort", "descending");
+    await expect(grade).toBeFocused();
+    await expectAccessible(page);
+});
+
+test("the header stays in view down a long class", async ({ page }) => {
+    const table = await openResults(page, () => ({ json: students(120) }));
+    await table.getByRole("rowheader", { name: "etudiant120" }).scrollIntoViewIfNeeded();
+    await expect(table.getByRole("rowheader", { name: "etudiant1", exact: true })).not.toBeInViewport();
+    const grade = table.getByRole("button", { name: "Note" });
+    // Before the click, which would scroll to it
+    await expect(grade).toBeInViewport({ ratio: 1 });
+    // Refused if a row covered it
+    await grade.click({ timeout: 2000 });
+});
+
+test("a grade that arrives is shown, told, and marked on its row only", async ({ page }) => {
+    let rows = [
+        { account: "etudiant1", group: "g01", status: "pending" },
+        { account: "etudiant2", group: "g01", status: "pending" },
+    ];
+    const table = await openResults(page, () => ({ json: rows }));
+    const row = (account) => table.getByRole("row", { name: account });
+    await expect(row("etudiant1")).toContainText("en attente");
+
+    rows = [{ account: "etudiant1", group: "g01", status: "graded", grade: 75 }, rows[1]];
+    await expect(row("etudiant1")).toContainText("75 / 100", REFRESH);
+    await expect(row("etudiant1")).toHaveAttribute("data-tint", "a");
+    await expect(row("etudiant2")).toHaveAttribute("data-tint", "");
+    await expect(page.getByText(/^1 ligne a changé à /)).toHaveAttribute("aria-live", "polite");
+    await expectAccessible(page);
+});
+
+test("grades that can no longer be read say so, until they are again", async ({ page }) => {
+    let answer = { json: students(2) };
+    const table = await openResults(page, () => answer);
+    await expect(table).toBeVisible();
+
+    answer = { status: 502 };
+    await expect(page.getByRole("alert")).toHaveText(/^Notes de .+ Le serveur démarre ou ne répond pas/, REFRESH);
+    await expect(table.getByRole("rowheader")).toHaveCount(2);
+    answer = { json: students(2) };
+    await expect(page.getByRole("alert")).toHaveCount(0, REFRESH);
+});
+
+test("a session that ends under the results goes back to sign in", async ({ page }) => {
+    let answer = { json: students(2) };
+    await openResults(page, () => answer);
+    answer = { status: 401 };
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible(REFRESH);
+});
+
 test("a student has no way to the results", async ({ page, student }) => {
     await signIn(page, student);
     await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Somme" })).toBeVisible();
