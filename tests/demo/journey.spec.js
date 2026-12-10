@@ -39,7 +39,9 @@ test("a wrong password is refused", async ({ page }) => {
     await page.getByLabel("Identifiant").fill("etudiant1");
     await page.getByLabel("Mot de passe").fill("not-the-password");
     await page.getByRole("button", { name: "Se connecter" }).click();
-    await expect(page.getByRole("status")).toHaveText("Identifiant ou mot de passe refusé.");
+    await expect(page.getByRole("alert")).toHaveText("Identifiant ou mot de passe refusé.");
+    await expect(page.getByLabel("Mot de passe")).toBeFocused();
+    await expect(page.getByLabel("Mot de passe")).toHaveAttribute("aria-invalid", "true");
 });
 
 test("a correct program passes in the browser, with no call to a server", async ({ page }) => {
