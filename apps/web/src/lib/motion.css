@@ -1,0 +1,79 @@
+/* The CSS half of motion.ts (ADR-0055) */
+
+/* Route changes (navigate): 200 ms, under the 250 ms the design allows */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+    animation-duration: var(--dur-base);
+    animation-timing-function: var(--ease-out);
+}
+
+/* Change highlight (changed): a layer between the element's background and its content, whose
+   opacity fades over 1 s. :where() lets the element's own position win. A row's layer would become a
+   cell of its own, so a row tints each of its cells. */
+:where([data-tint]:not(tr), tr[data-tint] > *) {
+    position: relative;
+    isolation: isolate;
+}
+
+:is([data-tint]:not(tr), tr[data-tint] > *)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--accent-subtle);
+    opacity: 0;
+    pointer-events: none;
+    animation-duration: 1s;
+    animation-timing-function: var(--ease-in-out);
+}
+
+:is([data-tint="a"]:not(tr), tr[data-tint="a"] > *)::before {
+    animation-name: tint-a;
+}
+
+:is([data-tint="b"]:not(tr), tr[data-tint="b"] > *)::before {
+    animation-name: tint-b;
+}
+
+@keyframes tint-a {
+    from {
+        opacity: 1;
+    }
+}
+
+@keyframes tint-b {
+    from {
+        opacity: 1;
+    }
+}
+
+/* Held, then a 120 ms fade */
+@media (prefers-reduced-motion: reduce) {
+    :is([data-tint]:not(tr), tr[data-tint] > *)::before {
+        animation-timing-function: linear;
+    }
+
+    :is([data-tint="a"]:not(tr), tr[data-tint="a"] > *)::before {
+        animation-name: tint-held-a;
+    }
+
+    :is([data-tint="b"]:not(tr), tr[data-tint="b"] > *)::before {
+        animation-name: tint-held-b;
+    }
+}
+
+@keyframes tint-held-a {
+    0%,
+    88% {
+        opacity: 1;
+    }
+}
+
+@keyframes tint-held-b {
+    0%,
+    88% {
+        opacity: 1;
+    }
+}

@@ -1,4 +1,5 @@
 import "@log791/ui/base.css";
+import "./lib/motion.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import { loadTranslator } from "./lib/i18n.ts";
