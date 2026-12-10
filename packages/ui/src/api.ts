@@ -9,11 +9,13 @@ import type { DraftSaved } from "@log791/contracts/DraftSaved";
 import type { DraftWrite } from "@log791/contracts/DraftWrite";
 import type { Id } from "@log791/contracts/Id";
 import type { Identity } from "@log791/contracts/Identity";
+import type { Preferences } from "@log791/contracts/Preferences";
 import type { Run } from "@log791/contracts/Run";
 import type { RunStatus } from "@log791/contracts/RunStatus";
 import type { StudentGrade } from "@log791/contracts/StudentGrade";
 import type { Submission } from "@log791/contracts/Submission";
 import type { Submitted } from "@log791/contracts/Submitted";
+import type { ThemePreference } from "@log791/contracts/ThemePreference";
 import type { VisibleCase } from "@log791/contracts/VisibleCase";
 
 // Same origin as the page: nginx sends /api/ to the API, so the session cookie goes with every call
@@ -61,6 +63,10 @@ const exercise = (space: Id, from: Id, id: Id) => `${activity(space, from)}/exer
 
 export const signIn = (credentials: Credentials) => call("POST", "/sessions", json<Identity>, credentials);
 export const signOut = () => call("DELETE", "/sessions", nothing);
+
+/** What the account chose for the interface. The answer also sets the theme cookie theme.js reads (ADR-0055). */
+export const preferences = () => call("GET", "/preferences", json<Preferences>);
+export const chooseTheme = (theme: ThemePreference) => call("PUT", "/preferences/theme", nothing, theme);
 
 export const catalog = (space: Id) =>
     call("GET", `/spaces/${encodeURIComponent(space)}/activities`, json<CatalogEntry[]>);

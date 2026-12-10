@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT theme AS \"theme: Theme\" FROM Accounts WHERE id = $1",
+  "query": "SELECT theme AS \"theme: Theme\" FROM accounts WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -35,5 +35,5 @@
       false
     ]
   },
-  "hash": "411722fbf5f07dabf8814f060cffdb86386bbc2c7865c53159ab8c77ee00be45"
+  "hash": "29e450decb26ddd86170d85d7544d2e62a33789a0ed6ed7d97f8b252abf0164f"
 }

@@ -71,6 +71,8 @@ test("everything but signing in asks for a session", async () => {
     assert.deepEqual(await api.saveDraft(SPACE, "sum", "sum", { base: 0, work: code("") }), refused(401));
     assert.deepEqual(await api.submit(submission), refused(401));
     assert.deepEqual(await api.progress("run-1"), refused(401));
+    assert.deepEqual(await api.preferences(), refused(401));
+    assert.deepEqual(await api.chooseTheme("dark"), refused(401));
 });
 
 test("signs in with the demo's password only, and out again", async () => {
@@ -184,6 +186,16 @@ test("each student has their own drafts and runs", async () => {
     await first.api.signIn({ id: "etudiant2", password: PASSWORD });
     assert.deepEqual(value(await first.api.draft(SPACE, "sum", "sum")), { revision: 0, work: null });
     assert.deepEqual(value(await first.api.history(SPACE, "sum", "sum")), []);
+});
+
+test("each student keeps their own theme, the system's until chosen", async () => {
+    const { api } = await signedIn();
+    assert.deepEqual(value(await api.preferences()), { theme: "system" });
+    value(await api.chooseTheme("dark"));
+    assert.deepEqual(value(await api.preferences()), { theme: "dark" });
+
+    await api.signIn({ id: "etudiant2", password: PASSWORD });
+    assert.deepEqual(value(await api.preferences()), { theme: "system" });
 });
 
 test("a run goes from waiting through running to its verdict, in the stream and the history", async () => {

@@ -161,3 +161,37 @@ test("the session survives a reload and ends on sign-out", async ({ page, studen
     await page.reload();
     await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
 });
+
+test("the chosen theme is kept on the account, shown before the page runs, and dropped on sign-out", async ({ page, student }) => {
+    const root = page.locator("html");
+    const chooseTheme = (theme) =>
+        page.request.put("/api/preferences/theme", { data: JSON.stringify(theme), headers: { "Content-Type": "application/json" } });
+    const saved = (theme) =>
+        page.waitForResponse((response) => response.url().endsWith("/api/preferences/theme") && response.request().postData() === JSON.stringify(theme));
+
+    await signIn(page, student);
+    // Whatever an earlier run left on the account
+    await chooseTheme("system");
+    await page.reload();
+    await page.getByRole("button", { name: "Thème : système" }).click();
+    await expect(root).toHaveAttribute("data-theme", "light");
+    await Promise.all([saved("dark"), page.getByRole("button", { name: "Thème : clair" }).click()]);
+    await expect(root).toHaveAttribute("data-theme", "dark");
+
+    // Without the page's own request, only theme.js and the cookie can apply it
+    await page.route("**/api/preferences", (route) => route.abort());
+    await page.reload();
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await page.unroute("**/api/preferences");
+
+    await page.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+    await expect(root).not.toHaveAttribute("data-theme");
+    await page.reload();
+    await expect(root).not.toHaveAttribute("data-theme");
+
+    await signIn(page, student);
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await expect(page.getByRole("button", { name: "Thème : sombre" })).toBeVisible();
+    await chooseTheme("system");
+});

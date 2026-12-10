@@ -7,6 +7,11 @@
   "signIn.greeting": "Bonjour, {name}.",
   "signOut": "Se déconnecter",
 
+  "theme.system": "Thème : système",
+  "theme.light": "Thème : clair",
+  "theme.dark": "Thème : sombre",
+  "theme.notSaved": "Thème non enregistré : le précédent est rétabli.",
+
   "server.unreachable": "Serveur injoignable.",
   "server.starting": "Le serveur démarre ou ne répond pas : réessayez dans un instant.",
   "server.error": "Erreur {status}.",

@@ -1,7 +1,7 @@
 import type { Work } from "@log791/contracts/Work";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { capabilities, catalog, exercises, progress, results, resultsFile, saveDraft, signOut, submit } from "./api.ts";
+import { capabilities, catalog, chooseTheme, exercises, preferences, progress, results, resultsFile, saveDraft, signOut, submit } from "./api.ts";
 
 const code = (source: string): Work => ({ type: "code", language_pack: "python", files: [{ path: "main.py", source }] });
 
@@ -77,6 +77,20 @@ test("a submission is posted as JSON and answers the new run's id", async () => 
 test("signing out reads no body", async () => {
     serve(new Response(null, { status: 204 }));
     assert.deepEqual(await signOut(), { ok: true, value: undefined });
+});
+
+test("reads the account's preferences", async () => {
+    const sent = serve(Response.json({ theme: "dark" }));
+    assert.deepEqual(await preferences(), { ok: true, value: { theme: "dark" } });
+    assert.equal(sent[0].url, "/api/preferences");
+});
+
+test("a theme is put as a JSON string and answers nothing", async () => {
+    const sent = serve(new Response(null, { status: 204 }));
+    assert.deepEqual(await chooseTheme("light"), { ok: true, value: undefined });
+    assert.equal(sent[0].method, "PUT");
+    assert.equal(sent[0].url, "/api/preferences/theme");
+    assert.equal(sent[0].body, "\"light\"");
 });
 
 test("a draft is put as JSON on its exercise and answers the revision it became", async () => {

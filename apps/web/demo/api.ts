@@ -4,6 +4,8 @@ import { server } from "./instance.ts";
 export const {
     signIn,
     signOut,
+    preferences,
+    chooseTheme,
     capabilities,
     catalog,
     exercises,

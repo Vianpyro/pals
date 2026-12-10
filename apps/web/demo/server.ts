@@ -1,6 +1,7 @@
 // What the API does, in the browser: the demo has no server (GitHub Pages serves files).
 // `typeof Api` below makes the type checker refuse any drift from the real client (packages/ui).
 import type { Identity } from "@log791/contracts/Identity";
+import type { ThemePreference } from "@log791/contracts/ThemePreference";
 import type { Work } from "@log791/contracts/Work";
 import type * as Api from "@log791/ui/api";
 import type { Listeners } from "@log791/ui/events";
@@ -26,6 +27,8 @@ const findExercise = (content: Content, space: string, activity: string, id: str
     findActivity(content, space, activity)?.exercises.includes(id) ? content.exercises.find((known) => known.id === id) : undefined;
 
 // A key of its own: the drafts kept before held a source, not a work
+const themeKey = (student: string) => `theme:${student}`;
+
 const draftKey = (student: string, space: string, activity: string, id: string) =>
     `draft-work:${student}:${space}:${activity}:${id}`;
 
@@ -74,6 +77,9 @@ export function createServer(
             records.remove("session");
             return ok(undefined);
         },
+
+        preferences: async () => signedIn((student) => ok({ theme: records.read<ThemePreference>(themeKey(student)) ?? "system" })),
+        chooseTheme: async (theme) => signedIn((student) => (records.write(themeKey(student), theme) ? ok(undefined) : refused(500))),
 
         // The demo's account is a student: it holds no capability beyond running, so it reads no results
         capabilities: async (space) => signedIn(() => ok(space === content.space ? ["run" as const] : [])),

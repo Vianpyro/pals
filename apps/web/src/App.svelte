@@ -3,7 +3,7 @@
     import type { Identity } from "@log791/contracts/Identity";
     import type { Run } from "@log791/contracts/Run";
     import type { StudentGrade } from "@log791/contracts/StudentGrade";
-    import { capabilities, catalog, exercises, results, signOut, statement } from "@log791/ui/api";
+    import { capabilities, catalog, chooseTheme, exercises, preferences, results, signOut, statement } from "@log791/ui/api";
     import { followRuns } from "@log791/ui/events";
     import { onMount } from "svelte";
     import Catalog from "./Catalog.svelte";
@@ -13,6 +13,7 @@
     import { withBuild, withCase, withRun, type Builds, type Cases } from "./lib/cases.ts";
     import type { Translate } from "./lib/i18n.ts";
     import { failureText, isSignedOut } from "./lib/messages.ts";
+    import { nextTheme, showTheme, shownTheme, themeSaver } from "./lib/theme.ts";
 
     let { t }: { t: Translate } = $props();
 
@@ -29,6 +30,20 @@
     let shown: { flush(): Promise<void> | undefined } | undefined = $state();
     let status = $state("");
     const say = (text: string) => (status = text);
+
+    const root = document.documentElement.dataset;
+    let theme = $state(shownTheme(root));
+    $effect(() => showTheme(theme, root));
+    // Optimistic (spec D11): shown at once, and the saved one again if the account refuses it
+    const themes = themeSaver(chooseTheme, (saved, failure) => {
+        theme = saved;
+        if (isSignedOut(failure)) view = "sign-in";
+        else say(t("theme.notSaved"));
+    });
+    function cycleTheme() {
+        theme = nextTheme(theme);
+        themes.choose(theme);
+    }
 
     // The student's runs as the event stream last told them, by id; one stream per tab (ADR-0008)
     let live: Record<string, Run> = $state({});
@@ -61,8 +76,11 @@
         entries = outcome.value;
         if (entries.length === 0) say(t("catalog.empty"));
         // The API refuses the others anyway: the button only spares them a dead end (ADR-0049)
-        const held = await capabilities(space);
+        const [held, chosen] = await Promise.all([capabilities(space), preferences()]);
         readsResults = held.ok && held.value.includes("view_results");
+        // A choice made on another device: the theme switches once, here
+        if (chosen.ok) theme = chosen.value.theme;
+        themes.known(theme);
         view = "course";
     }
 
@@ -115,7 +133,10 @@
     async function leave() {
         // While the session still lets it be saved
         await shown?.flush();
+        await themes.flush();
         await signOut();
+        // The next person on a shared lab computer starts on the device's theme
+        theme = "system";
         say("");
         exercise = null;
         activity = null;
@@ -134,6 +155,7 @@
         <SignIn {t} {say} onSignedIn={signedIn} />
     {:else if view === "course"}
         <section>
+            <button type="button" onclick={cycleTheme}>{t(`theme.${theme}`)}</button>
             <button type="button" onclick={leave}>{t("signOut")}</button>
             <h2 id="catalog-title">{t("catalog.title")}</h2>
             <Catalog {t} {entries} labelledBy="catalog-title" onOpen={openActivity} onResults={readsResults ? openResults : undefined} />

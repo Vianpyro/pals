@@ -41,7 +41,7 @@ impl From<ThemePreference> for Theme {
     }
 }
 
-// Not HttpOnly: the page's script reads it before the first pain
+// Not HttpOnly: the page's script reads it before the first paint
 pub(super) fn cookie(theme: Theme) -> String {
     let value = match theme {
         Theme::System => "system",
@@ -57,7 +57,7 @@ pub(super) fn cleared() -> String {
 
 pub(super) async fn theme(pool: &PgPool, account: AccountId) -> sqlx::Result<Theme> {
     sqlx::query_scalar!(
-        r#"SELECT theme AS "theme: Theme" FROM Accounts WHERE id = $1"#,
+        r#"SELECT theme AS "theme: Theme" FROM accounts WHERE id = $1"#,
         account.uuid()
     )
     .fetch_one(pool)
