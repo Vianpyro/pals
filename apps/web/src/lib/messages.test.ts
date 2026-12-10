@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Translate } from "./i18n.ts";
-import { availability, buildText, caseText, failureText, gradeText, isTransient, runText, saveText } from "./messages.ts";
+import { availability, buildText, caseText, failureText, gradeText, isTransient, runLabel, runText, saveText } from "./messages.ts";
 
 // Shows which key and values were asked for, so the tests check the decision, not the wording
 const t: Translate = (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key);
@@ -25,11 +25,14 @@ test("no answer at all is the server out of reach", () => {
 test("a judged run says whether it passed", () => {
     assert.equal(runText(t, { state: "done", passed: true }), "run.passed");
     assert.equal(runText(t, { state: "done", passed: false }), "run.notPassed");
+    assert.equal(runLabel(t, { state: "done", passed: true }), "run.label.passed");
+    assert.equal(runLabel(t, { state: "done", passed: false }), "run.label.notPassed");
 });
 
 test("a state the API added after this page shows the fallback text", () => {
     const newer = { state: "cancelled" } as unknown as Parameters<typeof runText>[1];
     assert.equal(runText(t, newer), "run.unknown");
+    assert.equal(runLabel(t, newer), "run.label.unknown");
 });
 
 test("each case verdict has its own text", () => {

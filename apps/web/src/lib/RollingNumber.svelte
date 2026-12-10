@@ -10,7 +10,7 @@
 </script>
 
 <span class="rolling">
-    <span class="value">{text}</span>
+    <span class="visually-hidden">{text}</span>
     <span class="roll" aria-hidden="true">
         {#each places as { character, place } (place)}
             {#if DIGITS.includes(character)}
@@ -29,15 +29,6 @@
 <style>
     .rolling {
         font-variant-numeric: tabular-nums;
-    }
-
-    .value {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
     }
 
     .roll {

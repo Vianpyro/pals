@@ -1,9 +1,6 @@
 // What tests/lighthouse/flow.mjs measures and what it holds the page to, for every screen profile.
 
-/**
- * Desktop screens only: phones are banned in the exam room, and Safe Exam Browser runs on the
- * students' laptops and on the lab computers (architecture, Safe Exam Browser).
- */
+/** Safe Exam Browser's laptops and lab computers, the staff's monitors, and the devices of practice at home */
 export const PROFILES = {
     // A 1920 × 1080 laptop at Windows' 150 % scaling: the commonest student screen, and the smallest
     scaled: { formFactor: "desktop", width: 1280, height: 720, deviceScaleFactor: 1.5 },
@@ -31,8 +28,8 @@ export const THROTTLING = {
 };
 
 /**
- * A budget applies to the steps of the given modes: "navigation" is the cold load, "timespan" a
- * student's action, "snapshot" the screen it leads to. "error" fails the job; "warn" is reported,
+ * A budget applies to the steps of the given modes: "navigation" is the cold load, "timespan" an
+ * action, "snapshot" the screen it leads to. "error" fails the job; "warn" is reported,
  * since a shared runner moves the timings enough to fail at random.
  *
  * CLS measured 0.000 at every step when these were set: 0.01 catches the first real shift (0.1 is

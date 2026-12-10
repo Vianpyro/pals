@@ -20,12 +20,13 @@
     import { onMount } from "svelte";
     import Activity from "./Activity.svelte";
     import Catalog from "./Catalog.svelte";
-    import Exercise from "./Exercise.svelte";
-    import Results from "./Results.svelte";
+    import type ExerciseScreen from "./Exercise.svelte";
+    import type ResultsScreen from "./Results.svelte";
     import SignIn from "./SignIn.svelte";
     import Alert from "./lib/Alert.svelte";
     import Button from "./lib/Button.svelte";
     import Icon from "./lib/Icon.svelte";
+    import Skeleton from "./lib/Skeleton.svelte";
     import type { IconName } from "./lib/icons.ts";
     import { withBuild, withCase, withRun, type Builds, type Cases } from "./lib/cases.ts";
     import type { Key, Translate } from "./lib/i18n.ts";
@@ -42,23 +43,30 @@
     type Screen =
         | { kind: "catalog" }
         | { kind: "activity"; activity: Opened }
-        | { kind: "results"; activity: CatalogEntry; grades: StudentGrade[] }
+        | { kind: "results"; Screen: typeof ResultsScreen; activity: CatalogEntry; grades: StudentGrade[] }
         // A new object on every opening, so the exercise reloads its history even when it is the same one
-        | { kind: "exercise"; activity: Opened; id: string; statement: string };
+        | { kind: "exercise"; Screen: typeof ExerciseScreen; activity: Opened; id: string; statement: string }
+        // One of the others on its way, asked from `from`, which comes back if it cannot be read
+        | { kind: "opening"; from: Screen; layout: "rows" | "panes" };
     type View =
         | { kind: "loading" }
-        | { kind: "sign-in" }
+        // `notice`: why they are asked again, when a session ended under them
+        | { kind: "sign-in"; notice?: string }
         // The course could not be read: refused (not enrolled, unknown) or a failure that may pass
         | { kind: "unavailable"; failure: Failure }
         | { kind: "course"; entries: CatalogEntry[]; readsResults: boolean; screen: Screen };
     type Crumb = { label: string; to?: Screen };
 
-    let view: View = $state({ kind: "loading" });
+    let view = $state<View>({ kind: "loading" });
     // Why the last opening failed, shown above the screen it was asked from
     let problem = $state("");
     let shown: { flush(): Promise<void> | undefined } | undefined = $state();
+    // What concerns no screen in particular; anything else is told where it happened (spec D36)
     let status = $state("");
-    const say = (text: string) => (status = text);
+    const expired = () => (view = { kind: "sign-in", notice: t("submission.sessionExpired") });
+
+    // Past this, an empty frame of the next screen shows that it is coming; before it, it would only flash
+    const SHOWN_AFTER_MS = 150;
 
     const root = document.documentElement.dataset;
     let theme = $state(shownTheme(root));
@@ -66,8 +74,8 @@
     // Optimistic (spec D11): shown at once, and the saved one again if the account refuses it
     const themes = themeSaver(chooseTheme, (saved, failure) => {
         theme = saved;
-        if (isSignedOut(failure)) view = { kind: "sign-in" };
-        else say(t("theme.notSaved"));
+        if (isSignedOut(failure)) expired();
+        else status = t("theme.notSaved");
     });
     const THEME_ICONS = { system: "monitor", light: "sun", dark: "moon" } as const satisfies Record<ThemePreference, IconName>;
     function cycleTheme() {
@@ -96,9 +104,8 @@
         return () => stream.close();
     });
 
-    const crumbs = $derived.by((): Crumb[] => {
-        if (view.kind !== "course") return [];
-        const screen = view.screen;
+    const crumbs = $derived(view.kind === "course" ? pathTo(view.screen) : []);
+    function pathTo(screen: Screen): Crumb[] {
         const home: Crumb = { label: t("catalog.title"), to: { kind: "catalog" } };
         switch (screen.kind) {
             case "catalog":
@@ -109,8 +116,13 @@
                 return [home, { label: t("results.title", { title: screen.activity.title }) }];
             case "exercise":
                 return [home, { label: screen.activity.title, to: { kind: "activity", activity: screen.activity } }, { label: screen.id }];
+            case "opening": {
+                // The way back out of a screen too slow to come
+                const path = pathTo(screen.from);
+                return [...path.slice(0, -1), { label: path[path.length - 1].label, to: screen.from }];
+            }
         }
-    });
+    }
 
     async function openCourse() {
         view = { kind: "loading" };
@@ -126,6 +138,9 @@
         themes.known(theme);
         const readsResults = held.ok && held.value.includes("view_results");
         view = { kind: "course", entries: outcome.value, readsResults, screen: { kind: "catalog" } };
+        // Ahead of the click; opening the screen asks again if this fails
+        void loadExercise().catch(() => {});
+        if (readsResults) void loadResults().catch(() => {});
     }
 
     function move(screen: Screen) {
@@ -134,39 +149,74 @@
         view.screen = screen;
     }
 
+    // Apart from the first page, which never shows them: they stay out of its budget (vite's manifest)
+    const loadExercise = () => import("./Exercise.svelte");
+    const loadResults = () => import("./Results.svelte");
+
+    /** What a screen shows, with the screen itself */
+    async function together<T, S>(data: Promise<Outcome<T>>, code: Promise<{ default: S }>): Promise<Outcome<{ data: T; Screen: S }>> {
+        // Asked at the same time; the API's refusal says more than a file that did not arrive
+        const [outcome, module] = await Promise.all([data, code.catch(() => null)]);
+        if (!outcome.ok) return outcome;
+        return module ? { ok: true, value: { data: outcome.value, Screen: module.default } } : { ok: false, failure: { kind: "unreachable" } };
+    }
+
+    // Only the last screen asked for opens, whichever answers last
+    let asked = 0;
+
     // Saved first: reopening the same exercise must read this draft, not the one before it
-    async function open<T>(load: () => Promise<Outcome<T>>, known: Partial<Record<number, Key>>, next: (value: T) => Screen) {
+    async function open<T>(
+        layout: "rows" | "panes",
+        load: () => Promise<Outcome<T>>,
+        known: Partial<Record<number, Key>>,
+        next: (value: T) => Screen,
+    ) {
+        if (view.kind !== "course") return;
+        const request = ++asked;
+        const from = view.screen.kind === "opening" ? view.screen.from : view.screen;
         await shown?.flush();
+        const late = setTimeout(() => request === asked && move({ kind: "opening", from, layout }), SHOWN_AFTER_MS);
         const outcome = await load();
+        clearTimeout(late);
+        if (request !== asked) return;
         if (outcome.ok) return move(next(outcome.value));
-        if (isSignedOut(outcome.failure)) view = { kind: "sign-in" };
-        else problem = failureText(t, outcome.failure, known);
+        if (isSignedOut(outcome.failure)) return expired();
+        if (view.kind === "course" && view.screen.kind === "opening") move(from);
+        problem = failureText(t, outcome.failure, known);
     }
 
     async function back(screen: Screen) {
+        const request = ++asked;
         await shown?.flush();
-        move(screen);
+        if (request === asked) move(screen);
     }
 
     const openActivity = (entry: CatalogEntry) =>
         open(
+            "rows",
             () => exercises(space, entry.id),
             { 403: "activity.notOpen", 404: "activity.notFound" },
             (list) => ({ kind: "activity", activity: { id: entry.id, title: entry.title, exercises: list } }),
         );
 
     const openResults = (entry: CatalogEntry) =>
-        open(() => results(space, entry.id), { 403: "results.forbidden", 404: "activity.notFound" }, (grades) => ({ kind: "results", activity: entry, grades }));
+        open(
+            "rows",
+            () => together(results(space, entry.id), loadResults()),
+            { 403: "results.forbidden", 404: "activity.notFound" },
+            ({ data, Screen }) => ({ kind: "results", Screen, activity: entry, grades: data }),
+        );
 
     const openExercise = (activity: Opened, id: string) =>
         open(
-            () => statement(space, activity.id, id),
+            "panes",
+            () => together(statement(space, activity.id, id), loadExercise()),
             { 403: "exercise.notOpen", 404: "exercise.notFound" },
-            (text) => ({ kind: "exercise", activity, id, statement: text }),
+            ({ data, Screen }) => ({ kind: "exercise", Screen, activity, id, statement: data }),
         );
 
     async function signedIn(identity: Identity) {
-        say(t("signIn.greeting", { name: identity.name ?? identity.id }));
+        status = t("signIn.greeting", { name: identity.name ?? identity.id });
         await openCourse();
     }
 
@@ -177,8 +227,9 @@
         await signOut();
         // The next person on a shared lab computer starts on the device's theme
         theme = "system";
-        say("");
+        status = "";
         problem = "";
+        asked++;
         view = { kind: "sign-in" };
     }
 
@@ -217,7 +268,9 @@
 
     <main class="work">
         {#if view.kind === "sign-in"}
-            <SignIn {t} onSignedIn={signedIn} />
+            <SignIn {t} notice={view.notice} onSignedIn={signedIn} />
+        {:else if view.kind === "loading"}
+            <div class="late"><Skeleton label={t("nav.loading")} layout="rows" /></div>
         {:else if view.kind === "unavailable"}
             <div class="unavailable">
                 <Alert text={failureText(t, view.failure, { 403: "catalog.notEnrolled", 404: "catalog.unknownCourse" })} />
@@ -248,19 +301,20 @@
                             onOpen={(id) => openExercise(screen.activity, id)}
                         />
                     {:else if screen.kind === "results"}
-                        <Results
+                        <screen.Screen
                             {t}
                             {space}
                             activity={screen.activity.id}
                             title={screen.activity.title}
                             grades={screen.grades}
-                            onSignedOut={() => (view = { kind: "sign-in" })}
+                            onSignedOut={expired}
                         />
+                    {:else if screen.kind === "opening"}
+                        <Skeleton label={t("nav.loading")} layout={screen.layout} />
                     {:else}
-                        <Exercise
+                        <screen.Screen
                             bind:this={shown}
                             {t}
-                            {say}
                             {space}
                             {live}
                             {builds}
@@ -269,7 +323,7 @@
                             activity={screen.activity.id}
                             id={screen.id}
                             statement={screen.statement}
-                            onSignedOut={() => (view = { kind: "sign-in" })}
+                            onSignedOut={expired}
                         />
                     {/if}
                 </div>
@@ -360,6 +414,11 @@
     /* Opacity only, so the new screen is clickable at once; at most 120 ms, reduced motion included */
     .screen {
         animation: screen-in var(--dur-fast) var(--ease-out);
+    }
+
+    /* As SHOWN_AFTER_MS, for the first load */
+    .late {
+        animation: screen-in var(--dur-fast) var(--ease-out) 150ms backwards;
     }
 
     @keyframes screen-in {

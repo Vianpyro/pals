@@ -1,6 +1,6 @@
 // The student's journey in the demo: the real components, with Python running in the browser.
 import { readFileSync } from "node:fs";
-import { expect, expectAccessible, test } from "../e2e/fixtures.js";
+import { expect, expectAccessible, test, verdict } from "../e2e/fixtures.js";
 
 // Pyodide is downloaded by each new browser context, and a timed-out run reloads it
 const VERDICT = { timeout: 120_000 };
@@ -16,7 +16,7 @@ async function signIn(page) {
     await page.getByLabel("Identifiant").fill("etudiant1");
     await page.getByLabel("Mot de passe").fill("log791-dev");
     await page.getByRole("button", { name: "Se connecter" }).click();
-    await expect(page.getByRole("status")).toHaveText(/^Bonjour, /);
+    await expect(page.getByRole("contentinfo").getByRole("status")).toHaveText(/^Bonjour, /);
 }
 
 async function openSum(page) {
@@ -26,9 +26,11 @@ async function openSum(page) {
     await expect(editor(page)).not.toHaveAttribute("readonly");
 }
 
-test("the page says it is a demo, gives its account and is accessible", async ({ page }) => {
+test("the page says it is a demo, gives its accounts and is accessible", async ({ page }) => {
     await page.goto("./");
-    await expect(page.getByRole("complementary")).toContainText("etudiant1 / log791-dev");
+    for (const account of ["etudiant1", "auxiliaire1", "enseignant1", "coordonnateur1"])
+        await expect(page.getByRole("complementary")).toContainText(`(${account})`);
+    await expect(page.getByRole("complementary")).toContainText("log791-dev");
     await expect(page.getByRole("complementary")).toContainText("pas sur le juge");
     await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
     await expectAccessible(page);
@@ -56,7 +58,7 @@ test("a correct program passes in the browser, with no call to a server", async 
     await editor(page).fill(SOLUTION);
     await page.getByRole("button", { name: "Soumettre" }).click();
 
-    await expect(page.getByRole("status")).toHaveText("Réussi : tous les tests passent.", VERDICT);
+    await expect(verdict(page)).toHaveText("Réussi : tous les tests passent.", VERDICT);
     await expect(history(page).first()).toContainText("Réussi");
     expect(calls).toEqual([]);
     await expectAccessible(page);
@@ -71,12 +73,15 @@ test("each visible test shows its input, the expected output and what the progra
     await page.getByRole("button", { name: "Soumettre" }).click();
 
     // sum has two visible cases: 3 5 gives 8, -3 -5 gives -8
-    const tests = page.getByRole("list", { name: "Tests visibles de la dernière soumission" }).getByRole("listitem");
-    await expect(tests).toHaveCount(2, VERDICT);
-    await expect(tests.nth(0)).toContainText("Deux entiers positifs : réussi");
-    await expect(tests.nth(1)).toContainText("Deux entiers négatifs : mauvaise réponse");
-    await expect(tests.nth(1).getByRole("definition")).toHaveText(["-3 -5", "-8", "8"]);
-    await expect(page.getByRole("status")).toHaveText("Échoué : au moins un test ne passe pas.", VERDICT);
+    const tests = page.getByRole("tablist", { name: "Tests visibles de la dernière soumission" }).getByRole("tab");
+    await expect(tests).toHaveText(["Deux entiers positifs : réussi", "Deux entiers négatifs : mauvaise réponse"], VERDICT);
+    // The first that does not pass is open; the arrows go to the others
+    const shown = page.getByRole("tabpanel").getByRole("definition");
+    await expect(shown).toHaveText(["-3 -5", "-8", "8"]);
+    await tests.nth(1).press("ArrowLeft");
+    await expect(tests.nth(0)).toBeFocused();
+    await expect(shown).toHaveText(["3 5", "8", "8"]);
+    await expect(verdict(page)).toHaveText("Échoué : au moins un test ne passe pas.", VERDICT);
     await expect(tests).toHaveCount(2);
     await expectAccessible(page);
 });
@@ -149,6 +154,38 @@ test("a draft saved from another tab meanwhile lets the student choose", async (
 
     await expect(page.getByLabel("Version enregistrée")).toHaveValue("print('theirs')\n");
     await expect(editor(page)).toHaveValue("print('mine')\n");
+});
+
+// What each role sees (demo/classroom.ts, as the API's own roles): 12 students in each of three groups
+for (const [role, groups, count] of [
+    ["Auxiliaire d'enseignement", ["g01"], 12],
+    ["Enseignant", ["g02"], 12],
+    ["Coordonnateur", ["g01", "g02", "g03"], 36],
+]) {
+    test(`a link opens the demo as ${role}, who reads the results of ${groups.join(", ")}`, async ({ page }) => {
+        await page.goto("./");
+        await page.getByRole("link", { name: role, exact: true }).click();
+        await page.getByRole("button", { name: "Résultats de Quiz 1" }).click();
+        const table = page.getByRole("table", { name: "Résultats : Quiz 1" });
+        await expect(table.getByRole("rowheader")).toHaveCount(count);
+        const shown = await table.getByRole("row").locator("td:nth-child(2)").allTextContents();
+        expect([...new Set(shown.map((group) => group.trim()))].sort()).toEqual(groups);
+        await expectAccessible(page);
+        // A grade arrives while they read
+        await expect(page.getByText(/ligne a changé à/)).toBeVisible({ timeout: 40_000 });
+    });
+}
+
+test("a link opens the demo as the student, with no way to the results", async ({ page }) => {
+    await page.goto("./");
+    await page.getByRole("link", { name: "Étudiant", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Quiz 1" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /^Résultats/ })).toHaveCount(0);
+
+    // The link signs in once: the address no longer says so
+    await page.getByRole("button", { name: "Se déconnecter" }).click();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
 });
 
 test("signing out ends the session", async ({ page }) => {

@@ -39,6 +39,24 @@ export function runText(t: Translate, status: RunStatus): string {
     }
 }
 
+/** A run's status as a badge in the history: a word or two. */
+export function runLabel(t: Translate, status: RunStatus): string {
+    switch (status.state) {
+        case "waiting":
+            return t("run.label.waiting");
+        case "running":
+            return t("run.label.running");
+        case "done":
+            return t(status.passed ? "run.label.passed" : "run.label.notPassed");
+        case "replaced":
+            return t("run.label.replaced");
+        case "failed":
+            return t("run.label.failed");
+        default:
+            return t("run.label.unknown");
+    }
+}
+
 /** A build's outcome in words. An outcome added to the API after this page shows the fallback (spec D22). */
 export function buildText(t: Translate, outcome: BuildResult["outcome"]): string {
     switch (outcome) {

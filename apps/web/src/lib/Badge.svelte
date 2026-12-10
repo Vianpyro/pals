@@ -1,9 +1,10 @@
 <script lang="ts">
     import Icon from "./Icon.svelte";
+    import type { Family } from "./badges.ts";
     import type { IconName } from "./icons.ts";
 
     // Icon and label always: the colour only reinforces them (WCAG 1.4.1)
-    let { family, icon, label }: { family: "success" | "danger" | "warning" | "info"; icon: IconName; label: string } = $props();
+    let { family, icon, label }: { family: Family; icon: IconName; label: string } = $props();
 </script>
 
 <span class="badge {family}"><Icon name={icon} size="small" />{label}</span>

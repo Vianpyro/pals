@@ -365,7 +365,7 @@ jobs:
           cacheFrom: ${{ env.DEV_IMAGE }}
           runCmd: bash tests/ci/integration.sh
 
-  # The demo page as a student goes through it, on two screens, held to tests/lighthouse/budgets.mjs:
+  # Every screen of the demo page, a student's and the staff's, held to tests/lighthouse/budgets.mjs:
   # layout shift, accessibility and best practices fail the job, timings only warn. The page's unit
   # checks run in its image (apps/web/Dockerfile), its journeys in integration.
   lighthouse:

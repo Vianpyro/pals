@@ -1,13 +1,15 @@
 <script lang="ts">
     import type { Identity } from "@log791/contracts/Identity";
     import { signIn } from "@log791/ui/api";
+    import { untrack } from "svelte";
     import Alert from "./lib/Alert.svelte";
     import Button from "./lib/Button.svelte";
     import TextField from "./lib/TextField.svelte";
     import type { Translate } from "./lib/i18n.ts";
     import { failureText } from "./lib/messages.ts";
 
-    let { t, onSignedIn }: { t: Translate; onSignedIn: (identity: Identity) => void } = $props();
+    // `notice`: why the person is asked to sign in again
+    let { t, notice, onSignedIn }: { t: Translate; notice?: string; onSignedIn: (identity: Identity) => void } = $props();
 
     // Past this, the wait is shown; before it, showing it would only flash (Doherty threshold)
     const SHOWN_AFTER_MS = 400;
@@ -20,7 +22,7 @@
     let passwordInput: HTMLInputElement | undefined = $state();
     let pending = $state(false);
     let slow = $state(false);
-    let problem = $state<Problem | null>(null);
+    let problem = $state<Problem | null>(untrack(() => (notice ? { kind: "failed", text: notice } : null)));
     const refused = $derived(problem?.kind === "refused" ? "sign-in-problem" : undefined);
 
     async function submit(event: SubmitEvent) {

@@ -33,5 +33,8 @@ export async function signIn(page, student) {
     await page.getByLabel("Identifiant").fill(student);
     await page.getByLabel("Mot de passe").fill("log791-dev");
     await page.getByRole("button", { name: "Se connecter" }).click();
-    await expect(page.getByRole("status")).toHaveText(/^Bonjour, /);
+    await expect(page.getByRole("contentinfo").getByRole("status")).toHaveText(/^Bonjour, /);
 }
+
+/** The latest submission's state, in the run panel */
+export const verdict = (page) => page.getByRole("region", { name: "Dernière soumission" }).getByRole("status");

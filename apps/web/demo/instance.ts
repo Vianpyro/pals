@@ -1,7 +1,8 @@
 // The demo's one server, shared by api.ts and events.ts, which the demo's build puts in place of the real client.
+import { ACCOUNTS, quiz } from "./classroom.ts";
 import { readActivities, readExercises } from "./content.ts";
 import { createPython } from "./python.ts";
-import { createServer } from "./server.ts";
+import { createServer, PASSWORD } from "./server.ts";
 import { browserStorage } from "./storage.ts";
 
 const files = import.meta.glob<string>(
@@ -20,4 +21,13 @@ const python = createPython(
 );
 
 // The space .devcontainer/demo.sh opens the examples in, and App.svelte opens by default
-export const server = createServer(browserStorage(), { space: "log200-a26", activities: readActivities(files), exercises: readExercises(files) }, python);
+export const server = createServer(browserStorage(), { space: "log200-a26", activities: readActivities(files), exercises: readExercises(files), quiz }, python);
+
+// The page's links open it as each role (vite.demo.config.js). Dropped from the address: a reload after signing out must not sign in again.
+const address = new URL(location.href);
+const account = address.searchParams.get("as");
+if (account !== null && ACCOUNTS.has(account)) {
+    void server.api.signIn({ id: account, password: PASSWORD });
+    address.searchParams.delete("as");
+    history.replaceState(null, "", address);
+}

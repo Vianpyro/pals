@@ -1,10 +1,12 @@
 // What the API does, in the browser: the demo has no server (GitHub Pages serves files).
 // `typeof Api` below makes the type checker refuse any drift from the real client (packages/ui).
 import type { Identity } from "@log791/contracts/Identity";
+import type { StudentGrade } from "@log791/contracts/StudentGrade";
 import type { ThemePreference } from "@log791/contracts/ThemePreference";
 import type { Work } from "@log791/contracts/Work";
 import type * as Api from "@log791/ui/api";
 import type { Listeners } from "@log791/ui/events";
+import { accountOf, capabilitiesOf, type Quiz } from "./classroom.ts";
 import type { Activity, Exercise } from "./content.ts";
 import { readDraft, writeDraft } from "./drafts.ts";
 import { createRecords } from "./records.ts";
@@ -14,7 +16,7 @@ import type { KeyValues } from "./storage.ts";
 /** Shown on the page: a demo account, never anyone's real password. */
 export const PASSWORD = "log791-dev";
 
-type Content = { space: string; activities: readonly Activity[]; exercises: readonly Exercise[] };
+type Content = { space: string; activities: readonly Activity[]; exercises: readonly Exercise[]; quiz: Quiz };
 
 const ok = <T>(value: T): Api.Outcome<T> => ({ ok: true, value });
 const refused = (status: number): Api.Outcome<never> => ({ ok: false, failure: { kind: "status", status } });
@@ -39,11 +41,18 @@ function program(work: Work): string | undefined {
     return path === "main.py" && source !== "" ? source : undefined;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// The columns of apps/api/src/export.rs; the demo's accounts need no quoting
+const csv = (rows: readonly StudentGrade[]) =>
+    ["account,grade,status", ...rows.map((row) => `${row.account},${row.status === "graded" ? row.grade : ""},${row.status}`)].map((line) => `${line}\r\n`).join("");
+
 export function createServer(
     storage: KeyValues,
     content: Content,
     runCase: RunCase,
     newId: () => string = () => crypto.randomUUID(),
+    now: () => number = Date.now,
 ): { api: typeof Api; followRuns: (listeners: Listeners) => { close: () => void } } {
     const records = createRecords(storage);
     const runs = createRuns(records, runCase, newId);
@@ -65,6 +74,21 @@ export function createServer(
             return exercise ? answer(student, exercise) : refused(404);
         });
 
+    // Whoever opens the quiz's results sees its last grades arrive, however long the page was open
+    let firstRead: number | undefined;
+
+    function grades(account: string, space: string, id: string): Api.Outcome<StudentGrade[]> {
+        const { role, group } = accountOf(account);
+        const held = capabilitiesOf(role);
+        if (space !== content.space || !held.includes("view_results")) return refused(403);
+        const graded = id === content.quiz.id;
+        if (!graded && !findActivity(content, space, id)) return refused(404);
+        firstRead ??= now();
+        const rows = content.quiz.grades(now() - firstRead).filter((row) => held.includes("all_groups") || row.group === group);
+        // Only an activity with a scale is graded (packages/content): the examples are practice
+        return ok(graded ? rows : rows.map(({ account, group }) => ({ account, group, status: "ungraded" })));
+    }
+
     const api: typeof Api = {
         async signIn({ id, password }) {
             if (password !== PASSWORD) return refused(401);
@@ -81,19 +105,28 @@ export function createServer(
         preferences: async () => signedIn((student) => ok({ theme: records.read<ThemePreference>(themeKey(student)) ?? "system" })),
         chooseTheme: async (theme) => signedIn((student) => (records.write(themeKey(student), theme) ? ok(undefined) : refused(500))),
 
-        // The demo's account is a student: it holds no capability beyond running, so it reads no results
-        capabilities: async (space) => signedIn(() => ok(space === content.space ? ["run" as const] : [])),
-        results: async () => signedIn(() => refused(403)),
-        resultsFile: () => "#",
+        capabilities: async (space) => signedIn((account) => ok(space === content.space ? capabilitiesOf(accountOf(account).role) : [])),
+        results: async (space, id) => signedIn((account) => grades(account, space, id)),
+        // shortcut: the grades as the page opened, not as they are on the click, until the demo has a service worker
+        resultsFile(space, id) {
+            const outcome = signedIn((account) => grades(account, space, id));
+            return `data:text/csv;charset=utf-8,${encodeURIComponent(csv(outcome.ok ? outcome.value : []))}`;
+        },
 
         catalog: async (space) =>
             signedIn(() => {
                 if (space !== content.space) return refused(404);
-                return ok(content.activities.map(({ id, title }) => ({ id, title, open: true, opens_at: null, closes_at: null })));
+                const { id, title } = content.quiz;
+                const ago = (days: number) => new Date(now() - days * DAY_MS).toISOString();
+                return ok([
+                    ...content.activities.map((activity) => ({ id: activity.id, title: activity.title, open: true, opens_at: null, closes_at: null })),
+                    { id, title, open: false, opens_at: ago(2), closes_at: ago(1) },
+                ]);
             }),
 
         exercises: async (space, id) =>
             signedIn(() => {
+                if (space === content.space && id === content.quiz.id) return refused(403);
                 const activity = findActivity(content, space, id);
                 return activity ? ok(activity.exercises) : refused(404);
             }),

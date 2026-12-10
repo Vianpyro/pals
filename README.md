@@ -11,7 +11,7 @@ Originally developed for [LOG200 at ÉTS](https://www.etsmtl.ca/), PALS aims to 
 
 The architecture, Architecture Decision Records (ADRs) and project roadmap are publicly documented at <https://vianpyro.github.io/pals/>.
 
-A [live demo](https://vianpyro.github.io/pals/demo/) of the student's page is rebuilt on every push to `main`. It has no server: Python runs in your browser, not on the judge.
+A [live demo](https://vianpyro.github.io/pals/demo/) of the page, as a student, a teaching assistant, an instructor or a coordinator sees it, is rebuilt on every push to `main`. It has no server: Python runs in your browser, not on the judge, and the class is made up.
 
 ## Getting started
 
@@ -30,7 +30,7 @@ Common commands are VS Code tasks (**Tasks: Run Task**):
 | `web: dev` | The page with hot reload (**Ports** → `5173`), API proxied, no CSP |
 | `web: check` | Svelte check, tests, build, size budget and nginx's headers |
 | `web: e2e` | The student's journeys in Chromium and WebKit, with the demo running |
-| `web: lighthouse` | The demo page through Lighthouse: layout shift, accessibility and best practices held to their budgets (`tests/lighthouse`) |
+| `web: lighthouse` | Every screen of the demo page through Lighthouse: layout shift, accessibility and best practices held to their budgets (`tests/lighthouse`) |
 | `architecture: check` | Check component boundaries in the crate graph, as CI does |
 | `env: check` | Check that every local service answers |
 | `docs: build site` | Build every document into `_site/` |

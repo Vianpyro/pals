@@ -23,7 +23,7 @@ RUN npm run check --workspaces --if-present \
     && npm run budget -w apps/web \
     && rm -r apps/web/dist/.vite
 
-# The student's page with no server, for GitHub Pages (_docs.yml), after the checks above. Only built
+# The page with no server, for GitHub Pages (_docs.yml), after the checks above. Only built
 # with --target demo; the examples stay out of the production image.
 FROM build AS demo-build
 COPY examples/content examples/content

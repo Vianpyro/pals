@@ -4,6 +4,7 @@ import type { CaseResult } from "@log791/contracts/CaseResult";
 import type { Run } from "@log791/contracts/Run";
 import type { Work } from "@log791/contracts/Work";
 import type { Listeners } from "@log791/ui/events";
+import { quiz } from "./classroom.ts";
 import type { Activity, Exercise } from "./content.ts";
 import type { Outcome as CaseOutcome } from "./judging.ts";
 import { createServer, PASSWORD } from "./server.ts";
@@ -16,14 +17,16 @@ const practice: Activity = { id: "sum", title: "Somme", exercises: ["sum"] };
 type Run_ = (source: string, input: string) => Promise<CaseOutcome>;
 const rightAnswer: Run_ = async () => ({ kind: "exited", success: true, stdout: "3\n" });
 
-function server({ storage = memoryStorage(), run = rightAnswer, activities = [practice], exercises = [sum] } = {}) {
+const noon = Date.parse("2026-01-15T17:00:00Z");
+
+function server({ storage = memoryStorage(), run = rightAnswer, activities = [practice], exercises = [sum], now = () => noon } = {}) {
     let ids = 0;
-    return createServer(storage, { space: SPACE, activities, exercises }, run, () => `run-${++ids}`);
+    return createServer(storage, { space: SPACE, activities, exercises, quiz }, run, () => `run-${++ids}`, now);
 }
 
-async function signedIn(options = {}) {
+async function signedIn({ id = "etudiant1", ...options }: { id?: string } & Parameters<typeof server>[0] = {}) {
     const created = server(options);
-    await created.api.signIn({ id: "etudiant1", password: PASSWORD });
+    await created.api.signIn({ id, password: PASSWORD });
     return created;
 }
 
@@ -107,18 +110,60 @@ test("the session survives a reload", async () => {
     assert.ok((await server({ storage }).api.catalog(SPACE)).ok);
 });
 
-test("lists the space's activities, all open, their exercises and statements", async () => {
+test("lists the space's open activities and its closed quiz, their exercises and statements", async () => {
     const { api } = await signedIn();
-    assert.deepEqual(value(await api.catalog(SPACE)), [{ id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }]);
+    const [practised, closed, ...others] = value(await api.catalog(SPACE));
+    assert.deepEqual(practised, { id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null });
+    assert.equal(closed.open, false);
+    assert.ok(Date.parse(closed.closes_at ?? "") < noon);
+    assert.deepEqual(others, []);
+    assert.deepEqual(await api.exercises(SPACE, quiz.id), refused(403));
     assert.deepEqual(value(await api.exercises(SPACE, "sum")), ["sum"]);
     assert.equal(value(await api.statement(SPACE, "sum", "sum")), "# Somme");
 });
 
-test("the demo's student only runs, so reads no results", async () => {
+test("a student only runs, so reads no results", async () => {
     const { api } = await signedIn();
     assert.deepEqual(await api.capabilities(SPACE), { ok: true, value: ["run"] });
     assert.deepEqual(await api.capabilities("log121"), { ok: true, value: [] });
-    assert.deepEqual(await api.results(SPACE, "sum"), refused(403));
+    assert.deepEqual(await api.results(SPACE, quiz.id), refused(403));
+});
+
+test("a TA and an instructor read their own group's results, the coordinator everyone's", async () => {
+    const read = async (id: string) => value(await (await signedIn({ id })).api.results(SPACE, quiz.id));
+    const groups = async (id: string) => [...new Set((await read(id)).map(({ group }) => group))];
+    assert.deepEqual(await groups("auxiliaire1"), ["g01"]);
+    assert.deepEqual(await groups("enseignant1"), ["g02"]);
+    assert.ok((await groups("coordonnateur1")).length > 2);
+    assert.equal((await read("coordonnateur1")).length, quiz.grades(0).length);
+});
+
+test("grades arrive while the staff reads them, from the first read on", async () => {
+    let time = noon;
+    const { api } = await signedIn({ id: "coordonnateur1", now: () => time });
+    const pending = async () => value(await api.results(SPACE, quiz.id)).filter(({ status }) => status === "pending").length;
+    time += 3_600_000;
+    const start = await pending();
+    assert.ok(start > 0);
+    time += 3_600_000;
+    assert.equal(await pending(), 0);
+});
+
+test("practice is never graded, and an unknown activity has no results", async () => {
+    const { api } = await signedIn({ id: "enseignant1" });
+    assert.ok(value(await api.results(SPACE, "sum")).every(({ status }) => status === "ungraded"));
+    assert.deepEqual(await api.results(SPACE, "missing"), refused(404));
+    assert.deepEqual(await api.results("other", "sum"), refused(403));
+});
+
+test("the results' file holds what the table shows, as the API writes it", async () => {
+    const { api } = await signedIn({ id: "auxiliaire1" });
+    const rows = value(await api.results(SPACE, quiz.id));
+    const file = decodeURIComponent(api.resultsFile(SPACE, quiz.id).replace(/^data:[^,]+,/, ""));
+    const [header, ...lines] = file.trimEnd().split("\r\n");
+    assert.equal(header, "account,grade,status");
+    assert.equal(lines.length, rows.length);
+    assert.equal(lines[0], `${rows[0].account},${rows[0].status === "graded" ? rows[0].grade : ""},${rows[0].status}`);
 });
 
 test("shows an exercise's visible cases, never its hidden ones", async () => {

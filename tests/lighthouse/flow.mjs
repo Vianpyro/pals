@@ -1,6 +1,7 @@
-// Measures the demo page as a student goes through it: the cold load of the sign-in page, signing
-// in, the catalog, opening an activity then its exercise, the exercise. A Lighthouse user flow rather than page loads:
-// the page is one document, and what a student sees jump happens after an action, not on load.
+// Measures every screen of the demo page, as a student then as the staff: the cold load of the sign-in
+// page, signing in, the catalog, an activity, its exercise, a submission up to its verdict, then the
+// staff's catalog and an activity's results while grades arrive. A Lighthouse user flow rather than page
+// loads: the page is one document, and what moves does so after an action, not on load.
 // Run by run.sh, which builds the demo and names the browser.
 //
 // Environment: LH_PROFILE (budgets.mjs, laptop by default), LH_RUNS (3), LH_OUT (where the reports
@@ -26,8 +27,11 @@ if (!screen) fail(`unknown LH_PROFILE "${name}"; expected one of ${Object.keys(P
 if (!Number.isInteger(runs) || runs < 1) fail(`LH_RUNS must be a positive integer, got "${env.LH_RUNS}"`);
 if (!env.CHROME_PATH) fail("CHROME_PATH must name a Chrome or Chromium");
 
-// The demo's own account, printed on the page itself (apps/web/vite.demo.config.js)
-const ACCOUNT = { id: "etudiant1", password: "log791-dev" };
+// The demo's own accounts, printed on the page itself (apps/web/vite.demo.config.js)
+const PASSWORD = "log791-dev";
+const SOLUTION = "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n";
+// Pyodide comes from its CDN, then starts on a slowed processor
+const VERDICT_MS = 120_000;
 // By accessible name and role, as the e2e journeys find them
 const aria = (label, role) => `::-p-aria([name="${label}"][role="${role}"])`;
 
@@ -66,7 +70,7 @@ try {
     await server.close();
 }
 
-/** One student's way through the demo, in a browser of its own: nothing cached from a run before. */
+/** A student's way through the demo then the staff's, in a browser of its own: nothing cached from a run before. */
 async function journey(url) {
     const browser = await puppeteer.launch({
         executablePath: env.CHROME_PATH,
@@ -83,24 +87,47 @@ async function journey(url) {
 
         await flow.navigate(url, { ...whole, name: "Sign-in page" });
 
-        await flow.startTimespan({ ...action, name: "Sign in" });
-        await page.locator(aria("Identifiant", "textbox")).fill(ACCOUNT.id);
-        await page.locator(aria("Mot de passe", "textbox")).fill(ACCOUNT.password);
-        await page.locator(aria("Se connecter", "button")).click();
-        await page.locator(aria("Somme", "button")).wait();
-        await page.waitForNetworkIdle({ idleTime: 500 });
-        await flow.endTimespan();
-        await flow.snapshot({ ...whole, name: "Catalog" });
+        const click = (name) => page.locator(aria(name, "button")).click();
+        const signIn = async (account) => {
+            await page.locator(aria("Identifiant", "textbox")).fill(account);
+            await page.locator(aria("Mot de passe", "textbox")).fill(PASSWORD);
+            await click("Se connecter");
+            await page.locator(aria("Activités", "list")).wait();
+        };
+        /** What someone does, measured as it happens, then the screen it leads to */
+        const step = async (did, screen, act) => {
+            await flow.startTimespan({ ...action, name: did });
+            await act();
+            await page.waitForNetworkIdle({ idleTime: 500 });
+            await flow.endTimespan();
+            await flow.snapshot({ ...whole, name: screen });
+        };
 
-        await flow.startTimespan({ ...action, name: "Open an exercise" });
-        await page.locator(aria("Somme", "button")).click();
-        await page.locator(aria("sum", "button")).click();
-        // Editable once the exercise and the student's draft have arrived
-        const editor = await page.locator(aria("Code Python", "textbox")).waitHandle();
-        await page.waitForFunction((element) => !element.readOnly, {}, editor);
-        await page.waitForNetworkIdle({ idleTime: 500 });
-        await flow.endTimespan();
-        await flow.snapshot({ ...whole, name: "Exercise" });
+        await step("Sign in", "Catalog", () => signIn("etudiant1"));
+        await step("Open an activity", "Activity", async () => {
+            await click("Somme");
+            await page.locator(aria("sum", "button")).wait();
+        });
+        await step("Open an exercise", "Exercise", async () => {
+            await click("sum");
+            // Editable once the exercise and the student's draft have arrived
+            const editor = await page.locator(aria("Code Python", "textbox")).waitHandle();
+            await page.waitForFunction((element) => !element.readOnly, {}, editor);
+        });
+        await step("Submit a program", "Verdict", async () => {
+            await page.locator(aria("Code Python", "textbox")).fill(SOLUTION);
+            await click("Soumettre");
+            await page.locator("::-p-text(Réussi : tous les tests passent.)").setTimeout(VERDICT_MS).wait();
+        });
+        await step("Sign in as staff", "Staff's catalog", async () => {
+            await click("Se déconnecter");
+            await signIn("coordonnateur1");
+        });
+        await step("Read results", "Results", async () => {
+            await click("Résultats de Quiz 1");
+            // A grade that arrives must not move the table either
+            await page.locator("::-p-text(ligne a changé à)").wait();
+        });
 
         return { flowResult: await flow.createFlowResult(), html: await flow.generateReport() };
     } finally {
