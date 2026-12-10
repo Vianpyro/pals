@@ -19,6 +19,8 @@
   "catalog.opensOn": "ouvre le {at, date, long} à {at, time, short}",
   "catalog.notScheduled": "pas encore planifié",
   "catalog.closed": "fermé",
+  "catalog.results": "Résultats",
+  "catalog.resultsOf": "Résultats de {title}",
 
   "activity.notOpen": "Cette activité n'est pas ouverte.",
   "activity.notFound": "Cette activité n'existe pas.",
@@ -72,5 +74,19 @@
   "build.failed": "échouée",
   "build.timedOut": "temps limite dépassé",
   "build.unknown": "résultat inconnu, rechargez la page",
-  "build.truncated": "Messages tronqués : ils dépassent 64 Kio."
+  "build.truncated": "Messages tronqués : ils dépassent 64 Kio.",
+
+  "results.title": "Résultats : {title}",
+  "results.forbidden": "Seule l'équipe du cours peut lire les résultats.",
+  "results.download": "Télécharger les notes (CSV)",
+  "results.empty": "Aucun étudiant ne passe cette activité.",
+  "results.account": "Compte",
+  "results.group": "Groupe",
+  "results.grade": "Note",
+  "results.noGroup": "aucun",
+  "results.graded": "{grade, number, ::.##} / 100",
+  "results.absent": "absent",
+  "results.pending": "en attente",
+  "results.ungraded": "non noté",
+  "results.unknown": "statut inconnu, rechargez la page"
 }

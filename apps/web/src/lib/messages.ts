@@ -3,6 +3,7 @@ import type { BuildResult } from "@log791/contracts/BuildResult";
 import type { CaseResult } from "@log791/contracts/CaseResult";
 import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
 import type { RunStatus } from "@log791/contracts/RunStatus";
+import type { StudentGrade } from "@log791/contracts/StudentGrade";
 import type { Failure } from "@log791/ui/api";
 import type { SaveState } from "./draft.ts";
 import type { Key, Translate } from "./i18n.ts";
@@ -85,4 +86,20 @@ export function availabilityText(t: Translate, entry: CatalogEntry, now: Date): 
     if (!entry.opens_at) return t("catalog.notScheduled");
     const opens = new Date(entry.opens_at);
     return opens > now ? t("catalog.opensOn", { at: opens }) : t("catalog.closed");
+}
+
+/** A student's grade as staff read it. A status added to the API after this page shows the fallback (spec D22). */
+export function gradeText(t: Translate, grade: StudentGrade): string {
+    switch (grade.status) {
+        case "graded":
+            return t("results.graded", { grade: grade.grade });
+        case "absent":
+            return t("results.absent");
+        case "pending":
+            return t("results.pending");
+        case "ungraded":
+            return t("results.ungraded");
+        default:
+            return t("results.unknown");
+    }
 }

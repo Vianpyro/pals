@@ -1,7 +1,7 @@
 import type { Work } from "@log791/contracts/Work";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { catalog, exercises, progress, saveDraft, signOut, submit } from "./api.ts";
+import { capabilities, catalog, exercises, progress, results, resultsFile, saveDraft, signOut, submit } from "./api.ts";
 
 const code = (source: string): Work => ({ type: "code", language_pack: "python", files: [{ path: "main.py", source }] });
 
@@ -39,6 +39,20 @@ test("reads the exercises drawn in an activity, each identifier inside one path 
     const sent = serve(Response.json(["sum"]));
     assert.deepEqual(await exercises("log200", "a/b"), { ok: true, value: ["sum"] });
     assert.equal(sent[0].url, "/api/spaces/log200/activities/a%2Fb");
+});
+
+test("reads what the session may do in a space", async () => {
+    const sent = serve(Response.json(["run", "view_results"]));
+    assert.deepEqual(await capabilities("log/200"), { ok: true, value: ["run", "view_results"] });
+    assert.equal(sent[0].url, "/api/spaces/log%2F200/capabilities");
+});
+
+test("reads an activity's grades, and links to the same as a file", async () => {
+    const grades = [{ account: "etudiant1", group: "g01", status: "graded", grade: 75 }];
+    const sent = serve(Response.json(grades));
+    assert.deepEqual(await results("log200", "a/b"), { ok: true, value: grades });
+    assert.equal(sent[0].url, "/api/spaces/log200/activities/a%2Fb/results");
+    assert.equal(resultsFile("log200", "a/b"), "/api/spaces/log200/activities/a%2Fb/results.csv");
 });
 
 test("an error status is a failure carrying it", async () => {

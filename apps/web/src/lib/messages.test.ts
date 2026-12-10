@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Translate } from "./i18n.ts";
-import { availabilityText, buildText, caseText, failureText, runText, saveText } from "./messages.ts";
+import { availabilityText, buildText, caseText, failureText, gradeText, runText, saveText } from "./messages.ts";
 
 // Shows which key and values were asked for, so the tests check the decision, not the wording
 const t: Translate = (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key);
@@ -75,4 +75,17 @@ test("a locked exercise says when it opens, that it closed, or that it has no da
     assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: false, opens_at: at, closes_at: null }, now), `catalog.opensOn {"at":${JSON.stringify(new Date(at))}}`);
     assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: false, opens_at: "2025-01-01T00:00:00Z", closes_at: null }, now), "catalog.closed");
     assert.equal(availabilityText(t, { id: "sum", title: "Somme", open: false, opens_at: null, closes_at: null }, now), "catalog.notScheduled");
+});
+
+test("a graded student shows the grade, the others their status", () => {
+    const row = { account: "etudiant1", group: null };
+    assert.equal(gradeText(t, { ...row, status: "graded", grade: 75 }), 'results.graded {"grade":75}');
+    assert.equal(gradeText(t, { ...row, status: "absent" }), "results.absent");
+    assert.equal(gradeText(t, { ...row, status: "pending" }), "results.pending");
+    assert.equal(gradeText(t, { ...row, status: "ungraded" }), "results.ungraded");
+});
+
+test("a grade status the API added after this page shows the fallback text", () => {
+    const newer = { account: "etudiant1", group: null, status: "excused" } as unknown as Parameters<typeof gradeText>[1];
+    assert.equal(gradeText(t, newer), "results.unknown");
 });

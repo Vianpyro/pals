@@ -62,6 +62,8 @@ function follow(created: ReturnType<typeof server>) {
 test("everything but signing in asks for a session", async () => {
     const { api } = server();
     assert.deepEqual(await api.catalog(SPACE), refused(401));
+    assert.deepEqual(await api.capabilities(SPACE), refused(401));
+    assert.deepEqual(await api.results(SPACE, "sum"), refused(401));
     assert.deepEqual(await api.statement(SPACE, "sum", "sum"), refused(401));
     assert.deepEqual(await api.visibleCases(SPACE, "sum", "sum"), refused(401));
     assert.deepEqual(await api.history(SPACE, "sum", "sum"), refused(401));
@@ -108,6 +110,13 @@ test("lists the space's activities, all open, their exercises and statements", a
     assert.deepEqual(value(await api.catalog(SPACE)), [{ id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }]);
     assert.deepEqual(value(await api.exercises(SPACE, "sum")), ["sum"]);
     assert.equal(value(await api.statement(SPACE, "sum", "sum")), "# Somme");
+});
+
+test("the demo's student only runs, so reads no results", async () => {
+    const { api } = await signedIn();
+    assert.deepEqual(await api.capabilities(SPACE), { ok: true, value: ["run"] });
+    assert.deepEqual(await api.capabilities("log121"), { ok: true, value: [] });
+    assert.deepEqual(await api.results(SPACE, "sum"), refused(403));
 });
 
 test("shows an exercise's visible cases, never its hidden ones", async () => {

@@ -2,11 +2,13 @@
     import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
     import type { Identity } from "@log791/contracts/Identity";
     import type { Run } from "@log791/contracts/Run";
-    import { catalog, exercises, signOut, statement } from "@log791/ui/api";
+    import type { StudentGrade } from "@log791/contracts/StudentGrade";
+    import { capabilities, catalog, exercises, results, signOut, statement } from "@log791/ui/api";
     import { followRuns } from "@log791/ui/events";
     import { onMount } from "svelte";
     import Catalog from "./Catalog.svelte";
     import Exercise from "./Exercise.svelte";
+    import Results from "./Results.svelte";
     import SignIn from "./SignIn.svelte";
     import { withBuild, withCase, withRun, type Builds, type Cases } from "./lib/cases.ts";
     import type { Translate } from "./lib/i18n.ts";
@@ -20,6 +22,8 @@
     let view: "loading" | "sign-in" | "course" = $state("loading");
     let entries: CatalogEntry[] = $state([]);
     let activity: { id: string; title: string; exercises: string[] } | null = $state(null);
+    let readsResults = $state(false);
+    let graded: { id: string; title: string; grades: StudentGrade[] } | null = $state(null);
     // A new object on every opening, so the exercise reloads its history even when it is the same one
     let exercise: { activity: string; id: string; statement: string } | null = $state(null);
     let shown: { flush(): Promise<void> | undefined } | undefined = $state();
@@ -56,6 +60,9 @@
         }
         entries = outcome.value;
         if (entries.length === 0) say(t("catalog.empty"));
+        // The API refuses the others anyway: the button only spares them a dead end (ADR-0049)
+        const held = await capabilities(space);
+        readsResults = held.ok && held.value.includes("view_results");
         view = "course";
     }
 
@@ -68,6 +75,21 @@
             return;
         }
         activity = { id: entry.id, title: entry.title, exercises: outcome.value };
+        exercise = null;
+        graded = null;
+        say("");
+    }
+
+    async function openResults(entry: CatalogEntry) {
+        await shown?.flush();
+        const outcome = await results(space, entry.id);
+        if (!outcome.ok) {
+            if (isSignedOut(outcome.failure)) view = "sign-in";
+            else say(failureText(t, outcome.failure, { 403: "results.forbidden", 404: "activity.notFound" }));
+            return;
+        }
+        graded = { id: entry.id, title: entry.title, grades: outcome.value };
+        activity = null;
         exercise = null;
         say("");
     }
@@ -97,6 +119,8 @@
         say("");
         exercise = null;
         activity = null;
+        graded = null;
+        readsResults = false;
         view = "sign-in";
     }
 
@@ -112,7 +136,7 @@
         <section>
             <button type="button" onclick={leave}>{t("signOut")}</button>
             <h2 id="catalog-title">{t("catalog.title")}</h2>
-            <Catalog {t} {entries} labelledBy="catalog-title" onOpen={openActivity} />
+            <Catalog {t} {entries} labelledBy="catalog-title" onOpen={openActivity} onResults={readsResults ? openResults : undefined} />
 
             {#if activity}
                 {@const opened = activity}
@@ -122,6 +146,10 @@
                         <li><button type="button" onclick={() => openExercise(opened.id, id)}>{id}</button></li>
                     {/each}
                 </ul>
+            {/if}
+
+            {#if graded}
+                <Results {t} {space} activity={graded.id} title={graded.title} grades={graded.grades} />
             {/if}
 
             {#if exercise}

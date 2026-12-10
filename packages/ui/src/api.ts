@@ -1,6 +1,7 @@
 // The API's routes, typed by the Rust contracts (packages/contracts, written by ts-rs).
 // Nothing here throws: each call returns what happened, so the page decides what the student sees
 // for every failure instead of letting one escape as an unhandled rejection.
+import type { Capability } from "@log791/contracts/Capability";
 import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
 import type { Credentials } from "@log791/contracts/Credentials";
 import type { Draft } from "@log791/contracts/Draft";
@@ -10,6 +11,7 @@ import type { Id } from "@log791/contracts/Id";
 import type { Identity } from "@log791/contracts/Identity";
 import type { Run } from "@log791/contracts/Run";
 import type { RunStatus } from "@log791/contracts/RunStatus";
+import type { StudentGrade } from "@log791/contracts/StudentGrade";
 import type { Submission } from "@log791/contracts/Submission";
 import type { Submitted } from "@log791/contracts/Submitted";
 import type { VisibleCase } from "@log791/contracts/VisibleCase";
@@ -53,9 +55,9 @@ async function call<T>(
     }
 }
 
+const activity = (space: Id, id: Id) => `/spaces/${encodeURIComponent(space)}/activities/${encodeURIComponent(id)}`;
 // Every exercise is reached through an activity (ADR-0044)
-const exercise = (space: Id, activity: Id, id: Id) =>
-    `/spaces/${encodeURIComponent(space)}/activities/${encodeURIComponent(activity)}/exercises/${encodeURIComponent(id)}`;
+const exercise = (space: Id, from: Id, id: Id) => `${activity(space, from)}/exercises/${encodeURIComponent(id)}`;
 
 export const signIn = (credentials: Credentials) => call("POST", "/sessions", json<Identity>, credentials);
 export const signOut = () => call("DELETE", "/sessions", nothing);
@@ -63,8 +65,15 @@ export const signOut = () => call("DELETE", "/sessions", nothing);
 export const catalog = (space: Id) =>
     call("GET", `/spaces/${encodeURIComponent(space)}/activities`, json<CatalogEntry[]>);
 /** The exercises the student drew in an open activity, in their own order */
-export const exercises = (space: Id, activity: Id) =>
-    call("GET", `/spaces/${encodeURIComponent(space)}/activities/${encodeURIComponent(activity)}`, json<Id[]>);
+export const exercises = (space: Id, id: Id) => call("GET", activity(space, id), json<Id[]>);
+
+/** What the session may do in the space, nothing outside it (ADR-0049) */
+export const capabilities = (space: Id) =>
+    call("GET", `/spaces/${encodeURIComponent(space)}/capabilities`, json<Capability[]>);
+/** Each graded student's grade in an activity, for its staff; 403 for anyone else */
+export const results = (space: Id, id: Id) => call("GET", `${activity(space, id)}/results`, json<StudentGrade[]>);
+/** The same grades as a CSV file: a link, so the browser downloads it with the session cookie */
+export const resultsFile = (space: Id, id: Id) => `${BASE}${activity(space, id)}/results.csv`;
 export const statement = (space: Id, activity: Id, id: Id) => call("GET", `${exercise(space, activity, id)}/statement`, text);
 /** In the judge's order: a case result's position is its index here. 404 for a release published before them. */
 export const visibleCases = (space: Id, activity: Id, id: Id) => call("GET", `${exercise(space, activity, id)}/cases`, json<VisibleCase[]>);

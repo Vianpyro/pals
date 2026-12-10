@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT capability AS \"capability!: Capability\"\n            FROM unnest(enum_range(NULL::capability)) AS capability\n            WHERE holds($1, $2, capability)\n            ORDER BY capability\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "capability!: Capability",
+        "type_info": {
+          "Custom": {
+            "name": "capability",
+            "kind": {
+              "Enum": [
+                "run",
+                "view_results",
+                "view_private_content",
+                "view_accommodations",
+                "manage_accommodations",
+                "manage_schedules",
+                "manage_sources",
+                "manage_members",
+                "manage_roles",
+                "rejudge",
+                "all_groups"
+              ]
+            }
+          }
+        },
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2fc0c74f9e44fca3bc0bda01eec93014e5043bd350d5781cb5eb2bd98eddd2d3"
+}

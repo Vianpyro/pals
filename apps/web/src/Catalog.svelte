@@ -8,7 +8,15 @@
         entries,
         labelledBy,
         onOpen,
-    }: { t: Translate; entries: CatalogEntry[]; labelledBy: string; onOpen: (entry: CatalogEntry) => void } = $props();
+        onResults,
+    }: {
+        t: Translate;
+        entries: CatalogEntry[];
+        labelledBy: string;
+        onOpen: (entry: CatalogEntry) => void;
+        // Only for who may read them (ADR-0049); a closed activity has them too
+        onResults?: (entry: CatalogEntry) => void;
+    } = $props();
 
     // One instant per list: two activities never disagree about what time it is
     const now = $derived.by(() => {
@@ -24,6 +32,11 @@
         <li>
             <button type="button" disabled={!entry.open} onclick={() => onOpen(entry)}>{entry.title}</button>
             {#if note}— {note}{/if}
+            {#if onResults}
+                <button type="button" aria-label={t("catalog.resultsOf", { title: entry.title })} onclick={() => onResults(entry)}>
+                    {t("catalog.results")}
+                </button>
+            {/if}
         </li>
     {/each}
 </ul>

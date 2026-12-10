@@ -75,6 +75,11 @@ export function createServer(
             return ok(undefined);
         },
 
+        // The demo's account is a student: it holds no capability beyond running, so it reads no results
+        capabilities: async (space) => signedIn(() => ok(space === content.space ? ["run" as const] : [])),
+        results: async () => signedIn(() => refused(403)),
+        resultsFile: () => "#",
+
         catalog: async (space) =>
             signedIn(() => {
                 if (space !== content.space) return refused(404);

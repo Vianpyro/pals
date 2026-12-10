@@ -19,6 +19,8 @@
   "catalog.opensOn": "opens {at, date, long} at {at, time, short}",
   "catalog.notScheduled": "not scheduled yet",
   "catalog.closed": "closed",
+  "catalog.results": "Results",
+  "catalog.resultsOf": "Results of {title}",
 
   "activity.notOpen": "This activity is not open.",
   "activity.notFound": "This activity does not exist.",
@@ -72,5 +74,19 @@
   "build.failed": "failed",
   "build.timedOut": "time limit exceeded",
   "build.unknown": "unknown result, reload the page",
-  "build.truncated": "Messages cut: they are longer than 64 KiB."
+  "build.truncated": "Messages cut: they are longer than 64 KiB.",
+
+  "results.title": "Results: {title}",
+  "results.forbidden": "Only the course staff can read the results.",
+  "results.download": "Download the grades (CSV)",
+  "results.empty": "No student sits this activity.",
+  "results.account": "Account",
+  "results.group": "Group",
+  "results.grade": "Grade",
+  "results.noGroup": "none",
+  "results.graded": "{grade, number, ::.##} / 100",
+  "results.absent": "absent",
+  "results.pending": "pending",
+  "results.ungraded": "not graded",
+  "results.unknown": "unknown status, reload the page"
 }
