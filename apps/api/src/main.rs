@@ -12,7 +12,8 @@ use axum::{
     Json, Router,
     extract::{FromRef, Path, State},
     http::{HeaderMap, HeaderName, StatusCode, header},
-    routing::{get, post},
+    response::AppendHeaders,
+    routing::{get, post, put},
 };
 use contracts::{
     AccountId, Credentials, DirectoryId, Id, Identity, RunKind, Submission, Submitted, Work,
@@ -40,6 +41,7 @@ mod fixtures;
 mod gate;
 mod kind;
 mod notify;
+mod preferences;
 mod results;
 mod roles;
 mod roster;
@@ -155,6 +157,8 @@ fn app(
     Router::new()
         .route("/events", get(events::events))
         .route("/health", get(|| async { StatusCode::OK }))
+        .route("/preferences", get(preferences::preferences))
+        .route("/preferences/theme", put(preferences::choose_theme))
         .route("/sessions", post(sign_in).delete(sign_out))
         .route("/spaces/{space}/activities/{activity}", get(activity))
         .route(
@@ -192,7 +196,7 @@ async fn sign_in(
     State(pool): State<PgPool>,
     State(directory): State<Arc<Directory>>,
     Json(credentials): Json<Credentials>,
-) -> Result<([(HeaderName, String); 1], Json<Identity>), StatusCode> {
+) -> Result<(AppendHeaders<[(HeaderName, String); 2]>, Json<Identity>), StatusCode> {
     let identity = directory
         .sign_in(&credentials.id, &credentials.password)
         .await
@@ -201,32 +205,45 @@ async fn sign_in(
             SignInError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         })?;
 
-    let token = open_session(&pool, &identity.id).await.map_err(|error| {
+    let (token, theme) = open_session(&pool, &identity.id).await.map_err(|error| {
         eprintln!("api: sign-in: {error}");
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
 
-    let cookie = session::cookie(&token);
-    Ok(([(header::SET_COOKIE, cookie)], Json(identity)))
+    let cookies = [
+        (header::SET_COOKIE, session::cookie(&token)),
+        (header::SET_COOKIE, preferences::cookie(theme)),
+    ];
+    Ok((AppendHeaders(cookies), Json(identity)))
 }
 
-async fn open_session(pool: &PgPool, person: &DirectoryId) -> Result<String, Box<dyn Error>> {
+async fn open_session(
+    pool: &PgPool,
+    person: &DirectoryId,
+) -> Result<(String, preferences::Theme), Box<dyn Error>> {
     let account = accounts::find_or_create(&mut *pool.acquire().await?, person).await?;
-    session::open(pool, account).await
+    let theme = preferences::theme(pool, account).await?;
+    Ok((session::open(pool, account).await?, theme))
 }
 
 async fn sign_out(
     State(pool): State<PgPool>,
     headers: HeaderMap,
-) -> Result<(StatusCode, [(HeaderName, String); 1]), StatusCode> {
+) -> Result<(StatusCode, AppendHeaders<[(HeaderName, String); 2]>), StatusCode> {
     if let Some(token) = session::token(&headers) {
         session::close(&pool, token).await.map_err(|error| {
             eprintln!("api: sign-out: {error}");
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
     }
-    let cookie = format!("{}; Max-Age=0", session::cookie(""));
-    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]))
+    let cookies = [
+        (
+            header::SET_COOKIE,
+            format!("{}; Max-Age=0", session::cookie("")),
+        ),
+        (header::SET_COOKIE, preferences::cleared()),
+    ];
+    Ok((StatusCode::NO_CONTENT, AppendHeaders(cookies)))
 }
 
 async fn activity(
@@ -756,9 +773,17 @@ mod tests {
         let pool = PgPool::connect_lazy("postgres://unused").unwrap();
         let response = sign_out_with(&pool, "").await;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let cookies: Vec<_> = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .collect();
         assert_eq!(
-            response.headers()[header::SET_COOKIE],
-            "__Host-session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"
+            cookies,
+            [
+                "__Host-session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
+                "__Host-theme=; Path=/; Secure; SameSite=Lax; Max-Age=0",
+            ]
         );
     }
 
@@ -1510,6 +1535,29 @@ mod tests {
         assert_eq!(
             body,
             r#"{"id":"etudiant1","name":"Céline Dion","email":"etudiant1@log791.ca"}"#
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL and LDAP"]
+    async fn sign_in_sets_saved_theme(pool: PgPool) {
+        sqlx::query("UPDATE accounts SET theme = 'dark' WHERE id = $1")
+            .bind(account(&pool, "etudiant1").await.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let response = sign_in_with(&pool, Directory::from_env().unwrap(), RIGHT_PASSWORD).await;
+        let cookies: Vec<_> = response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .collect();
+        assert_eq!(
+            cookies[1],
+            "__Host-theme=dark; Path=/; Secure; SameSite=Lax"
         );
     }
 

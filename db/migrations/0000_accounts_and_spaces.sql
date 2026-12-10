@@ -2,8 +2,11 @@
 
 CREATE TYPE identity_provider AS ENUM ('ets-ldap');
 
+CREATE TYPE theme_preference AS ENUM ('system', 'light', 'dark');
+
 CREATE TABLE accounts (
-    id uuid PRIMARY KEY
+    id uuid PRIMARY KEY,
+    theme theme_preference NOT NULL DEFAULT 'system'
 );
 
 CREATE TABLE identities (
