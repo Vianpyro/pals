@@ -53,13 +53,18 @@ export function createServer(
     runCase: RunCase,
     newId: () => string = () => crypto.randomUUID(),
     now: () => number = Date.now,
-): { api: typeof Api; followRuns: (listeners: Listeners) => { close: () => void } } {
+): { api: typeof Api; followRuns: (listeners: Listeners) => { close: () => void }; onSignedOut: (listener: () => void) => void } {
     const records = createRecords(storage);
     const runs = createRuns(records, runCase, newId);
 
+    let signedOut = () => {};
+
     function signedIn<T>(answer: (student: string) => Api.Outcome<T>): Api.Outcome<T> {
         const student = records.read<Identity>("session")?.id;
-        return student === undefined ? refused(401) : answer(student);
+        if (student !== undefined) return answer(student);
+        // Not at once: `resultsFile` is asked while the page renders, when Svelte lets nothing change
+        queueMicrotask(() => signedOut());
+        return refused(401);
     }
 
     /** Refuses as the API does: no session first, then no such exercise. */
@@ -99,6 +104,7 @@ export function createServer(
 
         async signOut() {
             records.remove("session");
+            signedOut();
             return ok(undefined);
         },
 
@@ -166,5 +172,10 @@ export function createServer(
     };
 
     // The stream never stops, so the page never falls back to polling: `onClosed` is not called
-    return { api, followRuns: (listeners) => runs.follow(listeners) };
+    return {
+        api,
+        followRuns: (listeners) => runs.follow(listeners),
+        /** On signing out, and on any call with no session: it may have ended in another tab */
+        onSignedOut: (listener) => void (signedOut = listener),
+    };
 }

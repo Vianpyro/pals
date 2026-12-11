@@ -12,6 +12,10 @@ const editor = (page) => page.getByLabel("Code Python");
 // Relative to the subfolder the demo is served from, as on GitHub Pages
 async function signIn(page) {
     await page.goto("./");
+    await signInHere(page);
+}
+
+async function signInHere(page) {
     await page.getByLabel("Identifiant").fill("etudiant1");
     await page.getByLabel("Mot de passe").fill("log791-dev");
     await page.getByRole("button", { name: "Se connecter" }).click();
@@ -33,6 +37,36 @@ test("the page says it is a demo, gives its accounts and is accessible", async (
     await expect(page.getByRole("complementary")).toContainText("pas sur le juge");
     await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
     await expectAccessible(page);
+});
+
+test("the band stays closed for the session, and comes back when it ends", async ({ context, page }) => {
+    const band = page.getByRole("complementary");
+    const close = () => page.getByRole("button", { name: "Fermer la présentation de la démo" }).click();
+    await page.goto("./");
+    await close();
+    await expect(band).toBeHidden();
+    await signInHere(page);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
+    await expect(band).toBeHidden();
+
+    await page.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(band).toBeVisible();
+
+    await close();
+    await page.reload();
+    await expect(band).toBeVisible();
+
+    // Ended from another tab: told by the next thing asked
+    await signInHere(page);
+    await close();
+    const other = await context.newPage();
+    await other.goto("./");
+    await other.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(band).toBeHidden();
+    await page.getByRole("button", { name: "Somme" }).click();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+    await expect(band).toBeVisible();
 });
 
 test("a wrong password is refused", async ({ page }) => {

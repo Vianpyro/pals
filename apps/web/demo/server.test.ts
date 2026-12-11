@@ -104,6 +104,25 @@ test("never keeps the password", async () => {
     assert.equal(written.filter((entry) => entry.includes(PASSWORD)).length, 0);
 });
 
+test("the end of a session is told, be it here or in another tab", async () => {
+    const storage = memoryStorage();
+    const { api, onSignedOut } = await signedIn({ storage });
+    let told = 0;
+    onSignedOut(() => told++);
+    await api.catalog(SPACE);
+    await api.signIn({ id: "etudiant1", password: "wrong" });
+    assert.equal(told, 0);
+
+    await api.signOut();
+    assert.equal(told, 1);
+
+    await api.signIn({ id: "etudiant1", password: PASSWORD });
+    await server({ storage }).api.signOut();
+    assert.equal(told, 1);
+    await api.catalog(SPACE);
+    assert.equal(told, 2);
+});
+
 test("the session survives a reload", async () => {
     const storage = memoryStorage();
     await signedIn({ storage });
