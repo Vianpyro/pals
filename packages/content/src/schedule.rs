@@ -3,10 +3,12 @@
 mod accommodation;
 #[cfg(test)]
 mod fixtures;
+mod row;
 mod session;
 mod window;
 
 pub use accommodation::{Accommodation, ExtraTime, InvalidAccommodation};
+pub use row::{InvalidScheduleRow, ScheduleRow};
 pub use session::session_closes_at;
 pub use window::Window;
 
@@ -25,14 +27,24 @@ pub struct GroupWindow {
 #[derive(Debug, Clone, Default)]
 pub struct Schedule {
     pub extension: Option<Window>,
+    pub subgroup: Option<GroupWindow>,
     pub group: Option<GroupWindow>,
     pub space: Option<Window>,
     pub accommodation: Option<Accommodation>,
 }
 
 impl Schedule {
+    pub fn add(&mut self, row: ScheduleRow) {
+        match row {
+            ScheduleRow::Extension(window) => self.extension = Some(window),
+            ScheduleRow::Subgroup(group) => self.subgroup = Some(group),
+            ScheduleRow::Group(group) => self.group = Some(group),
+            ScheduleRow::Space(window) => self.space = Some(window),
+        }
+    }
+
     pub fn window(&self, activity: &Activity) -> Option<Window> {
-        let group = self.group.as_ref().map(|group| group.window);
+        let group = self.group_row().map(|group| group.window);
         let row = self.extension.or(group).or(self.space)?;
         let Some(minutes) = activity.minutes() else {
             return Some(row);
@@ -73,12 +85,16 @@ impl Schedule {
     }
 
     pub fn sitting(&self, student: AccountId) -> Option<Sitting<'_>> {
-        match (&self.group, &self.space, &self.extension) {
+        match (self.group_row(), &self.space, &self.extension) {
             (Some(group), _, _) => Some(Sitting::Group(&group.id)),
             (None, Some(_), _) => Some(Sitting::Space),
             (None, None, Some(_)) => Some(Sitting::Student(student)),
             (None, None, None) => None,
         }
+    }
+
+    fn group_row(&self) -> Option<&GroupWindow> {
+        self.subgroup.as_ref().or(self.group.as_ref())
     }
 }
 
@@ -86,7 +102,7 @@ impl Schedule {
 mod tests {
     use super::fixtures::{at, between, practice, since, timed};
     use super::*;
-    use crate::fixtures::{g01, student};
+    use crate::fixtures::{g01, g01_a, student};
     use std::{assert_matches, num::NonZeroU32, time::Duration};
 
     fn window(opens: u64, closes: u64) -> Option<Window> {
@@ -139,6 +155,16 @@ mod tests {
     }
 
     #[test]
+    fn subgroup_row_seats_subgroup() {
+        let schedule = Schedule {
+            subgroup: g01_a(between(0, 10)),
+            group: g01(between(0, 10)),
+            ..Default::default()
+        };
+        assert_matches!(schedule.sitting(student(1)), Some(Sitting::Group(id)) if id.as_str() == "g01-a");
+    }
+
+    #[test]
     fn space_row_seats_the_space() {
         let schedule = Schedule {
             space: window(0, 10),
@@ -174,6 +200,40 @@ mod tests {
             ..Default::default()
         };
         assert!(schedule.is_open(&practice(), at(5)));
+    }
+
+    #[test]
+    fn extension_wins_over_subgroup() {
+        let schedule = Schedule {
+            extension: window(0, 10),
+            subgroup: g01_a(between(20, 30)),
+            ..Default::default()
+        };
+        assert!(schedule.is_open(&practice(), at(5)));
+    }
+
+    #[test]
+    fn subgroup_wins_over_group() {
+        let schedule = Schedule {
+            subgroup: g01_a(between(20, 30)),
+            group: g01(between(0, 10)),
+            ..Default::default()
+        };
+        assert!(!schedule.is_open(&practice(), at(5)));
+        assert!(schedule.is_open(&practice(), at(25)));
+    }
+
+    #[test]
+    fn add_places_each_row() {
+        let mut schedule = Schedule::default();
+        schedule.add(ScheduleRow::Extension(between(0, 10)));
+        schedule.add(ScheduleRow::Subgroup(g01_a(between(10, 20)).unwrap()));
+        schedule.add(ScheduleRow::Group(g01(between(20, 30)).unwrap()));
+        schedule.add(ScheduleRow::Space(between(30, 40)));
+        assert_eq!(schedule.extension, window(0, 10));
+        assert_matches!(schedule.subgroup, Some(GroupWindow { id, .. }) if id.as_str() == "g01-a");
+        assert_matches!(schedule.group, Some(GroupWindow { id, .. }) if id.as_str() == "g01");
+        assert_eq!(schedule.space, window(30, 40));
     }
 
     #[test]

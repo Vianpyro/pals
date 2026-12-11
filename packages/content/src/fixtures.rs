@@ -25,6 +25,13 @@ pub(crate) fn g01(window: Window) -> Option<GroupWindow> {
     })
 }
 
+pub(crate) fn g01_a(window: Window) -> Option<GroupWindow> {
+    Some(GroupWindow {
+        id: "g01-a".parse().unwrap(),
+        window,
+    })
+}
+
 pub(crate) fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("content-test-{name}"));
     let _ = fs::remove_dir_all(&dir); // left by a previous run

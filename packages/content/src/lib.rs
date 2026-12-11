@@ -29,8 +29,8 @@ pub use release::{
     published_cases, published_suites,
 };
 pub use schedule::{
-    Accommodation, ExtraTime, GroupWindow, InvalidAccommodation, Schedule, Window,
-    session_closes_at,
+    Accommodation, ExtraTime, GroupWindow, InvalidAccommodation, InvalidScheduleRow, Schedule,
+    ScheduleRow, Window, session_closes_at,
 };
 pub use suites::{InvalidSuite, InvalidSuites, InvalidTestName, Suite, Suites, TestName};
 pub use title::Title;
