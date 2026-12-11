@@ -57,6 +57,7 @@
         border-radius: var(--radius-md);
         background: var(--surface-1);
         font-family: var(--font-code);
+        font-variant-ligatures: none;
         line-height: var(--leading-code);
         tab-size: 4;
         resize: vertical;

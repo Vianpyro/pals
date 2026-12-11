@@ -28,6 +28,8 @@ pre,
 samp {
     font-family: var(--font-code);
     font-size: 1em;
+    /* As typed: a ligature draws != as ≠ */
+    font-variant-ligatures: none;
 }
 
 :focus-visible {
