@@ -12,19 +12,57 @@ export const test = base.extend({
     page: async ({ page }, use) => {
         await page.addInitScript(() => {
             window.cspViolations = [];
-            document.addEventListener("securitypolicyviolation", (event) =>
-                window.cspViolations.push(`${event.violatedDirective} ${event.blockedURI}`),
-            );
+            document.addEventListener("securitypolicyviolation", (event) => {
+                const violation = `${event.violatedDirective} ${event.blockedURI}`;
+                // Playwright's own, to hide the caret
+                if (window.takingScreenshot && violation === "style-src-elem inline") return;
+                window.cspViolations.push(violation);
+            });
         });
         await use(page);
         expect(await page.evaluate(() => window.cspViolations), "CSP violations").toEqual([]);
     },
 });
 
-// WCAG 2.1 AA on what the page shows now (architecture, Accessibility)
-export async function expectAccessible(page) {
-    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-    expect(violations.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
+const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+async function inBothThemes(page, check) {
+    // A theme chosen on the account would win over the browser's, and one theme be checked twice
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme");
+    // Light last: the one the tests run in
+    for (const colorScheme of ["dark", "light"]) {
+        await page.emulateMedia({ colorScheme });
+        // Halfway through a fade, the colours are neither theme's
+        await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+        await check(colorScheme);
+    }
+}
+
+// WCAG 2.2 AA on what the page shows now (ADR-0055)
+export const expectAccessible = (page) =>
+    inBothThemes(page, async (theme) => {
+        const { violations } = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
+        const found = violations.map(({ id, help, nodes }) => `${id}: ${help} (${nodes.map(({ target }) => target).join(", ")})`);
+        expect(found, `${theme} theme`).toEqual([]);
+    });
+
+/** The page as last reviewed (tests/e2e/baselines), one picture per screenful: a full-page one drops a phone's touch styles */
+export async function expectBaseline(page, name) {
+    // Off the last thing clicked, or it would stay highlighted
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => {
+        window.takingScreenshot = true;
+        // The CSP refuses Playwright's style that hides it
+        document.documentElement.style.caretColor = "transparent";
+        return document.fonts.ready;
+    });
+    await inBothThemes(page, async (theme) => {
+        const screenfuls = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight / innerHeight));
+        for (let index = 0; index < screenfuls; index++) {
+            await page.evaluate((index) => scrollTo(0, index * innerHeight), index);
+            await expect(page).toHaveScreenshot(`${name}-${theme}-${index + 1}.png`);
+        }
+    });
 }
 
 // The development accounts of .devcontainer/ldap

@@ -43,7 +43,7 @@ export function budgets(profile) {
     return [
         // Independent of the runner's speed, so it can fail the job
         { metric: "cumulative-layout-shift", modes: ["navigation", "timespan"], level: "error", max: CLS[profile] },
-        // axe in the e2e journeys checks WCAG 2.1 AA; Lighthouse adds its best-practice rules
+        // axe in the e2e journeys checks WCAG 2.2 AA; Lighthouse adds its best-practice rules
         { metric: "accessibility", modes: ["navigation", "snapshot"], level: "error", min: 1 },
         { metric: "best-practices", modes: ["navigation", "snapshot"], level: "error", min: 1 },
         { metric: "performance", modes: ["navigation"], level: "warn", min: 0.9 },

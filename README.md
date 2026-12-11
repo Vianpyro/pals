@@ -29,7 +29,7 @@ Common commands are VS Code tasks (**Tasks: Run Task**):
 | `rust: check` | Format, Clippy and tests, as CI does |
 | `web: dev` | The page with hot reload (**Ports** → `5173`), API proxied, no CSP |
 | `web: check` | Svelte check, tests, build, size budget and nginx's headers |
-| `web: e2e` | The student's journeys in Chromium and WebKit, with the demo running |
+| `web: e2e` | The student's journeys in Chromium and WebKit, with the demo running, and every screen compared with `tests/e2e/baselines` (after an intended change: `npm run e2e -- screens --update-snapshots`, then review the pictures) |
 | `web: lighthouse` | Every screen of the demo page through Lighthouse: layout shift, accessibility and best practices held to their budgets (`tests/lighthouse`) |
 | `architecture: check` | Check component boundaries in the crate graph, as CI does |
 | `env: check` | Check that every local service answers |

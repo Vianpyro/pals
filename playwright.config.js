@@ -7,6 +7,10 @@ export default defineConfig({
     testDir: "tests/e2e",
     forbidOnly: Boolean(process.env.CI),
     reporter: "list",
+    // Taken in the dev container, where CI compares them too: elsewhere, text is drawn differently
+    snapshotPathTemplate: "{testDir}/baselines/{projectName}/{arg}{ext}",
+    // The default, 0.2, lets a paler text or another radius through
+    expect: { toHaveScreenshot: { threshold: 0.05 } },
     use: {
         baseURL: process.env.BASE_URL ?? "https://localhost",
         ignoreHTTPSErrors: true,

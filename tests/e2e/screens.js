@@ -1,0 +1,212 @@
+// Every screen, each in one state, on simulated answers: the same on every run and for every account.
+// The page itself still comes from nginx, with its CSP.
+import { expect } from "./fixtures.js";
+
+export const CATALOG = "**/api/spaces/log200-a26/activities";
+export const EXERCISE = `${CATALOG}/sum/exercises/sum`;
+export const DRAFT = `${EXERCISE}/draft`;
+const RESULTS = `${CATALOG}/sum/results`;
+
+// As long as a real one: it has to fit the header and the catalog of a phone
+const TITLE = "Laboratoire 3 : somme de deux entiers relatifs";
+const SUM = { id: "sum", title: TITLE, open: true, opens_at: null, closes_at: null };
+const CASES = [
+    { title: "Deux entiers positifs", input: "3 5\n", expected: "8\n" },
+    { title: "Deux entiers négatifs", input: "-3 -5\n", expected: "-8\n" },
+];
+
+const run = (id, status) => ({ id, kind: "check", enqueued_at: "2026-09-14T13:30:00Z", ...status });
+const output = (position, verdict, actual) => ({ run: "latest", position, kind: "output", verdict, actual, truncated: false });
+
+const answer = (page, url, json) => page.route(url, (route) => route.fulfill({ json }));
+const refuse = (page, url, status) => page.route(url, (route) => route.fulfill({ status }));
+const never = (page, url) => page.route(url, () => {});
+
+/** A signed-in student whose course holds the sum exercise; a route added after this one wins over it */
+async function fakeApi(page) {
+    await refuse(page, "**/api/**", 401);
+    await answer(page, CATALOG, [SUM]);
+    await answer(page, `${CATALOG}/sum`, ["sum"]);
+    await page.route(`${EXERCISE}/statement`, (route) => route.fulfill({ body: "Lire deux entiers." }));
+    await answer(page, `${EXERCISE}/cases`, CASES);
+    await answer(page, `${EXERCISE}/submissions`, []);
+    await page.route(DRAFT, (route) =>
+        route.fulfill({ json: route.request().method() === "GET" ? { revision: 0, work: null } : { revision: 1 } }),
+    );
+}
+
+async function openActivity(page) {
+    await page.goto("/");
+    await page.getByRole("button", { name: TITLE }).click();
+}
+
+async function openSum(page) {
+    await openActivity(page);
+    await page.getByRole("button", { name: "sum" }).click();
+    await expect(page.getByText("Lire deux entiers.")).toBeVisible();
+}
+
+export async function openSumWithFakeApi(page) {
+    await fakeApi(page);
+    await openSum(page);
+}
+
+/** What the event stream holds from now on: the page reads it on its next connection, 100 ms after the last */
+export const tell = (page, events) =>
+    page.route("**/api/events", (route) =>
+        route.fulfill({
+            contentType: "text/event-stream",
+            body: `retry: 100\n\n${events.map(([type, data]) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`).join("")}`,
+        }),
+    );
+
+export async function openResults(page, grades) {
+    await fakeApi(page);
+    await answer(page, "**/api/spaces/log200-a26/capabilities", ["view_results"]);
+    await answer(page, RESULTS, grades);
+    await page.goto("/");
+    await page.getByRole("button", { name: `Résultats de ${TITLE}` }).click();
+    await expect(page.getByRole("heading", { name: `Résultats : ${TITLE}` })).toBeVisible();
+}
+
+export const giveResults = (page, grades) => answer(page, RESULTS, grades);
+
+/** A submission of the sum exercise followed from the click to its verdict, one step of the stream at a time */
+export async function passSum(page) {
+    const waiting = run("latest", { state: "waiting" });
+    const running = run("latest", { state: "running" });
+    const done = run("latest", { state: "done", passed: true });
+    const built = ["build", { run: "latest", outcome: "built", diagnostics: "", truncated: false }];
+    const first = ["case", output(0, "passed", "8\n")];
+    const second = ["case", output(1, "passed", "-8\n")];
+    const panel = page.getByRole("region", { name: "Dernière soumission" });
+    const tabs = panel.getByRole("tab");
+
+    await fakeApi(page);
+    await tell(page, []);
+    await openSum(page);
+    await answer(page, "**/api/submissions", { id: "latest" });
+    await answer(page, `${EXERCISE}/submissions`, [waiting]);
+    await page.getByLabel("Code Python").fill("print(8)");
+    await page.getByRole("button", { name: "Soumettre" }).click();
+    await expect(panel.getByRole("list")).toBeVisible();
+    await tell(page, [["run", running], built, first]);
+    await expect(tabs).toHaveCount(1);
+    await tell(page, [["run", done], built, first, second]);
+    await expect(tabs).toHaveCount(2);
+    await expect(panel.getByRole("status")).toHaveText("Réussi : tous les tests passent.");
+}
+
+async function openJudged(page, latest, events) {
+    const older = [
+        run("waiting", { state: "waiting" }),
+        run("failed", { state: "failed" }),
+        run("replaced", { state: "replaced" }),
+        run("wrong", { state: "done", passed: false }),
+        run("right", { state: "done", passed: true }),
+    ];
+    await fakeApi(page);
+    await answer(page, `${EXERCISE}/submissions`, [latest, ...older]);
+    await tell(page, [["run", latest], ...events]);
+    await openSum(page);
+    await expect(page.getByRole("list", { name: "Vos soumissions" }).getByRole("listitem")).toHaveCount(6);
+}
+
+const GRADES = [
+    { account: "etudiant1", group: "g01", status: "graded", grade: 100 },
+    { account: "etudiant2", group: "g01", status: "graded", grade: 62.5 },
+    { account: "etudiant3", group: "g02", status: "pending" },
+    { account: "etudiant4", group: "g02", status: "absent" },
+    { account: "etudiant5", group: null, status: "ungraded" },
+];
+
+/** By name: opens the screen, and resolves once it shows what it has to */
+export const SCREENS = {
+    "sign-in": async (page) => {
+        await refuse(page, "**/api/**", 401);
+        await page.goto("/");
+        await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+    },
+    "sign-in-refused": async (page) => {
+        await SCREENS["sign-in"](page);
+        await page.getByLabel("Identifiant").fill("etudiant1");
+        await page.getByLabel("Mot de passe").fill("wrong");
+        await page.getByRole("button", { name: "Se connecter" }).click();
+        await expect(page.getByRole("alert")).toBeVisible();
+    },
+    unavailable: async (page) => {
+        await refuse(page, "**/api/**", 502);
+        await page.goto("/");
+        await expect(page.getByRole("button", { name: "Réessayer" })).toBeVisible();
+    },
+    catalog: async (page) => {
+        await fakeApi(page);
+        await answer(page, "**/api/spaces/log200-a26/capabilities", ["view_results"]);
+        await answer(page, CATALOG, [
+            SUM,
+            { id: "quiz", title: "Quiz 1", open: false, opens_at: "2099-01-15T14:00:00Z", closes_at: "2099-01-15T16:00:00Z" },
+            { id: "lab", title: "Laboratoire 1", open: false, opens_at: "2026-01-15T14:00:00Z", closes_at: "2026-01-15T16:00:00Z" },
+            { id: "exam", title: "Examen final", open: false, opens_at: null, closes_at: null },
+        ]);
+        await page.goto("/");
+        await expect(page.getByRole("button", { name: `Résultats de ${TITLE}` })).toBeVisible();
+    },
+    activity: async (page) => {
+        await fakeApi(page);
+        await openActivity(page);
+        await expect(page.getByRole("button", { name: "sum" })).toBeVisible();
+    },
+    "loading-rows": async (page) => {
+        await fakeApi(page);
+        await never(page, `${CATALOG}/sum`);
+        await openActivity(page);
+        await expect(page.getByText("Chargement…")).toBeAttached();
+    },
+    "loading-panes": async (page) => {
+        await fakeApi(page);
+        await never(page, `${EXERCISE}/statement`);
+        await openActivity(page);
+        await page.getByRole("button", { name: "sum" }).click();
+        await expect(page.getByText("Chargement…")).toBeAttached();
+    },
+    exercise: async (page) => {
+        await openSumWithFakeApi(page);
+        await expect(page.getByLabel("Code Python")).not.toHaveAttribute("readonly");
+    },
+    "exercise-passed": async (page) => {
+        await openJudged(page, run("latest", { state: "done", passed: true }), [
+            ["case", output(0, "passed", "8\n")],
+            ["case", output(1, "passed", "-8\n")],
+        ]);
+        await expect(page.getByRole("tab")).toHaveCount(2);
+    },
+    "exercise-failed": async (page) => {
+        await openJudged(page, run("latest", { state: "done", passed: false }), [
+            ["build", { run: "latest", outcome: "built", diagnostics: "main.c:3: warning: unused variable", truncated: true }],
+            ["case", output(0, "passed", "8\n")],
+            ["case", output(1, "wrong-answer", "8\n")],
+            ["case", output(2, "timed-out", "")],
+            ["case", { run: "latest", position: 3, kind: "test", name: "adds", verdict: "failed", message: "expected 8, got 7" }],
+        ]);
+        await expect(page.getByRole("tab")).toHaveCount(4);
+    },
+    "exercise-not-built": async (page) => {
+        await openJudged(page, run("latest", { state: "done", passed: false }), [
+            ["build", { run: "latest", outcome: "failed", diagnostics: "main.c:3: error: expected ';'", truncated: false }],
+        ]);
+        await expect(page.getByText("main.c:3: error")).toBeVisible();
+    },
+    "exercise-conflict": async (page) => {
+        // Once the draft is read, or the conflict would answer that first read
+        await SCREENS.exercise(page);
+        const theirs = { type: "code", language_pack: "python", files: [{ path: "main.py", source: "print('theirs')\n" }] };
+        await page.route(DRAFT, (route) => route.fulfill({ status: 409, json: { revision: 2, work: theirs } }));
+        await page.getByLabel("Code Python").fill("print('mine')\n");
+        await expect(page.getByLabel("Version enregistrée")).toBeVisible();
+    },
+    results: async (page) => {
+        await openResults(page, GRADES);
+        await expect(page.getByRole("rowheader")).toHaveCount(GRADES.length);
+    },
+    "results-empty": (page) => openResults(page, []),
+};
