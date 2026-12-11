@@ -8,7 +8,7 @@ import { browserStorage } from "./storage.ts";
 const files = import.meta.glob<string>(
     [
         "../../../examples/content/activities/*.toml",
-        "../../../examples/content/exercises/*/statement.md",
+        "../../../examples/content/exercises/*/{exercise.toml,statement.md}",
         "../../../examples/content/exercises/*/assessment/*/*.{in,out,toml}",
     ],
     { query: "?raw", import: "default", eager: true },

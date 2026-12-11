@@ -11,7 +11,7 @@ import { createServer, PASSWORD } from "./server.ts";
 import { memoryStorage } from "./storage.ts";
 
 const SPACE = "log200";
-const sum: Exercise = { id: "sum", statement: "# Somme", cases: [{ title: "Basic", input: "1 2\n", expected: "3\n", visible: true }] };
+const sum: Exercise = { id: "sum", title: "Somme de deux entiers", statement: "# Somme", cases: [{ title: "Basic", input: "1 2\n", expected: "3\n", visible: true }] };
 const practice: Activity = { id: "sum", title: "Somme", exercises: ["sum"] };
 
 type Run_ = (source: string, input: string) => Promise<CaseOutcome>;
@@ -118,7 +118,7 @@ test("lists the space's open activities and its closed quiz, their exercises and
     assert.ok(Date.parse(closed.closes_at ?? "") < noon);
     assert.deepEqual(others, []);
     assert.deepEqual(await api.exercises(SPACE, quiz.id), refused(403));
-    assert.deepEqual(value(await api.exercises(SPACE, "sum")), ["sum"]);
+    assert.deepEqual(value(await api.exercises(SPACE, "sum")), [{ id: "sum", title: "Somme de deux entiers" }]);
     assert.equal(value(await api.statement(SPACE, "sum", "sum")), "# Somme");
 });
 
@@ -264,9 +264,16 @@ test("a run goes from waiting through running to its verdict, in the stream and 
     assert.equal(value(await created.api.progress(id)).state, "done");
 });
 
+test("an activity lists its exercises in its own order", async () => {
+    const product = { ...sum, id: "product", title: "Produit" };
+    const { api } = await signedIn({ activities: [{ ...practice, exercises: ["sum", "product"] }], exercises: [product, sum] });
+    assert.deepEqual(value(await api.exercises(SPACE, "sum")).map(({ id }) => id), ["sum", "product"]);
+});
+
 test("each visible case reaches the stream as it ends, before the verdict, and no hidden one", async () => {
     const product: Exercise = {
         id: "product",
+        title: "Produit",
         statement: "# Produit",
         cases: [
             { title: "Product", input: "2 3\n", expected: "6\n", visible: true },

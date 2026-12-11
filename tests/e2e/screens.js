@@ -9,6 +9,7 @@ const RESULTS = `${CATALOG}/sum/results`;
 
 // As long as a real one: it has to fit the header and the catalog of a phone
 const TITLE = "Laboratoire 3 : somme de deux entiers relatifs";
+const NAME = "Additionner deux entiers relatifs";
 const SUM = { id: "sum", title: TITLE, open: true, opens_at: null, closes_at: null };
 const CASES = [
     { title: "Deux entiers positifs", input: "3 5\n", expected: "8\n" },
@@ -26,7 +27,7 @@ const never = (page, url) => page.route(url, () => {});
 async function fakeApi(page) {
     await refuse(page, "**/api/**", 401);
     await answer(page, CATALOG, [SUM]);
-    await answer(page, `${CATALOG}/sum`, ["sum"]);
+    await answer(page, `${CATALOG}/sum`, [{ id: "sum", title: NAME }]);
     await page.route(`${EXERCISE}/statement`, (route) => route.fulfill({ body: "Lire deux entiers." }));
     await answer(page, `${EXERCISE}/cases`, CASES);
     await answer(page, `${EXERCISE}/submissions`, []);
@@ -42,7 +43,7 @@ async function openActivity(page) {
 
 async function openSum(page) {
     await openActivity(page);
-    await page.getByRole("button", { name: "sum" }).click();
+    await page.getByRole("button", { name: NAME }).click();
     await expect(page.getByText("Lire deux entiers.")).toBeVisible();
 }
 
@@ -154,7 +155,7 @@ export const SCREENS = {
     activity: async (page) => {
         await fakeApi(page);
         await openActivity(page);
-        await expect(page.getByRole("button", { name: "sum" })).toBeVisible();
+        await expect(page.getByRole("button", { name: NAME })).toBeVisible();
     },
     "loading-rows": async (page) => {
         await fakeApi(page);
@@ -166,7 +167,7 @@ export const SCREENS = {
         await fakeApi(page);
         await never(page, `${EXERCISE}/statement`);
         await openActivity(page);
-        await page.getByRole("button", { name: "sum" }).click();
+        await page.getByRole("button", { name: NAME }).click();
         await expect(page.getByText("Chargement…")).toBeAttached();
     },
     exercise: async (page) => {

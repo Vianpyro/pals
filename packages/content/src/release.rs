@@ -9,8 +9,30 @@ use std::{
 };
 
 use contracts::Id;
+use serde::{Deserialize, Serialize};
 
-use crate::{Suites, errors::invalid};
+use crate::{Manifest, Suites, Title, errors::invalid};
+
+/// Beside an exercise's statement: what a student may read of its manifest
+pub const PUBLIC_MANIFEST: &str = "exercise.json";
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicManifest {
+    pub title: Title,
+}
+
+impl From<Manifest> for PublicManifest {
+    fn from(manifest: Manifest) -> Self {
+        Self {
+            title: manifest.title,
+        }
+    }
+}
+
+pub(crate) fn public_manifest(exercise: &Path) -> io::Result<PublicManifest> {
+    let file = exercise.join(PUBLIC_MANIFEST);
+    serde_json::from_slice(&fs::read(&file)?).map_err(|error| invalid(&file, &error.to_string()))
+}
 
 /// Beside an exercise's statement: its visible case, as a JSON list of `contracts::VisibleCase`
 pub const CASES: &str = "cases.json";
@@ -193,6 +215,22 @@ mod tests {
             published_cases(&exercise),
             Err(error) if error.kind() == io::ErrorKind::NotFound
         );
+    }
+
+    #[test]
+    fn public_manifest_is_checked() {
+        let exercise = temp_dir("release-manifest");
+        let published = |json: &str| {
+            fs::write(exercise.join(PUBLIC_MANIFEST), json).unwrap();
+            public_manifest(&exercise)
+        };
+        let title = "Somme".to_owned().try_into().unwrap();
+        assert_eq!(
+            published(r#"{"title":"Somme"}"#).unwrap(),
+            PublicManifest { title }
+        );
+        assert_invalid(published(r#"{"title":" "}"#));
+        assert_invalid(published("{"));
     }
 
     #[test]

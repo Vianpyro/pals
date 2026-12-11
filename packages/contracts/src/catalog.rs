@@ -19,3 +19,11 @@ pub struct CatalogEntry {
     #[ts(type = "string | null")]
     pub closes_at: Option<OffsetDateTime>,
 }
+
+/// An exercise the student drew in an open activity
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct ExerciseEntry {
+    pub id: Id,
+    pub title: String,
+}

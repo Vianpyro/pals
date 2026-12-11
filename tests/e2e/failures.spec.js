@@ -72,7 +72,7 @@ test("a screen slow to come shows its frame, and gives way to a later choice", a
     const held = new Promise((resolve) => (answer = resolve));
     await page.route(`${CATALOG}/sum`, async (route) => {
         await held;
-        await route.fulfill({ json: ["sum"] });
+        await route.fulfill({ json: [{ id: "sum", title: "Somme de deux entiers" }] });
     });
     await page.goto("/");
     await page.getByRole("button", { name: "Somme" }).click();
@@ -90,7 +90,7 @@ test("the divider moves by keyboard, by click and by drag, within its limits", a
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openSumWithFakeApi(page);
     const divider = page.getByRole("separator", { name: "Largeur de l'énoncé" });
-    const width = async () => (await page.getByRole("region", { name: "sum" }).locator("..").boundingBox()).width;
+    const width = async () => (await page.getByRole("region", { name: "Additionner deux entiers relatifs" }).locator("..").boundingBox()).width;
     await expect(divider).toHaveAttribute("aria-valuenow", "42");
     await divider.press("End");
     await expect(divider).toHaveAttribute("aria-valuenow", "60");

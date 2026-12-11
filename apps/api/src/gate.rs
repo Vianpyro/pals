@@ -7,8 +7,10 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use content::{Release, Revision, Schedule, Seat, activity_exercise, activity_exercises};
-use contracts::{AccountId, Id};
+use content::{
+    ListedExercise, Release, Revision, Schedule, Seat, activity_exercise, activity_exercises,
+};
+use contracts::{AccountId, ExerciseEntry, Id};
 use serde::Deserialize;
 use sqlx::PgPool;
 
@@ -52,8 +54,8 @@ pub(super) async fn drawn_exercises(
     courses: &Path,
     session: &Session,
     key: &ActivityKey,
-) -> Result<Vec<Id>, StatusCode> {
-    seated(
+) -> Result<Vec<ExerciseEntry>, StatusCode> {
+    let listed = seated(
         pool,
         courses,
         session,
@@ -61,7 +63,14 @@ pub(super) async fn drawn_exercises(
         &key.activity,
         |release, seat, schedule| activity_exercises(release, seat, schedule, SystemTime::now()),
     )
-    .await
+    .await?;
+    Ok(listed
+        .into_iter()
+        .map(|ListedExercise { id, title }| ExerciseEntry {
+            id,
+            title: title.into(),
+        })
+        .collect())
 }
 
 pub(super) struct Opened {

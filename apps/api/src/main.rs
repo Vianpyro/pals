@@ -16,7 +16,8 @@ use axum::{
     routing::{get, post, put},
 };
 use contracts::{
-    AccountId, Credentials, DirectoryId, Id, Identity, RunKind, Submission, Submitted, Work,
+    AccountId, Credentials, DirectoryId, ExerciseEntry, Id, Identity, RunKind, Submission,
+    Submitted, Work,
 };
 use directory::{Directory, SignInError};
 use gate::{ActivityKey, ExerciseKey};
@@ -251,7 +252,7 @@ async fn activity(
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ActivityKey>,
-) -> Result<Json<Vec<Id>>, StatusCode> {
+) -> Result<Json<Vec<ExerciseEntry>>, StatusCode> {
     gate::drawn_exercises(&pool, &courses, &session, &key)
         .await
         .map(Json)
@@ -552,6 +553,7 @@ mod tests {
     }
 
     const SUM_CASES: &str = r#"[{"input":"3 5\n","expected":"8\n"}]"#;
+    const SUM_MANIFEST: &str = r#"{"title":"Somme de deux entiers"}"#;
     const PRACTICE: &str = "title = \"Somme\"\n[[slots]]\npool = [\"sum\"]\n";
 
     // The log200 space with the sum exercise, as the publisher leaves it
@@ -562,6 +564,7 @@ mod tests {
         fs::create_dir_all(&sum).unwrap();
         fs::write(sum.join("statement.md"), "# Somme").unwrap();
         fs::write(sum.join(content::CASES), SUM_CASES).unwrap();
+        fs::write(sum.join(content::PUBLIC_MANIFEST), SUM_MANIFEST).unwrap();
         let activities = courses.join("log200/releases/abc123/activities");
         fs::create_dir_all(&activities).unwrap();
         fs::write(activities.join("sum.toml"), PRACTICE).unwrap();
@@ -963,7 +966,10 @@ mod tests {
     #[ignore = "needs PostgreSQL"]
     async fn open_activity_lists_draw(pool: PgPool) {
         let courses = open_sum(&pool, "activity-open").await;
-        let expected = (StatusCode::OK, r#"["sum"]"#.to_owned());
+        let expected = (
+            StatusCode::OK,
+            r#"[{"id":"sum","title":"Somme de deux entiers"}]"#.to_owned(),
+        );
         assert_eq!(get_activity(&pool, courses).await, expected);
     }
 

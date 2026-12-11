@@ -3,10 +3,12 @@ import { test } from "node:test";
 import { readActivities, readExercises } from "./content.ts";
 
 const root = "../../../examples/content/exercises";
+const manifest = 'title = "Somme"\n[code]\n';
 const declared = (...names: string[]) => names.map((name) => `[[case]]\nname = "${name}"\ntitle = "Case ${name}"\n`).join("\n");
 
 test("reads each exercise with its statement and its visible and hidden cases", () => {
     const exercises = readExercises({
+        [`${root}/sum/exercise.toml`]: manifest,
         [`${root}/sum/statement.md`]: "# Somme",
         [`${root}/sum/assessment/visible/cases.toml`]: declared("basic"),
         [`${root}/sum/assessment/visible/basic.in`]: "1 2\n",
@@ -19,6 +21,7 @@ test("reads each exercise with its statement and its visible and hidden cases", 
     assert.deepEqual(exercises, [
         {
             id: "sum",
+            title: "Somme",
             statement: "# Somme",
             cases: [
                 { title: "Case basic", input: "1 2\n", expected: "3\n", visible: true },
@@ -30,6 +33,7 @@ test("reads each exercise with its statement and its visible and hidden cases", 
 
 test("puts the visible cases first, each kind in the order of its list, as the judge runs them", () => {
     const [{ cases }] = readExercises({
+        [`${root}/sum/exercise.toml`]: manifest,
         [`${root}/sum/statement.md`]: "",
         [`${root}/sum/assessment/hidden/cases.toml`]: declared("a"),
         [`${root}/sum/assessment/hidden/a.in`]: "hidden a",
@@ -48,6 +52,7 @@ test("puts the visible cases first, each kind in the order of its list, as the j
 
 test("a case may have no title", () => {
     const [{ cases }] = readExercises({
+        [`${root}/sum/exercise.toml`]: manifest,
         [`${root}/sum/statement.md`]: "",
         [`${root}/sum/assessment/visible/cases.toml`]: "[[case]]\nname = \"basic\"\n",
         [`${root}/sum/assessment/visible/basic.in`]: "1 2\n",
@@ -58,7 +63,9 @@ test("a case may have no title", () => {
 
 test("lists the exercises in order of their identifiers", () => {
     const exercises = readExercises({
+        [`${root}/zeta/exercise.toml`]: manifest,
         [`${root}/zeta/statement.md`]: "",
+        [`${root}/alpha/exercise.toml`]: manifest,
         [`${root}/alpha/statement.md`]: "",
     });
     assert.deepEqual(
@@ -67,10 +74,15 @@ test("lists the exercises in order of their identifiers", () => {
     );
 });
 
+test("refuses an exercise without a manifest", () => {
+    assert.throws(() => readExercises({ [`${root}/sum/statement.md`]: "" }), /sum\/exercise\.toml/);
+});
+
 test("refuses a case whose expected output is missing", () => {
     assert.throws(
         () =>
             readExercises({
+                [`${root}/sum/exercise.toml`]: manifest,
                 [`${root}/sum/statement.md`]: "",
                 [`${root}/sum/assessment/visible/cases.toml`]: declared("basic"),
                 [`${root}/sum/assessment/visible/basic.in`]: "1 2\n",

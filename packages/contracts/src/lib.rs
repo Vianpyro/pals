@@ -22,7 +22,7 @@ pub use account::AccountId;
 pub use build::{BuildOutcome, BuildResult};
 pub use capability::Capability;
 pub use case::{CaseOutcome, CaseResult, CaseVerdict, TestOutcome, VisibleCase};
-pub use catalog::CatalogEntry;
+pub use catalog::{CatalogEntry, ExerciseEntry};
 pub use draft::{Draft, DraftSaved, DraftWrite};
 pub use file::{File, FilePath, Files, InvalidFiles, InvalidPath, MAX_FILES, MAX_SOURCE};
 pub use grade::{Grade, StudentGrade};

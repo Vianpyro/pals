@@ -29,6 +29,7 @@
         streaming,
         activity,
         id,
+        title,
         statement,
         onSignedOut,
     }: {
@@ -45,6 +46,7 @@
         /** The activity the exercise is read through (ADR-0044) */
         activity: string;
         id: string;
+        title: string;
         statement: string;
         onSignedOut: () => void;
     } = $props();
@@ -174,7 +176,7 @@
 <SplitPane label={t("exercise.divider")} hint={t("exercise.dividerHint")}>
     {#snippet start()}
         <section class="statement" aria-labelledby="exercise-title" {@attach scrollable(statement)}>
-            <h1 id="exercise-title">{id}</h1>
+            <h1 id="exercise-title">{title}</h1>
             <!-- Text, never HTML: the statement comes from untrusted content (ADR-0023) -->
             <p>{statement}</p>
         </section>

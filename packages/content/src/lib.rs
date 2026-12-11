@@ -19,13 +19,14 @@ mod visibility;
 pub use activity::{Activity, Sitting, activity};
 pub use catalog::activities;
 pub use diagnostics::{Diagnostic, Diagnostics, Position};
-pub use gate::{Seat, activity_exercise, activity_exercises};
+pub use gate::{ListedExercise, Seat, activity_exercise, activity_exercises};
 pub use grade::Final;
 pub use manifest::{
     Code, Compare, Family, MANIFEST, Manifest, TimeLimit, VisibleCases, read_manifest,
 };
 pub use release::{
-    CASES, InvalidRevision, Release, Revision, SUITES, published_cases, published_suites,
+    CASES, InvalidRevision, PUBLIC_MANIFEST, PublicManifest, Release, Revision, SUITES,
+    published_cases, published_suites,
 };
 pub use schedule::{
     Accommodation, ExtraTime, GroupWindow, InvalidAccommodation, Schedule, Window,

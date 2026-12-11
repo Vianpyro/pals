@@ -5,7 +5,7 @@ use std::{assert_matches, fmt::Debug, fs, io, path::PathBuf};
 use contracts::AccountId;
 use uuid::Uuid;
 
-use crate::{GroupWindow, Window};
+use crate::{GroupWindow, PUBLIC_MANIFEST, Window};
 
 pub(crate) const ACTIVITY: &str = r#"
 title = "Weekly contest"
@@ -37,7 +37,10 @@ pub(crate) fn course_with_activity(name: &str, activity: &str) -> PathBuf {
     fs::write(course.join("current"), "abc123").unwrap();
     let release = course.join("releases/abc123");
     for exercise in ["a", "b", "c", "d"] {
-        fs::create_dir_all(release.join("exercises").join(exercise)).unwrap();
+        let dir = release.join("exercises").join(exercise);
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = format!(r#"{{"title":"Exercise {exercise}"}}"#);
+        fs::write(dir.join(PUBLIC_MANIFEST), manifest).unwrap();
     }
     fs::create_dir_all(release.join("activities")).unwrap();
     fs::write(release.join("activities/weekly.toml"), activity).unwrap();

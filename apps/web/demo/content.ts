@@ -4,7 +4,7 @@ import { parse } from "smol-toml";
 import type { Case } from "./judging.ts";
 
 type TitledCase = Case & { title: string | null };
-export type Exercise = { id: string; statement: string; cases: TitledCase[] };
+export type Exercise = { id: string; title: string; statement: string; cases: TitledCase[] };
 
 const STATEMENT = /^(.*\/exercises\/([^/]+))\/statement\.md$/;
 
@@ -34,9 +34,12 @@ export function readExercises(files: Record<string, string>): Exercise[] {
     for (const [path, statement] of Object.entries(files)) {
         const [, exercise, id] = STATEMENT.exec(path) ?? [];
         if (!exercise || !id) continue;
+        const manifest = files[`${exercise}/exercise.toml`];
+        if (manifest === undefined) throw new Error(`Missing file: ${exercise}/exercise.toml`);
+        const { title } = parse(manifest) as { title: string };
         // In run order, as packages/content gives them to the judge
         const cases = [...readCases(files, exercise, "visible"), ...readCases(files, exercise, "hidden")];
-        exercises.push({ id, statement, cases });
+        exercises.push({ id, title, statement, cases });
     }
     return exercises.sort((a, b) => a.id.localeCompare(b.id));
 }

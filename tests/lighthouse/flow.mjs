@@ -106,10 +106,10 @@ async function journey(url) {
         await step("Sign in", "Catalog", () => signIn("etudiant1"));
         await step("Open an activity", "Activity", async () => {
             await click("Somme");
-            await page.locator(aria("sum", "button")).wait();
+            await page.locator(aria("Somme de deux entiers", "button")).wait();
         });
         await step("Open an exercise", "Exercise", async () => {
-            await click("sum");
+            await click("Somme de deux entiers");
             // Editable once the exercise and the student's draft have arrived
             const editor = await page.locator(aria("Code Python", "textbox")).waitHandle();
             await page.waitForFunction((element) => !element.readOnly, {}, editor);

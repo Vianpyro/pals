@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use content::{CASES, SUITES};
+use content::{CASES, PUBLIC_MANIFEST, PublicManifest, SUITES, read_manifest};
 
 use crate::{activities, exercises, no_import_report, statement, unit_suites, visible_cases_json};
 
@@ -23,6 +23,12 @@ pub fn projection(content: &Path) -> io::Result<Projection> {
         files.insert(published.to_path_buf(), fs::read(&file)?);
 
         let dir = exercise.strip_prefix(content).map_err(io::Error::other)?;
+        let manifest = PublicManifest::from(read_manifest(&exercise)?);
+        files.insert(
+            dir.join(PUBLIC_MANIFEST),
+            serde_json::to_vec(&manifest).map_err(io::Error::other)?,
+        );
+
         let suites = unit_suites(&exercise)?;
         files.insert(dir.join(CASES), visible_cases_json(&exercise, &suites)?);
 
@@ -38,6 +44,7 @@ pub fn projection(content: &Path) -> io::Result<Projection> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::{content_with_sum, temp_dir};
     use content::MANIFEST;
 
     fn example_content() -> &'static Path {
@@ -55,8 +62,24 @@ mod tests {
             [
                 Path::new("activities/sum.toml"),
                 Path::new("exercises/sum/cases.json"),
+                Path::new("exercises/sum/exercise.json"),
                 Path::new("exercises/sum/statement.md")
             ]
+        );
+    }
+
+    #[test]
+    fn only_the_title_is_published() {
+        let content = content_with_sum("projection-title");
+        fs::write(
+            content.join("exercises/sum").join(MANIFEST),
+            "title = \"Somme\"\ntags = [\"overflow\"]\n[code]\n",
+        )
+        .unwrap();
+        fs::create_dir_all(content.join("activities")).unwrap();
+        assert_eq!(
+            projection(&content).unwrap()[Path::new("exercises/sum/exercise.json")],
+            br#"{"title":"Somme"}"#
         );
     }
 
@@ -71,7 +94,7 @@ mod tests {
 
     #[test]
     fn unit_tests_are_published() {
-        let content = crate::fixtures::temp_dir("projection-units");
+        let content = temp_dir("projection-units");
         fs::create_dir_all(content.join("activities")).unwrap();
         let exercise = content.join("exercises/calc");
         fs::create_dir_all(exercise.join("assessment/c/hidden")).unwrap();

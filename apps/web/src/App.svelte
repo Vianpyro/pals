@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
+    import type { ExerciseEntry } from "@log791/contracts/ExerciseEntry";
     import type { Identity } from "@log791/contracts/Identity";
     import type { Run } from "@log791/contracts/Run";
     import type { StudentGrade } from "@log791/contracts/StudentGrade";
@@ -38,14 +39,14 @@
     // shortcut: one space picked by the URL, until the API lists a student's spaces (ADR-0012)
     const space = new URLSearchParams(location.search).get("space") ?? "log200-a26";
 
-    type Opened = { id: string; title: string; exercises: string[] };
+    type Opened = { id: string; title: string; exercises: ExerciseEntry[] };
     // One screen at a time: an exercise and a results table are never open together
     type Screen =
         | { kind: "catalog" }
         | { kind: "activity"; activity: Opened }
         | { kind: "results"; Screen: typeof ResultsScreen; activity: CatalogEntry; grades: StudentGrade[] }
         // A new object on every opening, so the exercise reloads its history even when it is the same one
-        | { kind: "exercise"; Screen: typeof ExerciseScreen; activity: Opened; id: string; statement: string }
+        | { kind: "exercise"; Screen: typeof ExerciseScreen; activity: Opened; exercise: ExerciseEntry; statement: string }
         // One of the others on its way, asked from `from`, which comes back if it cannot be read
         | { kind: "opening"; from: Screen; layout: "rows" | "panes" };
     type View =
@@ -115,7 +116,7 @@
             case "results":
                 return [home, { label: t("results.title", { title: screen.activity.title }) }];
             case "exercise":
-                return [home, { label: screen.activity.title, to: { kind: "activity", activity: screen.activity } }, { label: screen.id }];
+                return [home, { label: screen.activity.title, to: { kind: "activity", activity: screen.activity } }, { label: screen.exercise.title }];
             case "opening": {
                 // The way back out of a screen too slow to come
                 const path = pathTo(screen.from);
@@ -207,12 +208,12 @@
             ({ data, Screen }) => ({ kind: "results", Screen, activity: entry, grades: data }),
         );
 
-    const openExercise = (activity: Opened, id: string) =>
+    const openExercise = (activity: Opened, exercise: ExerciseEntry) =>
         open(
             "panes",
-            () => together(statement(space, activity.id, id), loadExercise()),
+            () => together(statement(space, activity.id, exercise.id), loadExercise()),
             { 403: "exercise.notOpen", 404: "exercise.notFound" },
-            ({ data, Screen }) => ({ kind: "exercise", Screen, activity, id, statement: data }),
+            ({ data, Screen }) => ({ kind: "exercise", Screen, activity, exercise, statement: data }),
         );
 
     async function signedIn(identity: Identity) {
@@ -298,7 +299,7 @@
                             id={screen.activity.id}
                             title={screen.activity.title}
                             exercises={screen.activity.exercises}
-                            onOpen={(id) => openExercise(screen.activity, id)}
+                            onOpen={(exercise) => openExercise(screen.activity, exercise)}
                         />
                     {:else if screen.kind === "results"}
                         <screen.Screen
@@ -321,7 +322,8 @@
                             {cases}
                             {streaming}
                             activity={screen.activity.id}
-                            id={screen.id}
+                            id={screen.exercise.id}
+                            title={screen.exercise.title}
                             statement={screen.statement}
                             onSignedOut={expired}
                         />

@@ -128,7 +128,9 @@ export function createServer(
             signedIn(() => {
                 if (space === content.space && id === content.quiz.id) return refused(403);
                 const activity = findActivity(content, space, id);
-                return activity ? ok(activity.exercises) : refused(404);
+                if (!activity) return refused(404);
+                // In the activity's order, not the content's
+                return ok(activity.exercises.flatMap((id) => content.exercises.filter((known) => known.id === id)).map(({ id, title }) => ({ id, title })));
             }),
 
         statement: async (space, activity, id) => gate(space, activity, id, (_, exercise) => ok(exercise.statement)),

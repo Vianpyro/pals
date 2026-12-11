@@ -7,6 +7,7 @@ import type { Credentials } from "@log791/contracts/Credentials";
 import type { Draft } from "@log791/contracts/Draft";
 import type { DraftSaved } from "@log791/contracts/DraftSaved";
 import type { DraftWrite } from "@log791/contracts/DraftWrite";
+import type { ExerciseEntry } from "@log791/contracts/ExerciseEntry";
 import type { Id } from "@log791/contracts/Id";
 import type { Identity } from "@log791/contracts/Identity";
 import type { Preferences } from "@log791/contracts/Preferences";
@@ -71,7 +72,7 @@ export const chooseTheme = (theme: ThemePreference) => call("PUT", "/preferences
 export const catalog = (space: Id) =>
     call("GET", `/spaces/${encodeURIComponent(space)}/activities`, json<CatalogEntry[]>);
 /** The exercises the student drew in an open activity, in their own order */
-export const exercises = (space: Id, id: Id) => call("GET", activity(space, id), json<Id[]>);
+export const exercises = (space: Id, id: Id) => call("GET", activity(space, id), json<ExerciseEntry[]>);
 
 /** What the session may do in the space, nothing outside it (ADR-0049) */
 export const capabilities = (space: Id) =>
