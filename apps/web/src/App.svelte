@@ -105,6 +105,10 @@
         return () => stream.close();
     });
 
+    const fitted = $derived(
+        view.kind === "course" && (view.screen.kind === "exercise" || (view.screen.kind === "opening" && view.screen.layout === "panes")),
+    );
+
     const crumbs = $derived(view.kind === "course" ? pathTo(view.screen) : []);
     function pathTo(screen: Screen): Crumb[] {
         const home: Crumb = { label: t("catalog.title"), to: { kind: "catalog" } };
@@ -237,7 +241,7 @@
     onMount(openCourse);
 </script>
 
-<div class="shell">
+<div class="shell" class:fitted>
     <header class="bar">
         <div class="path">
             <span class="brand">P.A.L.S.</span>
@@ -344,6 +348,33 @@
         grid-template-columns: minmax(0, 1fr);
         min-height: 100dvh;
         grid-template-rows: var(--size-header) 1fr auto;
+    }
+
+    /* The exercise fills the window and its panes scroll, not the page, where both fit in it. The container's name
+       tells the panes so: this is the only place that decides (spec D56). */
+    @media (width >= 60rem) and (height >= 32rem) {
+        :global(body):has(.fitted) {
+            display: flex;
+            flex-direction: column;
+            height: 100dvh;
+        }
+
+        .fitted {
+            flex: 1;
+            min-height: 0;
+            grid-template-rows: var(--size-header) minmax(0, 1fr) auto;
+        }
+
+        .fitted .work {
+            display: flex;
+            flex-direction: column;
+            container: workbench / size;
+        }
+
+        .fitted .screen {
+            flex: 1;
+            min-height: 0;
+        }
     }
 
     .bar {

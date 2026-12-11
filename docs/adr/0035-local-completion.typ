@@ -54,6 +54,8 @@ The constraints:
 
 *Completion is an activity setting.* The instructor chooses, per activity, `off`, `words` or `full`; `full` is the best tier the pack declares. The default is `full` in practice activities and `off` in exams. The setting is applied by the browser; it is not a security boundary, but under SEB the student cannot reach the developer tools to change it.
 
+*A student can ask for less, never for more.* A preference of the account, kept like the theme (#adr("0055")), lowers completion to `words` or `off`; what applies is the lower of the two. Where the activity says `off`, the choice is not offered.
+
 *Completion is deterministic.* It never calls the assistant's model (#adr("0031")). Diagnostics from a language server in the browser are shown as hints; the verdict and its diagnostics still come from the judge.
 
 === Consequences
@@ -66,5 +68,5 @@ The constraints:
 - The download for a language server adds to the visible-test runtime of #adr("0008") for the same language.
 
 #validation(id: "V-0035")[
-  With the network cut after the activity opens, completion still works for a TypeScript and a Python item. No request leaves the browser while typing. An exam whose setting is `off` shows no completion under SEB. In a Java item, `new ArrayList<Integer>()` assigned to a declared `List<Integer>` proposes `add` with its signature after a `.`, with the network cut. Check whether SEB for Windows and for macOS keeps the worker in its cache between two sessions. Measure, per retained server and for the index tier: download size, memory in the browser, and time from keystroke to suggestions on an exam workstation; then the time for 250 browsers to fetch the worker at once from the platform.
+  With the network cut after the activity opens, completion still works for a TypeScript and a Python item. No request leaves the browser while typing. An exam whose setting is `off` shows no completion under SEB, whatever the student's preference. In a Java item, `new ArrayList<Integer>()` assigned to a declared `List<Integer>` proposes `add` with its signature after a `.`, with the network cut. Check whether SEB for Windows and for macOS keeps the worker in its cache between two sessions. Measure, per retained server and for the index tier: download size, memory in the browser, and time from keystroke to suggestions on an exam workstation; then the time for 250 browsers to fetch the worker at once from the platform.
 ]

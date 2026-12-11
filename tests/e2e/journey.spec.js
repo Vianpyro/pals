@@ -1,6 +1,6 @@
 // The student's journey against the real API and judge: the safety net of the Svelte rewrite (spec D14).
 // Elements are found by role and accessible name, which the rewrite must keep.
-import { expect, expectAccessible, signIn, test, verdict } from "./fixtures.js";
+import { cases, expect, expectAccessible, openHistory, signIn, test, verdict } from "./fixtures.js";
 
 const SOLUTION = "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n";
 // The judge's first run of the day starts its sandbox: allow more than the default 5 s
@@ -54,12 +54,12 @@ test("a correct program passes and is listed first in the history", async ({ pag
     const read = page.waitForResponse((response) => response.request().method() === "GET" && response.url().endsWith("/submissions"));
     await openSum(page);
     const before = (await (await read).json()).length;
-    const history = page.getByRole("list", { name: "Vos soumissions" }).getByRole("listitem");
 
     await page.getByLabel("Code Python").fill(SOLUTION);
     await page.getByRole("button", { name: "Soumettre" }).click();
 
     await expect(verdict(page)).toHaveText("Réussi : tous les tests passent.", VERDICT);
+    const history = await openHistory(page);
     await expect(history).toHaveCount(before + 1);
     await expect(history.first()).toContainText("Réussi");
     expect(polled).toEqual([]);
@@ -84,7 +84,7 @@ test("a wrong program fails", async ({ page, student }) => {
     await page.getByLabel("Code Python").fill("print(0)\n");
     await page.getByRole("button", { name: "Soumettre" }).click();
     await expect(verdict(page)).toHaveText("Échoué : au moins un test ne passe pas.", VERDICT);
-    await expect(page.getByRole("tablist", { name: "Tests visibles de la dernière soumission" }).getByRole("tab")).toHaveText([
+    await expect(cases(page)).toHaveText([
         "Deux entiers positifs : mauvaise réponse",
         "Deux entiers négatifs : mauvaise réponse",
     ]);

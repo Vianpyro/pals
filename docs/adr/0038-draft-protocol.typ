@@ -23,6 +23,8 @@ Every item is autosaved as a draft (#adr("0015")), and a student who restarts #e
 
 *Unacknowledged drafts are kept, encrypted, in the browser.* Only the last full state per item is kept, so the buffer stays small. It goes to IndexedDB, encrypted with AES-GCM through WebCrypto, under a key per student and activity that the API hands out after sign-in and that the page holds in memory only. The next student on a shared workstation therefore cannot read it. The buffer is emptied on acknowledgement and on sign-out. While it holds anything, a banner says "Not saved — do not quit SEB".
 
+*The code of a past run can be taken back.* The author of a run, and only they, can read the work it was sent with, through the same gate as the draft. The history offers to put it in the editor: it replaces the whole work, files and language pack included, after a confirmation, and is then saved as any other edit, on the current revision. No second path writes a draft, and a run is never changed. Runs carry no note: the code's own comments do that.
+
 *The end of a session is announced.* The server sends `closing` on the event stream (#adr("0008")), and the interface sends its drafts at once. Writes received up to a few seconds after the close (a setting, 5 s by default) are still accepted and logged as `draft.grace`. The redirect to SEB's Quit URL waits for the acknowledgement, or for a bounded delay.
 
 === Consequences
@@ -32,5 +34,5 @@ Every item is autosaved as a draft (#adr("0015")), and a student who restarts #e
 - The grace window lets a write arrive after the close; it is logged so that a dispute can be settled.
 
 #validation(id: "V-0038")[
-  Two tabs that write on the same revision: the second one sees `409` and both versions. Cut the network during typing, restart SEB, sign in again: the buffered draft is sent and acknowledged. Sign out and sign in as another student on the same workstation: the previous buffer is gone and unreadable. At the end of a timed session, the last draft typed before the close is saved.
+  Two tabs that write on the same revision: the second one sees `409` and both versions. Cut the network during typing, restart SEB, sign in again: the buffered draft is sent and acknowledged. Sign out and sign in as another student on the same workstation: the previous buffer is gone and unreadable. At the end of a timed session, the last draft typed before the close is saved. The code of a past run taken back becomes the next revision; another student's run, or a run of a closed exercise, is refused.
 ]

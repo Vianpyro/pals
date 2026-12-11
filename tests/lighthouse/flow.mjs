@@ -9,6 +9,7 @@
 import { appendFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { desktopConfig, startFlow } from "lighthouse";
 import puppeteer from "puppeteer-core";
 import { budgets, PROFILES, THROTTLING } from "./budgets.mjs";
@@ -32,6 +33,8 @@ const PASSWORD = "log791-dev";
 const SOLUTION = "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n";
 // Pyodide comes from its CDN, then starts on a slowed processor
 const VERDICT_MS = 120_000;
+// Until then Lighthouse blames its own screen emulation for a shift, even one a click asked for
+const EMULATED_MS = 500;
 // By accessible name and role, as the e2e journeys find them
 const aria = (label, role) => `::-p-aria([name="${label}"][role="${role}"])`;
 
@@ -97,6 +100,7 @@ async function journey(url) {
         /** What someone does, measured as it happens, then the screen it leads to */
         const step = async (did, screen, act) => {
             await flow.startTimespan({ ...action, name: did });
+            await setTimeout(EMULATED_MS);
             await act();
             await page.waitForNetworkIdle({ idleTime: 500 });
             await flow.endTimespan();

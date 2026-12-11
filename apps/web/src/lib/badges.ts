@@ -42,5 +42,7 @@ export function caseLook(verdict: CaseResult["verdict"]): Look {
     }
 }
 
+export const judged = (run: Run) => run.state !== "waiting" && run.state !== "running";
+
 /** A definitive success: a check judges every test, hidden ones included (spec D13) */
 export const isPeak = (run: Run) => run.kind === "check" && run.state === "done" && run.passed;

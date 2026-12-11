@@ -47,6 +47,14 @@
   "exercise.dividerHint": "Glisser pour redimensionner, cliquer pour passer à la largeur suivante",
   "exercise.enterKey": "Entrée",
 
+  "focus.statement": "Agrandir l'énoncé",
+  "focus.code": "Agrandir le code",
+  "focus.results": "Agrandir les résultats",
+  "focus.leave": "Revenir aux volets",
+
+  "drawer.title": "Résultats",
+  "drawer.show": "Afficher les résultats",
+
   "editor.leave": "Échap, puis Tab, pour sortir de l'éditeur",
   "editor.deleted": "Sélection supprimée",
 
@@ -92,7 +100,8 @@
   "run.failed": "La correction a échoué : prévenez l'enseignant.",
   "run.unknown": "État inconnu : rechargez la page.",
   "run.title": "Dernière soumission",
-  "run.none": "Rien n'a encore été soumis : le résultat des tests visibles s'affichera ici.",
+  "run.none": "Rien n'a encore été soumis.",
+  "run.empty": "Après une soumission, le résultat des tests visibles s'affiche ici.",
   "run.label.waiting": "En attente",
   "run.label.running": "En cours",
   "run.label.passed": "Réussi",

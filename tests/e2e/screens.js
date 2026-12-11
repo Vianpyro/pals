@@ -1,6 +1,6 @@
 // Every screen, each in one state, on simulated answers: the same on every run and for every account.
 // The page itself still comes from nginx, with its CSP.
-import { expect } from "./fixtures.js";
+import { cases, expect, openHistory, openLatest, verdict } from "./fixtures.js";
 
 export const CATALOG = "**/api/spaces/log200-a26/activities";
 export const EXERCISE = `${CATALOG}/sum/exercises/sum`;
@@ -108,8 +108,6 @@ export async function passSum(page) {
     const built = ["build", { run: "latest", outcome: "built", diagnostics: "", truncated: false }];
     const first = ["case", output(0, "passed", "8\n")];
     const second = ["case", output(1, "passed", "-8\n")];
-    const panel = page.getByRole("region", { name: "Dernière soumission" });
-    const tabs = panel.getByRole("tab");
 
     await fakeApi(page);
     await tell(page, []);
@@ -118,12 +116,12 @@ export async function passSum(page) {
     await answer(page, `${EXERCISE}/submissions`, [waiting]);
     await page.getByLabel("Code Python").fill("print(8)");
     await page.getByRole("button", { name: "Soumettre" }).click();
-    await expect(panel.getByRole("list")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Étapes de la correction" })).toBeVisible();
     await tell(page, [["run", running], built, first]);
-    await expect(tabs).toHaveCount(1);
+    await expect(cases(page)).toHaveCount(1);
     await tell(page, [["run", done], built, first, second]);
-    await expect(tabs).toHaveCount(2);
-    await expect(panel.getByRole("status")).toHaveText("Réussi : tous les tests passent.");
+    await expect(cases(page)).toHaveCount(2);
+    await expect(verdict(page)).toHaveText("Réussi : tous les tests passent.");
 }
 
 async function openJudged(page, latest, events) {
@@ -138,7 +136,8 @@ async function openJudged(page, latest, events) {
     await answer(page, `${EXERCISE}/submissions`, [latest, ...older]);
     await tell(page, [["run", latest], ...events]);
     await openSum(page);
-    await expect(page.getByRole("list", { name: "Vos soumissions" }).getByRole("listitem")).toHaveCount(6);
+    await expect(await openHistory(page)).toHaveCount(6);
+    await openLatest(page);
 }
 
 const GRADES = [
@@ -225,7 +224,7 @@ export const SCREENS = {
             ["case", output(0, "passed", "8\n")],
             ["case", output(1, "passed", "-8\n")],
         ]);
-        await expect(page.getByRole("tab")).toHaveCount(2);
+        await expect(cases(page)).toHaveCount(2);
     },
     "exercise-failed": async (page) => {
         await openJudged(page, run("latest", { state: "done", passed: false }), [
@@ -235,7 +234,17 @@ export const SCREENS = {
             ["case", output(2, "timed-out", "")],
             ["case", { run: "latest", position: 3, kind: "test", name: "adds", verdict: "failed", message: "expected 8, got 7" }],
         ]);
-        await expect(page.getByRole("tab")).toHaveCount(4);
+        await expect(cases(page)).toHaveCount(4);
+    },
+    "exercise-history": async (page) => {
+        await openJudged(page, run("latest", { state: "done", passed: true }), []);
+        await openHistory(page);
+    },
+    "exercise-focus": async (page) => {
+        await SCREENS.exercise(page);
+        const expand = page.getByRole("button", { name: "Agrandir le code" });
+        // A phone has no pane to expand
+        if (await expand.isVisible()) await expand.click();
     },
     "exercise-not-built": async (page) => {
         await openJudged(page, run("latest", { state: "done", passed: false }), [

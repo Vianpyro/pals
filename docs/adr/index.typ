@@ -331,3 +331,4 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
 #include "0053-teams.typ"
 #include "0054-game-activities.typ"
 #include "0055-design-system.typ"
+#include "0056-problem-reports.typ"

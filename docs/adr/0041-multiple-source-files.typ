@@ -59,7 +59,7 @@ The initial content of a declared file comes from `public/<pack>/<path>`; a decl
 
 *Judge and packs.* Every file is written to the directory mounted read-only, with one compilation per job (#adr("0033")). A compiled language's command names its inputs by a pattern that the judge expands in sorted order, without a shell: `**/*.c`, never the headers. Java and Python commands do not change: `java Main.java` finds the other source files since Java 22, and Python imports from the entry point's directory.
 
-*Editor.* One tab and one #ext("codemirror")[CodeMirror] state per file, so undo history stays per file (#adr("0034")). The tabs can be reached by keyboard and are announced to screen readers, and Escape then Tab still leaves the editor. The control for adding a file appears only when `extra` is above 0; it reports an invalid name and asks for confirmation before a deletion. A diagnostic names its `path:line` and opens the right tab.
+*Editor.* One tab and one #ext("codemirror")[CodeMirror] state per file, so undo history stays per file (#adr("0034")). The tabs can be reached by keyboard and are announced to screen readers, and Escape then Tab still leaves the editor. The control for adding a file appears only when `extra` is above 0; it reports an invalid name and asks for confirmation before a deletion. A diagnostic names its `path:line` and opens the right tab. The student can go back to the starter code of the current release: every file is replaced and every added one removed, after a confirmation that says so, and the result is saved as any other edit (#adr("0038")).
 
 *Browser.* The worker writes the whole set to its virtual file system (#adr("0008")). Completion reads every file of the item (#adr("0035")).
 

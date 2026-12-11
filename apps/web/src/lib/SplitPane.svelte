@@ -11,7 +11,14 @@
     import { clampSplit, moveSplit, nextPreset, SPLIT_MAX, SPLIT_MIN, stretch } from "./split.ts";
 
     // Two panes side by side on a wide screen, one above the other on a narrow one
-    let { label, hint, start, end }: { label: string; hint: string; start: Snippet; end: Snippet } = $props();
+    // `shown`: in the workbench, one pane can take the other's room
+    let {
+        label,
+        hint,
+        shown,
+        start,
+        end,
+    }: { label: string; hint: string; shown: "both" | "start" | "end"; start: Snippet; end: Snippet } = $props();
 
     const split = new Spring(kept, { stiffness: 0.2, damping: 0.85 });
     let panes: HTMLElement;
@@ -53,8 +60,8 @@
     }
 </script>
 
-<div class="panes" bind:this={panes} style:--split={split.current}>
-    <div class="start">{@render start()}</div>
+<div class="panes {shown}" bind:this={panes} style:--split={split.current}>
+    <div class="pane first">{@render start()}</div>
     <!-- A focusable separator is a widget (ARIA window splitter), which the compiler's rules do not know -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
@@ -73,7 +80,7 @@
         onpointercancel={release}
         onkeydown={press}
     ></div>
-    <div class="end">{@render end()}</div>
+    <div class="pane last">{@render end()}</div>
 </div>
 
 <style>
@@ -94,7 +101,7 @@
         }
 
         /* The page scrolls with the work; what it is about stays beside it */
-        .start {
+        .first {
             position: sticky;
             top: var(--space-4);
             align-self: start;
@@ -118,6 +125,29 @@
         .divider:focus-visible::before {
             width: var(--focus-width);
             background: var(--border-control);
+        }
+    }
+
+    /* Each pane has the height of the workbench, and scrolls by itself (App.svelte) */
+    @container workbench (min-height: 0) {
+        .panes {
+            height: 100%;
+            grid-template-rows: minmax(0, 1fr);
+        }
+
+        .first {
+            position: static;
+            align-self: stretch;
+        }
+
+        .start,
+        .end {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .start > :not(.first),
+        .end > :not(.last) {
+            display: none;
         }
     }
 </style>

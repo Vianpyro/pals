@@ -45,6 +45,10 @@ Several constraints are fixed elsewhere:
 
 *Type and density.* #ext("inter")[Inter] for the interface and #ext("jetbrains-mono")[JetBrains Mono] for code, variable woff2 files subset to Latin, served from our own origin, so that SEB on Windows and on macOS lay text out the same way. Interface text is 13 px, code 13 px, statements 15 px, as wide as their pane: the reader sets the line length with the divider. Spacing follows a 4 px grid. Controls are 28 px high; every hit area is at least 24 by 24 px. Changing numbers use tabular figures.
 
+*The exercise is a workbench.* Where the window is at least 60rem wide and 32rem high, the exercise screen fills it and the page does not scroll: the statement, the code and the results each scroll in their own pane, and the submit button and the latest verdict stay in sight. Elsewhere the panes are stacked and the page scrolls.
+- The results sit under the code, folded to a bar that always shows the latest verdict. Submitting opens them, at the click; only the student folds them.
+- A pane can take all the room, then give it back, with a button; a keyboard shortcut waits for tests under SEB and on macOS, where Option types characters. The code keeps the results under it, since a submission must show its verdict. A draft that cannot be saved brings the code back.
+
 *Institution brand.* An institution may show its name and logo in the header and on sign-in, in a fixed slot; PALS is shown by default. Colours, type and motion are never configurable per institution, so every check above holds for every deployment.
 
 *Depth by surfaces, not shadows.* Elevation is a step on the surface scale with a 1 px border; only floating layers (menus, popovers, dialogs) get a shadow.
@@ -72,7 +76,7 @@ Several constraints are fixed elsewhere:
 - A new screen starts from the tokens; a raw colour or duration in a component is a review finding.
 
 #validation(id: "V-0055")[
-  Every declared text and surface pair meets 4.5:1, and every control border and focus ring 3:1, in both themes. axe reports nothing in light and in dark, on Chromium and WebKit. With the account set to dark on a computer whose system is light, the first paint after sign-in is dark, and after sign-out the page follows the system. Under reduced motion, no animation runs after the key interactions. A run whose visible tests pass while hidden cases are pending shows no emphasis. A failed theme change reverts and says so. The first page stays within its budget.
+  Every declared text and surface pair meets 4.5:1, and every control border and focus ring 3:1, in both themes. axe reports nothing in light and in dark, on Chromium and WebKit. With the account set to dark on a computer whose system is light, the first paint after sign-in is dark, and after sign-out the page follows the system. Under reduced motion, no animation runs after the key interactions. A run whose visible tests pass while hidden cases are pending shows no emphasis. A failed theme change reverts and says so. On a 1280 by 590 window, the exercise screen does not scroll the page, with the results open or two versions of a draft to choose from. The first page stays within its budget.
 ]
 
 === Decisions Log
@@ -97,6 +101,7 @@ Several constraints are fixed elsewhere:
   [D14], [Inline styles], [None in templates, checked in CI], [The CSP blocks them in production only], [Red Team], [2026-12-09],
   [D15], [Transitions], [A new screen fades in (opacity, 120 ms); no view transitions; springs inside components], [A running view transition sends every click to the root element, so it blocks input], [Build], [2026-12-10],
   [D16], [Dependencies], [No animation or component library], [Size budget, CSP, fewer packages to audit], [Interview], [2026-12-09],
+  [D17], [Exercise screen], [Fills the window; results folded until a submission; one pane can take all the room], [Submitting and the verdict stay in sight; two scroll bars fewer to tell apart], [User request], [2026-12-11],
 )
 
 === Dependency Graph & Implementation Order

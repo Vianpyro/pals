@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { untrack } from "svelte";
+    import { untrack, type Snippet } from "svelte";
     import { openEditor, type Editor } from "./editor.ts";
     import type { Translate } from "./i18n.ts";
 
@@ -11,6 +11,7 @@
         describedBy,
         onedit,
         onsubmit,
+        tools,
     }: {
         t: Translate;
         label: string;
@@ -21,6 +22,8 @@
         describedBy: string;
         onedit: (source: string) => void;
         onsubmit: () => void;
+        /** At the end of the heading */
+        tools: Snippet;
     } = $props();
 
     const id = $props.id();
@@ -54,6 +57,7 @@
     <div class="heading">
         <span id="{id}-label" class="label">{label}</span>
         <span id="{id}-leave" class="hint">{t("editor.leave")}</span>
+        {@render tools()}
     </div>
     {#if source === null}
         <div class="frame" aria-busy="true"></div>
@@ -72,12 +76,12 @@
     .heading {
         display: flex;
         flex-wrap: wrap;
-        align-items: baseline;
-        justify-content: space-between;
+        align-items: center;
         column-gap: var(--space-3);
     }
 
     .label {
+        margin-inline-end: auto;
         font-weight: var(--weight-medium);
     }
 
@@ -104,6 +108,20 @@
         font-variant-ligatures: none;
         line-height: var(--leading-code);
         resize: vertical;
+    }
+
+    @container workbench (min-height: 0) {
+        .field {
+            flex: 1;
+            min-height: 0;
+        }
+
+        .frame {
+            flex: 1;
+            height: auto;
+            min-height: 0;
+            resize: none;
+        }
     }
 
     .frame[aria-busy] {

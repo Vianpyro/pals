@@ -49,6 +49,8 @@ Such a test needs a place to live. The draft of #adr("0038") looks like the obvi
 
 *The student sees the input, the expected output and the actual output*, as text and never as HTML (#adr("0023")).
 
+*They have a tab of their own* in the results under the code, beside the latest submission and the history (#adr("0055")).
+
 *Out of scope.* Staff do not see personal tests, and the assistant of #adr("0031") does not receive them. The encrypted buffer of #adr("0038") does not hold them: a test is saved by an explicit action, and when that fails, its text stays on screen with the failure.
 
 === Consequences

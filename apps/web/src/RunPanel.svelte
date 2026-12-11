@@ -7,14 +7,14 @@
     import CodeBlock from "./lib/CodeBlock.svelte";
     import Icon from "./lib/Icon.svelte";
     import RollingNumber from "./lib/RollingNumber.svelte";
-    import { caseLook, isPeak, runLook } from "./lib/badges.ts";
+    import { caseLook } from "./lib/badges.ts";
     import type { IconName } from "./lib/icons.ts";
     import type { Translate } from "./lib/i18n.ts";
-    import { buildText, caseText, runText } from "./lib/messages.ts";
+    import { buildText, caseText } from "./lib/messages.ts";
     import { reveal } from "./lib/scrollable.ts";
     import { firstFailure, pipeline, visibleCount, type StepState } from "./lib/pipeline.ts";
 
-    // The newest run: its steps, then what each visible test gave (ADR-0030)
+    // The newest run in detail: its steps, then what each visible test gave (ADR-0030)
     let {
         t,
         run,
@@ -24,12 +24,12 @@
         submitted,
     }: {
         t: Translate;
-        run: Run | undefined;
+        run: Run;
         build: BuildResult | undefined;
         results: readonly CaseResult[];
         /** By position (ADR-0008); empty when they cannot be read, and each result then shows only its output */
         visible: readonly VisibleCase[];
-        /** The run submitted from this screen: only its verdict is news, not one found in the history */
+        /** The run submitted from this screen: only its steps are news, not those found in the history */
         submitted: string | null;
     } = $props();
 
@@ -42,12 +42,12 @@
     } as const satisfies Record<StepState, IconName>;
 
     const digits = new Intl.NumberFormat(document.documentElement.lang);
-    const steps = $derived(run ? pipeline(run, build, results) : []);
-    const count = $derived(run ? visibleCount(run, results, visible.length) : null);
+    const steps = $derived(pipeline(run, build, results));
+    const count = $derived(visibleCount(run, results, visible.length));
 
     // The test the student picked in this run; until then, the first that does not pass
     let picked = $state<{ run: string; index: number } | null>(null);
-    const index = $derived(picked && picked.run === run?.id && picked.index < results.length ? picked.index : firstFailure(results));
+    const index = $derived(picked && picked.run === run.id && picked.index < results.length ? picked.index : firstFailure(results));
     const result = $derived(results.at(index));
     const declared = $derived(result ? visible.at(result.position) : undefined);
 
@@ -55,7 +55,6 @@
     let tabs: HTMLElement | undefined = $state();
 
     function pick(next: number) {
-        if (!run) return;
         picked = { run: run.id, index: next };
     }
 
@@ -76,24 +75,9 @@
     }
 </script>
 
-<section class="panel" aria-labelledby="{id}-title">
-    <h2 id="{id}-title">{t("run.title")}</h2>
-
-    <p class="verdict" role="status">
-        {#if run}
-            {@const look = runLook(run)}
-            {#key `${run.id} ${run.state}`}
-                <span class="state {look.family}" class:peak={run.id === submitted && isPeak(run)}>
-                    <Icon name={look.icon} />{runText(t, run, build)}
-                </span>
-            {/key}
-        {:else}
-            <span class="none">{t("run.none")}</span>
-        {/if}
-    </p>
-
+<div class="panel">
     {#if steps.length > 0}
-        <ol class="steps" class:late={run?.id === submitted} aria-label={t("steps.title")}>
+        <ol class="steps" class:late={run.id === submitted} aria-label={t("steps.title")}>
             {#each steps as step (step.name)}
                 <li class={step.state}>
                     <Icon name={STEP_ICONS[step.state]} size="small" />
@@ -181,49 +165,27 @@
             {/if}
         </div>
     {/if}
-</section>
+</div>
 
 <style>
-    /* Tall enough for a run's steps and one short test: what is below does not move as they arrive */
     .panel {
         display: flex;
         flex-direction: column;
         gap: var(--space-3);
-        min-height: 17rem;
-        padding: var(--space-3);
-        border: var(--border-width) solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--surface-2);
     }
 
-    h2,
     h3 {
         margin: 0;
         font-size: var(--text-ui);
         font-weight: var(--weight-semibold);
     }
 
-    h2 {
-        font-size: var(--text-title-sm);
-    }
-
-    .verdict,
     .note {
         margin: 0;
     }
 
-    .note,
-    .none {
+    .note {
         color: var(--text-2);
-    }
-
-    .state {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--space-2);
-        font-weight: var(--weight-medium);
-        transform-origin: left;
-        animation: state-in var(--dur-fast) var(--ease-out);
     }
 
     .success {
@@ -245,21 +207,6 @@
     @keyframes state-in {
         from {
             opacity: 0;
-        }
-    }
-
-    /* Once, and only for a definitive success (spec D9, D13) */
-    .peak {
-        animation: peak var(--dur-slow) var(--ease-out);
-    }
-
-    @keyframes peak {
-        from {
-            opacity: 0;
-        }
-
-        50% {
-            transform: scale(1.03);
         }
     }
 
@@ -374,11 +321,5 @@
 
     dd {
         margin: 0;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .peak {
-            animation-name: state-in;
-        }
     }
 </style>

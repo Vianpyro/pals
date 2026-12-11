@@ -1,6 +1,6 @@
 // What the student sees when the server fails, simulated: these are hard to cause on the real stack.
 // The page itself still comes from nginx, with its CSP.
-import { expect, test, verdict } from "./fixtures.js";
+import { expect, openHistory, test, verdict } from "./fixtures.js";
 import { CATALOG, DRAFT, EXERCISE, openSumWithFakeApi } from "./screens.js";
 
 test("a draft the server cannot take says so, and is saved once it answers again", async ({ page }) => {
@@ -62,7 +62,7 @@ test("a submission the server took shows its state, even with no history to read
     await page.getByLabel("Code Python").press("Control+Enter");
     await expect(page.getByRole("alert")).toHaveText("Historique indisponible (erreur 500).");
     await expect(verdict(page)).toHaveText("Réussi : tous les tests passent.");
-    await expect(page.getByRole("list", { name: "Vos soumissions" }).getByRole("listitem")).toHaveCount(1);
+    await expect(await openHistory(page)).toHaveCount(1);
 });
 
 test("a screen slow to come shows its frame, and gives way to a later choice", async ({ page }) => {
@@ -90,7 +90,7 @@ test("the divider moves by keyboard, by click and by drag, within its limits", a
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openSumWithFakeApi(page);
     const divider = page.getByRole("separator", { name: "Largeur de l'énoncé" });
-    const width = async () => (await page.getByRole("region", { name: "Additionner deux entiers relatifs" }).locator("..").boundingBox()).width;
+    const width = async () => (await page.getByRole("region", { name: "Additionner deux entiers relatifs" }).boundingBox()).width;
     await expect(divider).toHaveAttribute("aria-valuenow", "42");
     await divider.press("End");
     await expect(divider).toHaveAttribute("aria-valuenow", "60");

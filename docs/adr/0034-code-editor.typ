@@ -34,9 +34,11 @@ CTester's editor is a `textarea` under a `pre` that paints the highlighting, wit
 
 *The language pack names its editor language.* A pack (#adr("0013")) gains one field, the CodeMirror language used for highlighting. A pack without one gets plain text: a missing grammar never blocks an item. The grammar is loaded when an editor for that language opens, not with the application.
 
-*Run diagnostics are shown in the editor.* Compiler errors and the failing line of a visible test (#adr("0030")) are placed as markers on their line, through the editor's lint interface. The judge stays the authority on the verdict.
+*Run diagnostics are shown in the editor.* Compiler errors and the failing line of a visible test (#adr("0030")) are placed as markers on their line, through the editor's lint interface. The judge stays the authority on the verdict. The cursor's line and column are shown from then on, since a diagnostic names them.
 
 *CTester's invariants are kept, not its code.* Tab indents; Escape then Tab leaves the editor, so the keyboard is never trapped, and the editor says so to screen readers. Shortcuts and the clipboard are tested under SEB. Drafts are autosaved as before (#arch("mixed-assessments")[architecture]). The editor's own strings go through the interface translations (#adr("0011")). Collaborative editing, which CTester has, stays excluded (#plan("scope")[project plan]).
+
+*No code formatter.* Each language would need its own, loaded in the browser and pinned like its grammar, for a command that changes no verdict. The editor indents; the layout of the code stays the student's.
 
 === Consequences
 

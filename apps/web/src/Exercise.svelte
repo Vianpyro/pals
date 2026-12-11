@@ -4,19 +4,21 @@
     import type { VisibleCase } from "@log791/contracts/VisibleCase";
     import { draft, history, progress, saveDraft, submit, visibleCases, type Failure } from "@log791/ui/api";
     import { onMount } from "svelte";
-    import RunPanel from "./RunPanel.svelte";
+    import ResultsDrawer from "./ResultsDrawer.svelte";
     import Alert from "./lib/Alert.svelte";
     import Badge from "./lib/Badge.svelte";
     import Button from "./lib/Button.svelte";
     import CodeBlock from "./lib/CodeBlock.svelte";
     import CodeField from "./lib/CodeField.svelte";
+    import FocusToggle from "./lib/FocusToggle.svelte";
     import Markdown from "./lib/Markdown.svelte";
     import RowList from "./lib/RowList.svelte";
     import SplitPane from "./lib/SplitPane.svelte";
-    import { runLook } from "./lib/badges.ts";
+    import { judged, runLook } from "./lib/badges.ts";
     import type { Builds, Cases } from "./lib/cases.ts";
     import { Autosave, type SaveState } from "./lib/draft.ts";
     import type { Translate } from "./lib/i18n.ts";
+    import { hasFocus, START, withCode, withDrawer, type Layout, type Tab } from "./lib/layout.ts";
     import { failureText, isSignedOut, runLabel, saveText } from "./lib/messages.ts";
     import { changed } from "./lib/motion.ts";
     import { scrollable } from "./lib/scrollable.ts";
@@ -58,9 +60,9 @@
 
     let runs: Run[] = $state([]);
     // The history as last read, each run replaced by what the stream told of it since
-    const shown = $derived(runs.map((run) => live[run.id] ?? run));
+    const told = $derived(runs.map((run) => live[run.id] ?? run));
     // The stream replays only the latest run of each exercise (ADR-0030)
-    const newest = $derived(shown.at(0));
+    const newest = $derived(told.at(0));
     let visible: VisibleCase[] = $state([]);
     let submitted: string | null = $state(null);
     // Null until the server's copy arrives, which would replace anything typed before
@@ -70,6 +72,10 @@
     let saver: Autosave | undefined;
     let form: HTMLFormElement;
 
+    let layout = $state<Layout>(START);
+    let tab = $state<Tab>("latest");
+    const shown = $derived(layout.kind === "split" ? "both" : layout.pane === "statement" ? "start" : "end");
+
     // Each failure is told where it happened (spec D36)
     let unread: string | null = $state(null);
     let refusal: string | null = $state(null);
@@ -77,8 +83,6 @@
     const draftProblem = $derived(
         draftState.kind === "failed" ? failureText(t, draftState.failure, { 403: "exercise.notOpen", 422: "draft.tooLarge" }) : unread,
     );
-
-    const judged = (run: Run) => run.state !== "waiting" && run.state !== "running";
 
     const historyText = (failure: Failure) =>
         failure.kind === "status" ? t("exercise.historyUnavailable", { status: failure.status }) : failureText(t, failure);
@@ -99,6 +103,8 @@
     }
 
     function showDraftState(state: SaveState) {
+        // Told beside the code; once, or each new try would interrupt the reading again
+        if (state.kind !== draftState.kind && (state.kind === "failed" || state.kind === "conflict")) layout = withCode(layout);
         draftState = state;
         if (state.kind === "failed" && isSignedOut(state.failure)) onSignedOut();
     }
@@ -143,6 +149,9 @@
         if (sending || source === null) return;
         sending = true;
         refusal = null;
+        // At the click: opened by the answer, the results would move the code under a student typing again
+        tab = "latest";
+        layout = withDrawer(layout, "open");
         // The submitted code is also the draft to find again; the submission does not wait for it
         void saver?.flush();
         const outcome = await submit({ space, activity, exercise: id, work: codeWork(source) });
@@ -167,66 +176,74 @@
     });
 </script>
 
-<SplitPane label={t("exercise.divider")} hint={t("exercise.dividerHint")}>
+<SplitPane label={t("exercise.divider")} hint={t("exercise.dividerHint")} {shown}>
     {#snippet start()}
-        <section class="statement" aria-labelledby="exercise-title" {@attach scrollable(statement)}>
-            <h1 id="exercise-title">{title}</h1>
-            <Markdown source={statement} />
+        <section class="statement" aria-labelledby="exercise-title">
+            <div class="heading">
+                <h1 id="exercise-title">{title}</h1>
+                <FocusToggle {t} pane="statement" bind:layout />
+            </div>
+            <div class="text" role="group" aria-labelledby="exercise-title" {@attach scrollable(statement)}>
+                <Markdown source={statement} />
+            </div>
         </section>
     {/snippet}
     {#snippet end()}
         <div class="work">
-            <form bind:this={form} onsubmit={send}>
-                <CodeField
-                    {t}
-                    label={t("exercise.source", { language: LANGUAGE })}
-                    language={LANGUAGE}
-                    describedBy="draft-state"
-                    bind:source
-                    onedit={(typed) => saver?.edit(codeWork(typed))}
-                    onsubmit={() => form.requestSubmit()}
-                />
-                {#if draftProblem}<Alert text={draftProblem} />{/if}
-                <div class="actions">
-                    <Button variant="primary" type="submit">{t("exercise.submit")}</Button>
-                    <span class="shortcut" aria-hidden="true"><kbd>{MODIFIER}</kbd> <kbd>{t("exercise.enterKey")}</kbd></span>
-                    <p id="draft-state">{source === null ? "" : saveText(t, draftState)}</p>
-                </div>
-                {#if refusal}<Alert text={refusal} />{/if}
-            </form>
-
-            {#if draftState.kind === "conflict"}
-                <!-- Both versions shown, nothing replaced until the student chooses (ADR-0038) -->
-                <section class="conflict" aria-labelledby="conflict-title">
-                    <h2 id="conflict-title">{t("draft.conflictTitle")}</h2>
-                    <Alert text={t("draft.conflict")} />
-                    <p>{t("draft.conflictHelp")}</p>
-                    <figure aria-labelledby="saved-version">
-                        <figcaption id="saved-version">{t("draft.savedVersion")}</figcaption>
-                        <CodeBlock text={sourceOf(draftState.current.work)} language={LANGUAGE} />
-                    </figure>
+            <div class="code" class:aside={hasFocus(layout, "results")}>
+                <form bind:this={form} onsubmit={send}>
+                    <CodeField
+                        {t}
+                        label={t("exercise.source", { language: LANGUAGE })}
+                        language={LANGUAGE}
+                        describedBy="draft-state"
+                        bind:source
+                        onedit={(typed) => saver?.edit(codeWork(typed))}
+                        onsubmit={() => form.requestSubmit()}
+                    >
+                        {#snippet tools()}<FocusToggle {t} pane="code" bind:layout />{/snippet}
+                    </CodeField>
+                    {#if draftProblem}<Alert text={draftProblem} />{/if}
                     <div class="actions">
-                        <Button variant="secondary" onclick={() => saver?.keepMine()}>{t("draft.keepMine")}</Button>
-                        <Button variant="secondary" onclick={takeSaved}>{t("draft.takeSaved")}</Button>
+                        <Button variant="primary" type="submit">{t("exercise.submit")}</Button>
+                        <span class="shortcut" aria-hidden="true"><kbd>{MODIFIER}</kbd> <kbd>{t("exercise.enterKey")}</kbd></span>
+                        <p id="draft-state">{source === null ? "" : saveText(t, draftState)}</p>
                     </div>
-                </section>
-            {/if}
+                    {#if refusal}<Alert text={refusal} />{/if}
+                </form>
 
-            <RunPanel
+                {#if draftState.kind === "conflict"}
+                    <!-- Both versions shown, nothing replaced until the student chooses (ADR-0038) -->
+                    <section class="conflict" aria-labelledby="conflict-title">
+                        <h2 id="conflict-title">{t("draft.conflictTitle")}</h2>
+                        <Alert text={t("draft.conflict")} />
+                        <p>{t("draft.conflictHelp")}</p>
+                        <figure aria-labelledby="saved-version">
+                            <figcaption id="saved-version">{t("draft.savedVersion")}</figcaption>
+                            <CodeBlock text={sourceOf(draftState.current.work)} language={LANGUAGE} />
+                        </figure>
+                        <div class="actions">
+                            <Button variant="secondary" onclick={() => saver?.keepMine()}>{t("draft.keepMine")}</Button>
+                            <Button variant="secondary" onclick={takeSaved}>{t("draft.takeSaved")}</Button>
+                        </div>
+                    </section>
+                {/if}
+            </div>
+
+            <ResultsDrawer
                 {t}
                 run={newest}
                 build={newest && builds[newest.id]}
                 results={(newest && cases[newest.id]) ?? []}
                 {visible}
                 {submitted}
-            />
-
-            {#if shown.length > 0 || historyProblem}
-                <section class="history" aria-labelledby="history-title">
-                    <h2 id="history-title">{t("exercise.history")}</h2>
-                    {#if historyProblem}<Alert text={historyProblem} />{/if}
-                    {#if shown.length > 0}
-                        <RowList items={shown} key={(run) => run.id} labelledBy="history-title" name="history:{activity}:{id}">
+                problem={historyProblem}
+                bind:layout
+                bind:tab
+            >
+                {#snippet history(labelledBy)}
+                    {#if told.length > 0}
+                        <RowList items={told} key={(run) => run.id} {labelledBy} name="history:{activity}:{id}">
                             {#snippet row(run)}
                                 {@const look = runLook(run)}
                                 <span class="run" {@attach changed(run.state)}>
@@ -235,16 +252,30 @@
                                 </span>
                             {/snippet}
                         </RowList>
+                    {:else if !historyProblem}
+                        <p class="none">{t("run.none")}</p>
                     {/if}
-                </section>
-            {/if}
+                {/snippet}
+            </ResultsDrawer>
         </div>
     {/snippet}
 </SplitPane>
 
 <style>
+    .heading {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-3);
+        margin-bottom: var(--space-4);
+    }
+
+    h1 {
+        margin: 0;
+    }
+
     /* A formula never wraps: a long one scrolls here, not the page */
-    .statement {
+    .text {
         overflow-x: auto;
     }
 
@@ -256,20 +287,20 @@
     }
 
     .work,
+    .code,
     form,
-    .conflict,
-    .history {
+    .conflict {
         display: flex;
         flex-direction: column;
     }
 
-    .work {
+    .work,
+    .code {
         gap: var(--space-4);
     }
 
     form,
-    .conflict,
-    .history {
+    .conflict {
         gap: var(--space-2);
     }
 
@@ -326,6 +357,11 @@
         font-weight: var(--weight-medium);
     }
 
+    .none {
+        margin: 0;
+        color: var(--text-2);
+    }
+
     .run {
         display: flex;
         flex: 1;
@@ -344,5 +380,42 @@
     time {
         color: var(--text-2);
         font-variant-numeric: tabular-nums;
+    }
+
+    @container workbench (min-height: 0) {
+        .statement {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            max-height: none;
+            overflow: visible;
+        }
+
+        .text {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+        }
+
+        .work {
+            height: 100%;
+        }
+
+        /* Open, the results take as much as the code */
+        .code,
+        .work > :global(.open),
+        form,
+        .conflict {
+            flex: 1 1 0;
+            min-height: 0;
+        }
+
+        .conflict {
+            overflow-y: auto;
+        }
+
+        .aside {
+            display: none;
+        }
     }
 </style>

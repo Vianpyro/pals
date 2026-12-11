@@ -46,4 +46,24 @@
             grid-template-columns: 42fr 58fr;
         }
     }
+
+    @container workbench (min-height: 0) {
+        .panes {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .title {
+            flex: none;
+        }
+
+        .split {
+            flex: 1;
+        }
+
+        .split .block {
+            height: auto;
+        }
+    }
 </style>

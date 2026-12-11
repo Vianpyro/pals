@@ -1,6 +1,6 @@
 // The student's journey in the demo: the real components, with Python running in the browser.
 import { readFileSync } from "node:fs";
-import { expect, expectAccessible, test, verdict } from "../e2e/fixtures.js";
+import { cases, expect, expectAccessible, openHistory, test, verdict as verdictOf } from "../e2e/fixtures.js";
 
 // Pyodide is downloaded by each new browser context, and a timed-out run reloads it
 const VERDICT = { timeout: 120_000 };
@@ -8,7 +8,6 @@ const SOLUTION = "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n";
 
 const conformance = (file) => readFileSync(`packs/languages/python/conformance/${file}`, "utf-8");
 const editor = (page) => page.getByLabel("Code Python");
-const history = (page) => page.getByRole("list", { name: "Vos soumissions" }).getByRole("listitem");
 
 // Relative to the subfolder the demo is served from, as on GitHub Pages
 async function signIn(page) {
@@ -58,8 +57,8 @@ test("a correct program passes in the browser, with no call to a server", async 
     await editor(page).fill(SOLUTION);
     await page.getByRole("button", { name: "Soumettre" }).click();
 
-    await expect(verdict(page)).toHaveText("Réussi : tous les tests passent.", VERDICT);
-    await expect(history(page).first()).toContainText("Réussi");
+    await expect(verdictOf(page)).toHaveText("Réussi : tous les tests passent.", VERDICT);
+    await expect((await openHistory(page)).first()).toContainText("Réussi");
     expect(calls).toEqual([]);
     await expectAccessible(page);
 });
@@ -73,15 +72,15 @@ test("each visible test shows its input, the expected output and what the progra
     await page.getByRole("button", { name: "Soumettre" }).click();
 
     // sum has two visible cases: 3 5 gives 8, -3 -5 gives -8
-    const tests = page.getByRole("tablist", { name: "Tests visibles de la dernière soumission" }).getByRole("tab");
+    const tests = cases(page);
     await expect(tests).toHaveText(["Deux entiers positifs : réussi", "Deux entiers négatifs : mauvaise réponse"], VERDICT);
     // The first that does not pass is open; the arrows go to the others
-    const shown = page.getByRole("tabpanel").getByRole("definition");
+    const shown = page.getByRole("definition");
     await expect(shown).toHaveText(["-3 -5", "-8", "8"]);
     await tests.nth(1).press("ArrowLeft");
     await expect(tests.nth(0)).toBeFocused();
     await expect(shown).toHaveText(["3 5", "8", "8"]);
-    await expect(verdict(page)).toHaveText("Échoué : au moins un test ne passe pas.", VERDICT);
+    await expect(verdictOf(page)).toHaveText("Échoué : au moins un test ne passe pas.", VERDICT);
     await expect(tests).toHaveCount(2);
     await expectAccessible(page);
 });
@@ -102,8 +101,9 @@ test("the Python pack's conformance programs get the judge's verdicts", async ({
     for (const [index, [file, verdict]] of programs.entries()) {
         await editor(page).fill(conformance(file));
         await page.getByRole("button", { name: "Soumettre" }).click();
-        await expect(history(page)).toHaveCount(index + 1);
-        await expect(history(page).first(), file).toContainText(verdict, VERDICT);
+        const history = await openHistory(page);
+        await expect(history).toHaveCount(index + 1);
+        await expect(history.first(), file).toContainText(verdict, VERDICT);
     }
 });
 
@@ -125,8 +125,9 @@ test("a program runs as its own process would", async ({ page }) => {
     for (const [index, [source, verdict]] of programs.entries()) {
         await editor(page).fill(source);
         await page.getByRole("button", { name: "Soumettre" }).click();
-        await expect(history(page)).toHaveCount(index + 1);
-        await expect(history(page).first(), source).toContainText(verdict, VERDICT);
+        const history = await openHistory(page);
+        await expect(history).toHaveCount(index + 1);
+        await expect(history.first(), source).toContainText(verdict, VERDICT);
     }
 });
 

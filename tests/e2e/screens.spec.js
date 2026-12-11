@@ -1,5 +1,5 @@
 // Every screen, on both engines and in both themes, at the two ends of tests/lighthouse's sizes (ADR-0055)
-import { expect, expectAccessible, expectBaseline, test } from "./fixtures.js";
+import { cases, expect, expectAccessible, expectBaseline, test } from "./fixtures.js";
 import { SCREENS } from "./screens.js";
 
 const SIZES = {
@@ -43,7 +43,7 @@ test("on a phone, the first test that fails is not cut", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await SCREENS["exercise-failed"](page);
     const cut = () =>
-        page.getByRole("tab", { selected: true }).evaluate((tab) => {
+        cases(page).and(page.getByRole("tab", { selected: true })).evaluate((tab) => {
             const [seen, box] = [tab.parentElement.getBoundingClientRect(), tab.getBoundingClientRect()];
             return Math.max(0, seen.left - box.left, box.right - seen.right);
         });

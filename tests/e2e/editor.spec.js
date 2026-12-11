@@ -47,7 +47,7 @@ test("Tab indents, and Escape then Tab leaves, however long it takes", async ({ 
 
     await page.keyboard.press("Escape");
     await page.keyboard.press("Shift+Tab");
-    await expect(page.getByRole("separator")).toBeFocused();
+    await expect(page.getByRole("button", { name: "Agrandir le code" })).toBeFocused();
 });
 
 test("typing keeps the indentation, undo takes it back, and each is saved", async ({ page }) => {

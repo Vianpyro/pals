@@ -77,5 +77,18 @@ export async function signIn(page, student) {
     await expect(page.getByRole("contentinfo").getByRole("status")).toHaveText(/^Bonjour, /);
 }
 
-/** The latest submission's state, in the run panel */
-export const verdict = (page) => page.getByRole("region", { name: "Dernière soumission" }).getByRole("status");
+const drawer = (page) => page.getByRole("region", { name: "Résultats", exact: true });
+
+/** The latest submission's state, in the results' bar */
+export const verdict = (page) => drawer(page).getByRole("status");
+
+/** The visible tests of the latest submission, in the open results */
+export const cases = (page) => page.getByRole("tablist", { name: "Tests visibles de la dernière soumission" }).getByRole("tab");
+
+export const openLatest = (page) => drawer(page).getByRole("tab", { name: "Dernière soumission" }).click();
+
+/** The student's submissions, once their tab is open */
+export async function openHistory(page) {
+    await drawer(page).getByRole("tab", { name: "Vos soumissions" }).click();
+    return page.getByRole("list", { name: "Vos soumissions" }).getByRole("listitem");
+}
