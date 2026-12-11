@@ -37,6 +37,7 @@ Several constraints are fixed elsewhere:
 - 30 %: secondary surfaces and structure (`--surface-2` for sidebars, panels and inputs, `--surface-3` for hover and neutral selection, borders, secondary text).
 - 10 %: one accent, blue, for the primary action, focus and selection. At most one accent-filled element per view, so the primary action stands out (the Von Restorff effect).
 - Run statuses form a separate semantic layer, outside the rule: success, danger, warning and info families, low in chroma. A verdict maps to a family and an icon; it is never shown by colour alone. The accent is never green, red or amber.
+- Code has four colours of its own, outside the rule too (`--code-keyword`, `--code-string`, `--code-number`, `--code-name`), the same in the editor and in statements; comments take the secondary text colour. They only help to read: nothing is said by them alone.
 
 *Themes.* Tokens are declared for light under `:root`, for dark under `prefers-color-scheme: dark` unless the page is forced to light, and under an explicit `data-theme`. Selectors are used rather than `light-dark()`, which older WebKit versions in SEB lack.
 

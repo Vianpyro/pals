@@ -47,6 +47,9 @@
   "exercise.dividerHint": "Drag to resize, click for the next width",
   "exercise.enterKey": "Enter",
 
+  "editor.leave": "Esc, then Tab, to leave the editor",
+  "editor.deleted": "Selection deleted",
+
   "draft.saved": "Draft saved.",
   "draft.saving": "Saving draft…",
   "draft.notSaved": "Draft not saved.",

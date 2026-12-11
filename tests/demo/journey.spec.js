@@ -23,7 +23,7 @@ async function openSum(page) {
     await page.getByRole("button", { name: "Somme" }).click();
     await page.getByRole("list", { name: "Somme" }).getByRole("button", { name: "Somme de deux entiers" }).click();
     await expect(page.getByText("Lire deux entiers sur une ligne")).toBeVisible();
-    await expect(editor(page)).not.toHaveAttribute("readonly");
+    await expect(editor(page)).toBeVisible();
 }
 
 test("the page says it is a demo, gives its accounts and is accessible", async ({ page }) => {
@@ -134,11 +134,11 @@ test("the session and the draft are found again after a reload", async ({ page }
     await signIn(page);
     await openSum(page);
     await editor(page).fill("print('kept')\n");
-    await expect(editor(page)).toHaveAccessibleDescription("Brouillon enregistré.");
+    await expect(editor(page)).toHaveAccessibleDescription(/Brouillon enregistré\.$/);
 
     await page.reload();
     await openSum(page);
-    await expect(editor(page)).toHaveValue("print('kept')\n");
+    await expect(editor(page)).toHaveText("print('kept')\n");
 });
 
 test("a draft saved from another tab meanwhile lets the student choose", async ({ context, page }) => {
@@ -149,11 +149,11 @@ test("a draft saved from another tab meanwhile lets the student choose", async (
     await openSum(other);
 
     await other.getByLabel("Code Python").fill("print('theirs')\n");
-    await expect(other.getByLabel("Code Python")).toHaveAccessibleDescription("Brouillon enregistré.");
+    await expect(other.getByLabel("Code Python")).toHaveAccessibleDescription(/Brouillon enregistré\.$/);
     await editor(page).fill("print('mine')\n");
 
-    await expect(page.getByLabel("Version enregistrée")).toHaveValue("print('theirs')\n");
-    await expect(editor(page)).toHaveValue("print('mine')\n");
+    await expect(page.getByLabel("Version enregistrée")).toContainText("print('theirs')");
+    await expect(editor(page)).toHaveText("print('mine')\n");
 });
 
 // What each role sees (demo/classroom.ts, as the API's own roles): 12 students in each of three groups

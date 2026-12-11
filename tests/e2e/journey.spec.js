@@ -94,20 +94,21 @@ test("a wrong program fails", async ({ page, student }) => {
 // Drafts are tested here rather than in a file of their own: files run in parallel, and another
 // test of the same student writing the same draft would turn this file's saves into conflicts.
 const editor = (page) => page.getByLabel("Code Python");
-const opened = (page) => expect(editor(page)).not.toHaveAttribute("readonly");
-const saved = (page) => expect(editor(page)).toHaveAccessibleDescription("Brouillon enregistré.");
+// An empty frame until the draft is read
+const opened = (page) => expect(editor(page)).toBeVisible();
+const saved = (page) => expect(editor(page)).toHaveAccessibleDescription(/Brouillon enregistré\.$/);
 
 test("the draft is found again after a reload", async ({ page, student }) => {
     const code = `print(${Date.now()})\n`;
     await signIn(page, student);
     await openSum(page);
     await editor(page).fill(code);
-    await expect(editor(page)).toHaveAccessibleDescription("Enregistrement du brouillon…");
+    await expect(editor(page)).toHaveAccessibleDescription(/Enregistrement du brouillon…$/);
     await saved(page);
 
     await page.reload();
     await openSum(page);
-    await expect(editor(page)).toHaveValue(code);
+    await expect(editor(page)).toHaveText(code);
 });
 
 test("a draft saved from another tab meanwhile lets the student choose", async ({ context, page, student }) => {
@@ -128,9 +129,9 @@ test("a draft saved from another tab meanwhile lets the student choose", async (
     await expect(page.getByRole("alert")).toHaveText(
         "Un autre onglet a enregistré ce code entre-temps : choisissez la version à garder.",
     );
-    await expect(editor(page)).toHaveAccessibleDescription("Brouillon non enregistré.");
-    await expect(page.getByLabel("Version enregistrée")).toHaveValue(theirs);
-    await expect(editor(page)).toHaveValue(mine);
+    await expect(editor(page)).toHaveAccessibleDescription(/Brouillon non enregistré\.$/);
+    await expect(page.getByLabel("Version enregistrée")).toContainText(theirs);
+    await expect(editor(page)).toHaveText(mine);
     await expectAccessible(page);
 
     await page.getByRole("button", { name: "Garder ma version" }).click();
@@ -138,7 +139,7 @@ test("a draft saved from another tab meanwhile lets the student choose", async (
     await expect(page.getByLabel("Version enregistrée")).toHaveCount(0);
     await other.reload();
     await openSum(other);
-    await expect(other.getByLabel("Code Python")).toHaveValue(mine);
+    await expect(other.getByLabel("Code Python")).toHaveText(mine);
 });
 
 test("taking the saved version replaces the editor's", async ({ context, page, student }) => {
@@ -154,7 +155,7 @@ test("taking the saved version replaces the editor's", async ({ context, page, s
 
     await editor(page).fill("print('dropped')\n");
     await page.getByRole("button", { name: "Prendre la version enregistrée" }).click();
-    await expect(editor(page)).toHaveValue(theirs);
+    await expect(editor(page)).toHaveText(theirs);
     await saved(page);
 });
 

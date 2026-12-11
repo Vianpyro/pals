@@ -10,10 +10,17 @@
     "check": "svelte-check --fail-on-warnings",
     "detect": "DO_NOT_TRACK=1 IMPECCABLE_OFFLINE=1 IMPECCABLE_NO_UPDATE_CHECK=1 IMPECCABLE_NO_TELEMETRY=1 impeccable detect --no-design-system --report-unused-ignores src ../../packages/ui/src",
     "test": "node --test \"scripts/*.test.js\" \"locales/*.test.js\" \"src/lib/*.test.ts\" \"demo/*.test.ts\"",
-    "budget": "node scripts/size-budget.js dist index.html=50"
+    "budget": "node scripts/size-budget.js dist index.html=50 Exercise.svelte=145"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/language-data": "6.5.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@lezer/highlight": "1.2.5",
     "@log791/ui": "*",
+    "style-mod": "4.1.5",
     "svelte": "5.57.3"
   },
   "devDependencies": {

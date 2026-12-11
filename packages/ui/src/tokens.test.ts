@@ -48,7 +48,8 @@ function contrast(tokens: Map<string, string>, front: string, back: string): num
 
 const surfaces = ["--surface-0", "--surface-1", "--surface-2", "--surface-3"];
 const families = ["success", "danger", "warning", "info"];
-const texts = ["--text-1", "--text-2", "--accent-text", ...families.map((family) => `--${family}-fg`)];
+const syntax = ["keyword", "string", "number", "name"].map((role) => `--code-${role}`);
+const texts = ["--text-1", "--text-2", "--accent-text", ...syntax, ...families.map((family) => `--${family}-fg`)];
 
 const pairs: [string, string, number][] = [
     ...texts.flatMap((text) => surfaces.map((surface): [string, string, number] => [text, surface, 4.5])),

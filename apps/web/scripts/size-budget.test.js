@@ -40,6 +40,11 @@ test("counts the page, its entry, static imports and CSS, gzipped; not what load
     assert.equal(entryBytes(dir, "index.html"), expected);
 });
 
+test("counts a chunk loaded on demand by itself, without the page's HTML", () => {
+    const { dir, gz } = dist();
+    assert.equal(entryBytes(dir, "editor.ts"), gz("assets/editor.js"));
+});
+
 test("names an entry missing from the build", () => {
     const { dir } = dist();
     assert.throws(() => entryBytes(dir, "staff/index.html"), /staff\/index\.html/);

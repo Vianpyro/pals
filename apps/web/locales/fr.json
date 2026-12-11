@@ -47,6 +47,9 @@
   "exercise.dividerHint": "Glisser pour redimensionner, cliquer pour passer à la largeur suivante",
   "exercise.enterKey": "Entrée",
 
+  "editor.leave": "Échap, puis Tab, pour sortir de l'éditeur",
+  "editor.deleted": "Sélection supprimée",
+
   "draft.saved": "Brouillon enregistré.",
   "draft.saving": "Enregistrement du brouillon…",
   "draft.notSaved": "Brouillon non enregistré.",

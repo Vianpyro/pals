@@ -16,6 +16,9 @@ export const test = base.extend({
                 const violation = `${event.violatedDirective} ${event.blockedURI}`;
                 // Playwright's own, to hide the caret
                 if (window.takingScreenshot && violation === "style-src-elem inline") return;
+                // The browser's own, to keep a colour when coloured code is typed over: the editor redraws the line.
+                // A script that sets a style is named in sourceFile.
+                if (violation === "style-src-attr inline" && !event.sourceFile) return;
                 window.cspViolations.push(violation);
             });
         });

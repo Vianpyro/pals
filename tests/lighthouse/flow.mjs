@@ -111,11 +111,12 @@ async function journey(url) {
         await step("Open an exercise", "Exercise", async () => {
             await click("Somme de deux entiers");
             // Editable once the exercise and the student's draft have arrived
-            const editor = await page.locator(aria("Code Python", "textbox")).waitHandle();
-            await page.waitForFunction((element) => !element.readOnly, {}, editor);
+            await page.locator(aria("Code Python", "textbox")).wait();
         });
         await step("Submit a program", "Verdict", async () => {
-            await page.locator(aria("Code Python", "textbox")).fill(SOLUTION);
+            await page.locator(aria("Code Python", "textbox")).click();
+            // At once: fill() types with no pause, faster than the editor follows on Android
+            await page.keyboard.sendCharacter(SOLUTION);
             await click("Soumettre");
             await page.locator("::-p-text(Réussi : tous les tests passent.)").setTimeout(VERDICT_MS).wait();
         });

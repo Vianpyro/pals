@@ -33,7 +33,7 @@
         {:else if block.kind === "heading"}
             <svelte:element this={`h${block.level}`} class="heading">{@render text(block.content)}</svelte:element>
         {:else if block.kind === "code"}
-            <CodeBlock text={block.text} />
+            <CodeBlock text={block.text} language={block.language} />
         {:else if block.kind === "bullets"}
             <ul>{@render items(block.items)}</ul>
         {:else if block.kind === "numbers"}

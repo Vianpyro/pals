@@ -8,13 +8,13 @@ test("a draft the server cannot take says so, and is saved once it answers again
     const editor = page.getByLabel("Code Python");
     await page.route(DRAFT, (route) => (route.request().method() === "PUT" ? route.abort("connectionrefused") : route.fallback()));
     await editor.fill("print(1)");
-    await expect(editor).toHaveAccessibleDescription("Brouillon non enregistré.");
+    await expect(editor).toHaveAccessibleDescription(/Brouillon non enregistré\.$/);
     await expect(page.getByRole("alert")).toHaveText("Serveur injoignable.");
 
     await page.unroute(DRAFT);
     await page.route(DRAFT, (route) => route.fulfill({ json: { revision: 1 } }));
     await editor.fill("print(12)");
-    await expect(editor).toHaveAccessibleDescription("Brouillon enregistré.");
+    await expect(editor).toHaveAccessibleDescription(/Brouillon enregistré\.$/);
     await expect(page.getByRole("alert")).toHaveCount(0);
 });
 

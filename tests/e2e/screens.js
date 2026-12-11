@@ -200,14 +200,14 @@ export const SCREENS = {
     },
     exercise: async (page) => {
         await openSumWithFakeApi(page);
-        await expect(page.getByLabel("Code Python")).not.toHaveAttribute("readonly");
+        await expect(page.getByLabel("Code Python")).toBeVisible();
     },
     "exercise-statement": async (page) => {
         await fakeApi(page);
         await page.route(`${EXERCISE}/statement`, (route) => route.fulfill({ body: STATEMENT }));
         await openSum(page);
         await expect(page.getByRole("table")).toBeVisible();
-        await expect(page.getByLabel("Code Python")).not.toHaveAttribute("readonly");
+        await expect(page.getByLabel("Code Python")).toBeVisible();
     },
     "exercise-passed": async (page) => {
         await openJudged(page, run("latest", { state: "done", passed: true }), [

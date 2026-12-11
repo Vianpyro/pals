@@ -1,7 +1,7 @@
 // Fails the build when a page loads more than its budget before any interaction (spec D11).
 // Usage: node scripts/size-budget.js <dist> <page.html>=<KB gzip>...
-// Counts the page, its entry chunk, the chunks it imports statically and their CSS;
-// chunks imported with import() load on demand and have budgets of their own.
+// Counts the page, its entry chunk, the chunks it imports statically and their CSS.
+// A chunk imported with import() has a budget of its own, named by its source file; what it shares with the page counts in both.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,8 +9,8 @@ import { gzipSync } from "node:zlib";
 
 export function entryBytes(dist, page) {
     const manifest = JSON.parse(readFileSync(join(dist, ".vite/manifest.json"), "utf8"));
-    if (!manifest[page]?.isEntry) throw new Error(`${page} is not an entry of this build`);
-    const files = new Set([page]);
+    if (!manifest[page]?.isEntry && !manifest[page]?.isDynamicEntry) throw new Error(`${page} is not an entry of this build`);
+    const files = new Set(manifest[page].isEntry ? [page] : []);
     const visit = (key) => {
         const chunk = manifest[key];
         if (files.has(chunk.file)) return;

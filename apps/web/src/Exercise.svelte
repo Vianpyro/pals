@@ -8,6 +8,7 @@
     import Alert from "./lib/Alert.svelte";
     import Badge from "./lib/Badge.svelte";
     import Button from "./lib/Button.svelte";
+    import CodeBlock from "./lib/CodeBlock.svelte";
     import CodeField from "./lib/CodeField.svelte";
     import Markdown from "./lib/Markdown.svelte";
     import RowList from "./lib/RowList.svelte";
@@ -62,10 +63,9 @@
     const newest = $derived(shown.at(0));
     let visible: VisibleCase[] = $state([]);
     let submitted: string | null = $state(null);
-    let source = $state("");
+    // Null until the server's copy arrives, which would replace anything typed before
+    let source: string | null = $state(null);
     let sending = $state(false);
-    // Read-only until the server's copy arrives, which would replace anything typed before
-    let loading = $state(true);
     let draftState = $state<SaveState>({ kind: "blank" });
     let saver: Autosave | undefined;
     let form: HTMLFormElement;
@@ -109,10 +109,9 @@
         if (!outcome.ok) unread = failureText(t, outcome.failure, { 403: "exercise.notOpen", 404: "exercise.notFound" });
         // Without the server's copy, from revision 0: a save over the one it holds then shows both (ADR-0038)
         const start: Draft = outcome.ok ? outcome.value : { revision: 0, work: null };
-        source = sourceOf(start.work);
         if (start.work) draftState = { kind: "saved" };
         saver = new Autosave(start, (write) => saveDraft(space, activity, id, write), showDraftState);
-        loading = false;
+        source = sourceOf(start.work);
     }
 
     function takeSaved() {
@@ -141,7 +140,7 @@
 
     async function send(event: SubmitEvent) {
         event.preventDefault();
-        if (sending || loading) return;
+        if (sending || source === null) return;
         sending = true;
         refusal = null;
         // The submitted code is also the draft to find again; the submission does not wait for it
@@ -158,12 +157,6 @@
         runs = [{ id: submitted, kind: "check", enqueued_at: new Date().toISOString(), state: "waiting" }, ...runs];
         await showHistory();
         if (!streaming) await poll(outcome.value.id);
-    }
-
-    function shortcut(event: KeyboardEvent) {
-        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
-        event.preventDefault();
-        form.requestSubmit();
     }
 
     onMount(() => {
@@ -185,19 +178,19 @@
         <div class="work">
             <form bind:this={form} onsubmit={send}>
                 <CodeField
+                    {t}
                     label={t("exercise.source", { language: LANGUAGE })}
-                    required
-                    readonly={loading}
+                    language={LANGUAGE}
                     describedBy="draft-state"
-                    bind:value={source}
-                    oninput={(typed) => saver?.edit(codeWork(typed))}
-                    onkeydown={shortcut}
+                    bind:source
+                    onedit={(typed) => saver?.edit(codeWork(typed))}
+                    onsubmit={() => form.requestSubmit()}
                 />
                 {#if draftProblem}<Alert text={draftProblem} />{/if}
                 <div class="actions">
                     <Button variant="primary" type="submit">{t("exercise.submit")}</Button>
                     <span class="shortcut" aria-hidden="true"><kbd>{MODIFIER}</kbd> <kbd>{t("exercise.enterKey")}</kbd></span>
-                    <p id="draft-state">{loading ? "" : saveText(t, draftState)}</p>
+                    <p id="draft-state">{source === null ? "" : saveText(t, draftState)}</p>
                 </div>
                 {#if refusal}<Alert text={refusal} />{/if}
             </form>
@@ -208,7 +201,10 @@
                     <h2 id="conflict-title">{t("draft.conflictTitle")}</h2>
                     <Alert text={t("draft.conflict")} />
                     <p>{t("draft.conflictHelp")}</p>
-                    <CodeField label={t("draft.savedVersion")} readonly value={sourceOf(draftState.current.work)} />
+                    <figure aria-labelledby="saved-version">
+                        <figcaption id="saved-version">{t("draft.savedVersion")}</figcaption>
+                        <CodeBlock text={sourceOf(draftState.current.work)} language={LANGUAGE} />
+                    </figure>
                     <div class="actions">
                         <Button variant="secondary" onclick={() => saver?.keepMine()}>{t("draft.keepMine")}</Button>
                         <Button variant="secondary" onclick={takeSaved}>{t("draft.takeSaved")}</Button>
@@ -320,8 +316,14 @@
         background: var(--surface-2);
     }
 
-    .conflict p {
+    .conflict p,
+    figure {
         margin: 0;
+    }
+
+    figcaption {
+        margin-bottom: var(--space-1);
+        font-weight: var(--weight-medium);
     }
 
     .run {

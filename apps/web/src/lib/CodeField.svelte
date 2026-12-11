@@ -1,41 +1,65 @@
 <script lang="ts">
-    // shortcut: a plain text area, until the code editor of ADR-0034
+    import { untrack } from "svelte";
+    import { openEditor, type Editor } from "./editor.ts";
+    import type { Translate } from "./i18n.ts";
+
     let {
+        t,
         label,
-        value = $bindable(""),
-        readonly = false,
-        required = false,
+        language,
+        source = $bindable(),
         describedBy,
-        oninput,
-        onkeydown,
+        onedit,
+        onsubmit,
     }: {
+        t: Translate;
         label: string;
-        value?: string;
-        readonly?: boolean;
-        required?: boolean;
-        describedBy?: string;
-        oninput?: (value: string) => void;
-        onkeydown?: (event: KeyboardEvent) => void;
+        language: string;
+        /** Null until it is read: an empty frame stands for the editor, and nothing can be typed */
+        source: string | null;
+        /** Id of what is told of the code, after how to leave the editor */
+        describedBy: string;
+        onedit: (source: string) => void;
+        onsubmit: () => void;
     } = $props();
 
     const id = $props.id();
+    let editor = $state.raw<Editor>();
+
+    // Opened once: what changes afterwards goes through show()
+    const open = (frame: HTMLElement) =>
+        untrack(() => {
+            const opened = openEditor(frame, {
+                source: source ?? "",
+                language,
+                labelledBy: `${id}-label`,
+                describedBy: `${id}-leave ${describedBy}`,
+                deleted: t("editor.deleted"),
+                onEdit: (typed) => {
+                    source = typed;
+                    onedit(typed);
+                },
+                onSubmit: () => onsubmit(),
+            });
+            editor = opened;
+            return () => opened.destroy();
+        });
+
+    $effect(() => {
+        if (source !== null) editor?.show(source);
+    });
 </script>
 
 <div class="field">
-    <label for={id}>{label}</label>
-    <textarea
-        {id}
-        {readonly}
-        {required}
-        spellcheck="false"
-        autocapitalize="off"
-        autocomplete="off"
-        wrap="off"
-        aria-describedby={describedBy}
-        bind:value
-        oninput={(event) => oninput?.(event.currentTarget.value)}
-        {onkeydown}
-    ></textarea>
+    <div class="heading">
+        <span id="{id}-label" class="label">{label}</span>
+        <span id="{id}-leave" class="hint">{t("editor.leave")}</span>
+    </div>
+    {#if source === null}
+        <div class="frame" aria-busy="true"></div>
+    {:else}
+        <div class="frame" {@attach open}></div>
+    {/if}
 </div>
 
 <style>
@@ -45,25 +69,50 @@
         gap: var(--space-1);
     }
 
-    label {
+    .heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        column-gap: var(--space-3);
+    }
+
+    .label {
         font-weight: var(--weight-medium);
     }
 
-    textarea {
-        width: 100%;
+    .hint {
+        color: var(--text-2);
+        font-size: var(--text-caption);
+    }
+
+    /* A touch screen has no such keys */
+    @media (pointer: coarse) {
+        .hint {
+            display: none;
+        }
+    }
+
+    .frame {
         height: clamp(14lh, 45dvh, 36lh);
-        padding: var(--space-2) var(--space-3);
+        overflow: hidden;
         border: var(--border-width) solid var(--border-control);
         border-radius: var(--radius-md);
         background: var(--surface-1);
         font-family: var(--font-code);
+        font-size: var(--text-field);
         font-variant-ligatures: none;
         line-height: var(--leading-code);
-        tab-size: 4;
         resize: vertical;
     }
 
-    textarea:read-only {
+    .frame[aria-busy] {
         background: var(--surface-2);
+        resize: none;
+    }
+
+    .frame:focus-within {
+        outline: var(--focus-width) solid var(--focus-ring);
+        outline-offset: var(--focus-offset);
     }
 </style>

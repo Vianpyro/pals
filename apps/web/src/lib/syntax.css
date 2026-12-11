@@ -1,0 +1,29 @@
+/* The classes of @lezer/highlight's classHighlighter, in the editor and in code blocks. What has no rule stays --text-1. */
+.tok-keyword,
+.tok-meta {
+    color: var(--code-keyword);
+}
+
+.tok-string,
+.tok-string2 {
+    color: var(--code-string);
+}
+
+.tok-number,
+.tok-bool,
+.tok-atom,
+.tok-literal {
+    color: var(--code-number);
+}
+
+.tok-typeName,
+.tok-className,
+.tok-namespace,
+.tok-macroName,
+.tok-definition {
+    color: var(--code-name);
+}
+
+.tok-comment {
+    color: var(--text-2);
+}

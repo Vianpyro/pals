@@ -1,11 +1,13 @@
 <script lang="ts">
+    import { highlight } from "./highlight.ts";
     import { scrollable } from "./scrollable.ts";
+    import "./syntax.css";
 
     // Text, never HTML: what it shows comes from a program, a compiler or course content (ADR-0023)
-    let { text }: { text: string } = $props();
+    let { text, language = null }: { text: string; language?: string | null } = $props();
 </script>
 
-<pre {@attach scrollable(text)}>{text}</pre>
+<pre {@attach scrollable(text)}>{#await highlight(text, language)}{text}{:then tokens}{#each tokens as token}{#if token.classes}<span class={token.classes}>{token.text}</span>{:else}{token.text}{/if}{/each}{/await}</pre>
 
 <style>
     pre {

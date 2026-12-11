@@ -1231,7 +1231,7 @@ A programming statement contains text, code, formulas and sometimes tables, figu
 
 == Markdown <arch-markdown>
 
-Markdown is rendered client-side by a deliberately restricted grammar: paragraphs, headings, lists, tables, inline code, code blocks and emphasis. A general-purpose library is not used. Tables are simple ones, one line per row: a first course's statements use them to pair calls with results. Code blocks are highlighted with the code editor's grammars once it is in place (#adr("0034")).
+Markdown is rendered client-side by a deliberately restricted grammar: paragraphs, headings, lists, tables, inline code, code blocks and emphasis. A general-purpose library is not used. Tables are simple ones, one line per row: a first course's statements use them to pair calls with results. Code blocks are highlighted with the code editor's grammars (#adr("0034")).
 
 This decision stems from two observations made in CTester:
 
