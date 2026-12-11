@@ -26,10 +26,15 @@
     --warning-bg: oklch(0.965 0.04 80);
     --info-fg: oklch(0.5 0.02 260);
     --info-bg: oklch(0.96 0.01 260);
-    --code-keyword: oklch(0.51 0.16 350);
-    --code-string: oklch(0.49 0.085 190);
-    --code-number: oklch(0.5 0.105 60);
-    --code-name: oklch(0.49 0.12 250);
+    --code-keyword: oklch(0.51 0.17 350);
+    --code-string: oklch(0.49 0.12 145);
+    --code-escape: oklch(0.5 0.1 100);
+    --code-number: oklch(0.51 0.115 60);
+    --code-function: oklch(0.5 0.15 255);
+    --code-type: oklch(0.49 0.085 195);
+    --code-property: oklch(0.5 0.13 25);
+    --code-meta: oklch(0.5 0.16 305);
+    --code-operator: oklch(0.49 0.05 235);
     --shadow-floating: 0 4px 16px oklch(0 0 0 / 0.08), 0 1px 3px oklch(0 0 0 / 0.06);
 
     --font-ui: "Inter Variable", "Inter Fallback", system-ui, sans-serif;
@@ -114,10 +119,15 @@
         --warning-bg: oklch(0.27 0.04 75);
         --info-fg: oklch(0.75 0.03 260);
         --info-bg: oklch(0.26 0.012 260);
-        --code-keyword: oklch(0.77 0.11 350);
-        --code-string: oklch(0.79 0.08 185);
-        --code-number: oklch(0.81 0.09 65);
-        --code-name: oklch(0.77 0.09 250);
+        --code-keyword: oklch(0.77 0.13 350);
+        --code-string: oklch(0.8 0.12 145);
+        --code-escape: oklch(0.86 0.12 100);
+        --code-number: oklch(0.81 0.11 60);
+        --code-function: oklch(0.77 0.115 250);
+        --code-type: oklch(0.81 0.095 195);
+        --code-property: oklch(0.8 0.085 25);
+        --code-meta: oklch(0.78 0.115 305);
+        --code-operator: oklch(0.8 0.05 235);
         --shadow-floating: 0 8px 24px oklch(0 0 0 / 0.45), 0 1px 3px oklch(0 0 0 / 0.3);
     }
 }
@@ -148,10 +158,15 @@
     --warning-bg: oklch(0.27 0.04 75);
     --info-fg: oklch(0.75 0.03 260);
     --info-bg: oklch(0.26 0.012 260);
-    --code-keyword: oklch(0.77 0.11 350);
-    --code-string: oklch(0.79 0.08 185);
-    --code-number: oklch(0.81 0.09 65);
-    --code-name: oklch(0.77 0.09 250);
+    --code-keyword: oklch(0.77 0.13 350);
+    --code-string: oklch(0.8 0.12 145);
+    --code-escape: oklch(0.86 0.12 100);
+    --code-number: oklch(0.81 0.11 60);
+    --code-function: oklch(0.77 0.115 250);
+    --code-type: oklch(0.81 0.095 195);
+    --code-property: oklch(0.8 0.085 25);
+    --code-meta: oklch(0.78 0.115 305);
+    --code-operator: oklch(0.8 0.05 235);
     --shadow-floating: 0 8px 24px oklch(0 0 0 / 0.45), 0 1px 3px oklch(0 0 0 / 0.3);
 }
 

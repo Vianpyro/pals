@@ -4,9 +4,8 @@ import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from "
 import { Annotation, Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { closeSearchPanel } from "@codemirror/search";
-import { classHighlighter } from "@lezer/highlight";
 import { StyleModule } from "style-mod";
-import { loadLanguage } from "./highlight.ts";
+import { HIGHLIGHTERS, loadLanguage } from "./highlight.ts";
 import type { Translate } from "./i18n.ts";
 import { searchWith } from "./search.ts";
 
@@ -100,7 +99,7 @@ export function openEditor(parent: HTMLElement, { t, source, language, labelledB
             indentUnit.of("    "),
             indentOnInput(),
             bracketMatching(),
-            syntaxHighlighting(classHighlighter),
+            HIGHLIGHTERS.map((highlighter) => syntaxHighlighting(highlighter)),
             grammar.of([]),
             theme,
             EditorState.phrases.of({ "Selection deleted": t("editor.deleted") }),

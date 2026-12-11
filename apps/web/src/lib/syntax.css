@@ -1,27 +1,38 @@
-/* The classes of @lezer/highlight's classHighlighter, in the editor and in code blocks. What has no rule stays --text-1. */
-.tok-keyword,
-.tok-meta {
+/* One colour per role of highlight.ts, in the editor and in code blocks. Variables and punctuation stay --text-1. */
+.tok-keyword {
     color: var(--code-keyword);
 }
 
-.tok-string,
-.tok-string2 {
+.tok-string {
     color: var(--code-string);
 }
 
-.tok-number,
-.tok-bool,
-.tok-atom,
-.tok-literal {
+.tok-escape {
+    color: var(--code-escape);
+}
+
+.tok-number {
     color: var(--code-number);
 }
 
-.tok-typeName,
-.tok-className,
-.tok-namespace,
-.tok-macroName,
-.tok-definition {
-    color: var(--code-name);
+.tok-function {
+    color: var(--code-function);
+}
+
+.tok-type {
+    color: var(--code-type);
+}
+
+.tok-property {
+    color: var(--code-property);
+}
+
+.tok-meta {
+    color: var(--code-meta);
+}
+
+.tok-operator {
+    color: var(--code-operator);
 }
 
 .tok-comment {

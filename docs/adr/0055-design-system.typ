@@ -37,7 +37,7 @@ Several constraints are fixed elsewhere:
 - 30 %: secondary surfaces and structure (`--surface-2` for sidebars, panels and inputs, `--surface-3` for hover and neutral selection, borders, secondary text).
 - 10 %: one accent, blue, for the primary action, focus and selection. At most one accent-filled element per view, so the primary action stands out (the Von Restorff effect).
 - Run statuses form a separate semantic layer, outside the rule: success, danger, warning and info families, low in chroma. A verdict maps to a family and an icon; it is never shown by colour alone. The accent is never green, red or amber.
-- Code has four colours of its own, outside the rule too (`--code-keyword`, `--code-string`, `--code-number`, `--code-name`), the same in the editor and in statements; comments take the secondary text colour. They only help to read: nothing is said by them alone.
+- Code is the exception to this sobriety: it has to be read, so each role has a colour of its own, outside the rule too: keywords, strings, escapes, numbers and constants, functions, types, properties, annotations and macros, operators (`--code-*`). Variables and punctuation keep the text colour, comments the secondary one. The palette is the same in the editor and in statements, and a function has one colour where it is defined and where it is called, as far as the grammar of the language tells. They only help to read: nothing is said by them alone.
 
 *Themes.* Tokens are declared for light under `:root`, for dark under `prefers-color-scheme: dark` unless the page is forced to light, and under an explicit `data-theme`. Selectors are used rather than `light-dark()`, which older WebKit versions in SEB lack.
 
@@ -105,6 +105,7 @@ Several constraints are fixed elsewhere:
   [D16], [Dependencies], [No animation or component library], [Size budget, CSP, fewer packages to audit], [Interview], [2026-12-09],
   [D17], [Exercise screen], [Fills the window; results folded until a submission; one pane can take all the room], [Submitting and the verdict stay in sight; two scroll bars fewer to tell apart], [User request], [2026-12-11],
   [D18], [Results beside the code], [When the code is alone, and on 21:9 screens; under it everywhere else], [Uses the dimension that abounds; three columns are too narrow on a laptop], [Interview], [2026-12-11],
+  [D19], [Colours of code], [One per role, nine instead of four; the rest of the interface stays sober], [Code has to be readable, not sober: functions and properties had no colour], [User request], [2026-12-11],
 )
 
 === Dependency Graph & Implementation Order

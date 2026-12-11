@@ -48,7 +48,7 @@ function contrast(tokens: Map<string, string>, front: string, back: string): num
 
 const surfaces = ["--surface-0", "--surface-1", "--surface-2", "--surface-3"];
 const families = ["success", "danger", "warning", "info"];
-const syntax = ["keyword", "string", "number", "name"].map((role) => `--code-${role}`);
+const syntax = ["keyword", "string", "escape", "number", "function", "type", "property", "meta", "operator"].map((role) => `--code-${role}`);
 const texts = ["--text-1", "--text-2", "--accent-text", ...syntax, ...families.map((family) => `--${family}-fg`)];
 
 const pairs: [string, string, number][] = [
@@ -75,6 +75,20 @@ for (const [theme, tokens] of Object.entries(themes)) {
         assert.deepEqual(failures, []);
     });
 }
+
+test("no two colours of code are taken for one another", () => {
+    for (const [theme, tokens] of Object.entries(themes)) {
+        const lab = ["--text-1", "--text-2", ...syntax].map((name) => {
+            const [l, c, h] = oklch(tokens.get(name));
+            return { name, at: [l, c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)] };
+        });
+        for (const [index, one] of lab.entries())
+            for (const other of lab.slice(index + 1)) {
+                const apart = Math.hypot(...one.at.map((value, axis) => value - other.at[axis]));
+                assert.ok(apart > 0.04, `${theme}: ${one.name} and ${other.name}, ${apart.toFixed(3)} apart`);
+            }
+    }
+});
 
 test("dark theme is the same for the system preference and an explicit choice", () => {
     assert.deepEqual(darkBySystem, darkByChoice);

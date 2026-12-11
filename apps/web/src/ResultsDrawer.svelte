@@ -44,8 +44,8 @@
     } = $props();
 
     const TABS = [
-        { name: "latest", label: "run.title" },
-        { name: "history", label: "exercise.history" },
+        { name: "latest", label: "run.title", icon: "list-checks" },
+        { name: "history", label: "exercise.history", icon: "history" },
     ] as const;
 
     const id = $props.id();
@@ -72,7 +72,7 @@
 <section class="drawer" class:open aria-label={t("drawer.title")}>
     <div class="bar">
         <div class="tabs" role="tablist" aria-label={t("drawer.title")} bind:this={tabs}>
-            {#each TABS as { name, label } (name)}
+            {#each TABS as { name, label, icon } (name)}
                 <button
                     type="button"
                     class="press"
@@ -82,8 +82,10 @@
                     aria-controls={open ? `${id}-body` : undefined}
                     tabindex={name === tab ? 0 : -1}
                     onclick={() => choose(name)}
-                    onkeydown={press}>{t(label)}</button
+                    onkeydown={press}
                 >
+                    <Icon name={icon} />{t(label)}
+                </button>
             {/each}
         </div>
         <p class="verdict" role="status">
@@ -160,6 +162,9 @@
 
     /* Concentric: the drawer's radius minus the bar's padding and the border */
     [role="tab"] {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
         height: var(--size-control);
         padding: 0 var(--space-2);
         border: 0;
@@ -199,6 +204,13 @@
             flex-basis: 100%;
             order: 1;
             padding: 0 var(--space-2) var(--space-1);
+        }
+    }
+
+    /* The names alone fill the bar */
+    @container drawer (width < 420px) {
+        [role="tab"] > :global(.icon) {
+            display: none;
         }
     }
 
