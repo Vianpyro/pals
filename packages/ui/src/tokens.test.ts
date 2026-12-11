@@ -62,6 +62,8 @@ const pairs: [string, string, number][] = [
     ["--accent-fg", "--accent-hover", 4.5],
     ["--accent-text", "--accent-subtle", 4.5],
     ["--text-1", "--accent-subtle", 4.5],
+    // Code in a search match
+    ...["--text-2", ...syntax].map((text): [string, string, number] => [text, "--accent-subtle", 4.5]),
 ];
 
 for (const [theme, tokens] of Object.entries(themes)) {

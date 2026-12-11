@@ -133,3 +133,79 @@ test("a long program is accessible and scrolls inside its frame", async ({ page 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
     await expectAccessible(page);
 });
+
+test.describe("search", () => {
+    const panel = (page) => page.getByRole("search", { name: "Rechercher dans le code" });
+    const find = (page) => panel(page).getByRole("textbox", { name: "Rechercher" });
+    const count = (page) => panel(page).getByRole("status");
+    const press = (page, name) => panel(page).getByRole("button", { name, exact: true }).click();
+
+    test("finds what is far off screen, and never submits the code", async ({ page }) => {
+        let submitted = 0;
+        await page.route("**/api/submissions", (route) => {
+            submitted++;
+            return route.fulfill({ status: 422 });
+        });
+        await openDraft(page, `${"pass\n".repeat(400)}needle = 1\nNEEDLE = 2\n`);
+        await expect(editor(page).getByText("needle")).toHaveCount(0);
+        await editor(page).press("ControlOrMeta+f");
+        await expect(find(page)).toBeFocused();
+        await page.keyboard.type("needle");
+        await expect(count(page)).toHaveText("2 résultats");
+        await page.keyboard.press("Enter");
+        await expect(count(page)).toHaveText("1 sur 2");
+        await expect(editor(page).getByText("needle", { exact: true })).toBeInViewport();
+        await page.keyboard.press("Enter");
+        await expect(count(page)).toHaveText("2 sur 2");
+        await page.keyboard.press("Shift+Enter");
+        await expect(count(page)).toHaveText("1 sur 2");
+
+        await page.keyboard.press("Escape");
+        await expect(panel(page)).toHaveCount(0);
+        await focused(page);
+        await page.keyboard.type("pin");
+        await expect(lines(page).filter({ hasText: "pin = 1" })).toHaveCount(1);
+        expect(submitted).toBe(0);
+    });
+
+    test("renames a variable and nothing else, saves it, and undoes it at once", async ({ page }) => {
+        const code = "n = 1\nN = min(n, 2)\nprint('non', n)";
+        const saves = await openDraft(page, code);
+        await editor(page).press("ControlOrMeta+f");
+        await press(page, "Remplacer…");
+        await press(page, "Respecter la casse");
+        await press(page, "Mot entier");
+        await find(page).fill("n");
+        await expect(count(page)).toHaveText("3 résultats");
+        await panel(page).getByRole("textbox", { name: "Remplacer par" }).fill("total");
+        await press(page, "Tout remplacer");
+        await expect.poll(() => saves.at(-1)).toBe("total = 1\nN = min(total, 2)\nprint('non', total)");
+        await expect(count(page)).toHaveText("Aucun résultat");
+        await editor(page).press("ControlOrMeta+z");
+        await expect.poll(() => saves.at(-1)).toBe(code);
+    });
+
+    test("replaces one match at a time, with Enter", async ({ page }) => {
+        const saves = await openDraft(page, "a\na\na");
+        await editor(page).press("ControlOrMeta+f");
+        await page.keyboard.type("a");
+        await page.keyboard.press("Enter");
+        await press(page, "Remplacer…");
+        await panel(page).getByRole("textbox", { name: "Remplacer par" }).fill("b");
+        const first = await count(page).textContent();
+        expect(first).toMatch(/^\d sur 3$/);
+        await page.keyboard.press("Enter");
+        await expect(count(page)).toHaveText(/ sur 2$/);
+        await expect.poll(() => saves.at(-1)?.replace(/[^b]/g, "")).toBe("b");
+    });
+
+    test("Escape in the code closes it, and Tab then leaves", async ({ page }) => {
+        await openDraft(page, "pass");
+        await editor(page).press("ControlOrMeta+f");
+        await editor(page).focus();
+        await page.keyboard.press("Escape");
+        await expect(panel(page)).toHaveCount(0);
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("button", { name: "Soumettre" })).toBeFocused();
+    });
+});

@@ -209,6 +209,17 @@ export const SCREENS = {
         await expect(page.getByRole("table")).toBeVisible();
         await expect(page.getByLabel("Code Python")).toBeVisible();
     },
+    "exercise-search": async (page) => {
+        await SCREENS.exercise(page);
+        await page.getByLabel("Code Python").fill("n = int(input())\nfor i in range(n):\n    print(n - i)  # N, puis n - 1\n");
+        await page.getByLabel("Code Python").press("ControlOrMeta+f");
+        await page.getByRole("button", { name: "Remplacer…" }).click();
+        await page.getByRole("button", { name: "Mot entier" }).click();
+        await page.getByRole("textbox", { name: "Rechercher" }).fill("n");
+        await page.getByRole("textbox", { name: "Rechercher" }).press("Enter");
+        await expect(page.getByRole("search").getByRole("status")).toHaveText(/^\d sur 5$/);
+        await expect(page.getByText("Brouillon enregistré.")).toBeVisible();
+    },
     "exercise-passed": async (page) => {
         await openJudged(page, run("latest", { state: "done", passed: true }), [
             ["case", output(0, "passed", "8\n")],

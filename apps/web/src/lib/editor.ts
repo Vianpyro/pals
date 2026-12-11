@@ -3,9 +3,12 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { Annotation, Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { closeSearchPanel } from "@codemirror/search";
 import { classHighlighter } from "@lezer/highlight";
 import { StyleModule } from "style-mod";
 import { loadLanguage } from "./highlight.ts";
+import type { Translate } from "./i18n.ts";
+import { searchWith } from "./search.ts";
 
 // CodeMirror writes its styles in a <style>, which the CSP refuses; adopted sheets are allowed. It adopts them by
 // itself only in a shadow root, where Chrome on Android loses the cursor and types backwards.
@@ -25,14 +28,13 @@ StyleModule.mount = (root, modules) => {
 };
 
 export type EditorOptions = {
+    t: Translate;
     source: string;
     /** As loadLanguage reads it */
     language: string;
     /** Ids of the elements that name and describe it */
     labelledBy: string;
     describedBy: string;
-    /** Told to screen readers when a selection is deleted */
-    deleted: string;
     /** What was typed, pasted or undone; never what show() put there */
     onEdit: (source: string) => void;
     onSubmit: () => void;
@@ -66,6 +68,7 @@ const leaveWithTab = [
         {
             key: "Escape",
             run: (view) => {
+                closeSearchPanel(view);
                 view.setTabFocusMode(Number.POSITIVE_INFINITY);
                 return true;
             },
@@ -74,7 +77,7 @@ const leaveWithTab = [
     EditorView.domEventHandlers({ blur: (_, view) => view.setTabFocusMode(false) }),
 ];
 
-export function openEditor(parent: HTMLElement, { source, language, labelledBy, describedBy, deleted, onEdit, onSubmit }: EditorOptions): Editor {
+export function openEditor(parent: HTMLElement, { t, source, language, labelledBy, describedBy, onEdit, onSubmit }: EditorOptions): Editor {
     const submit = () => {
         onSubmit();
         return true;
@@ -90,6 +93,7 @@ export function openEditor(parent: HTMLElement, { source, language, labelledBy, 
                 { key: "Meta-Enter", run: submit },
             ]),
             leaveWithTab,
+            searchWith(t),
             keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
             history(),
             lineNumbers(),
@@ -99,7 +103,7 @@ export function openEditor(parent: HTMLElement, { source, language, labelledBy, 
             syntaxHighlighting(classHighlighter),
             grammar.of([]),
             theme,
-            EditorState.phrases.of({ "Selection deleted": deleted }),
+            EditorState.phrases.of({ "Selection deleted": t("editor.deleted") }),
             // A tabindex says to checkers and older browsers what contenteditable implies: the keyboard scrolls it
             EditorView.contentAttributes.of({ tabindex: "0", "aria-labelledby": labelledBy, "aria-describedby": describedBy, "aria-required": "true" }),
             EditorView.updateListener.of(({ docChanged, transactions, state }) => {

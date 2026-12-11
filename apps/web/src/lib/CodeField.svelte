@@ -30,11 +30,11 @@
     const open = (frame: HTMLElement) =>
         untrack(() => {
             const opened = openEditor(frame, {
+                t,
                 source: source ?? "",
                 language,
                 labelledBy: `${id}-label`,
                 describedBy: `${id}-leave ${describedBy}`,
-                deleted: t("editor.deleted"),
                 onEdit: (typed) => {
                     source = typed;
                     onedit(typed);
@@ -111,7 +111,8 @@
         resize: none;
     }
 
-    .frame:focus-within {
+    /* The code's focus: the search panel's fields show their own */
+    .frame:has(:global(.cm-content:focus)) {
         outline: var(--focus-width) solid var(--focus-ring);
         outline-offset: var(--focus-offset);
     }
