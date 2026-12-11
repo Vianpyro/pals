@@ -9,13 +9,21 @@
 
 <style>
     pre {
-        max-height: 14lh;
+        max-height: var(--code-height, 14lh);
         margin: 0;
         padding: var(--space-2);
         overflow: auto;
         border: var(--border-width) solid var(--border);
         border-radius: var(--radius-sm);
         background: var(--surface-1);
+        font-size: var(--text-ui);
         line-height: var(--leading-code);
+        overflow-wrap: normal;
+        tab-size: 4;
+    }
+
+    /* Inside: a scrolling box around it would cut it */
+    pre:focus-visible {
+        outline-offset: calc(-1 * var(--focus-width));
     }
 </style>

@@ -9,6 +9,7 @@
     import Badge from "./lib/Badge.svelte";
     import Button from "./lib/Button.svelte";
     import CodeField from "./lib/CodeField.svelte";
+    import Markdown from "./lib/Markdown.svelte";
     import RowList from "./lib/RowList.svelte";
     import SplitPane from "./lib/SplitPane.svelte";
     import { runLook } from "./lib/badges.ts";
@@ -177,8 +178,7 @@
     {#snippet start()}
         <section class="statement" aria-labelledby="exercise-title" {@attach scrollable(statement)}>
             <h1 id="exercise-title">{title}</h1>
-            <!-- Text, never HTML: the statement comes from untrusted content (ADR-0023) -->
-            <p>{statement}</p>
+            <Markdown source={statement} />
         </section>
     {/snippet}
     {#snippet end()}
@@ -247,14 +247,9 @@
 </SplitPane>
 
 <style>
-    /* The text, not its pane: a longer line is hard to follow to the next one */
-    .statement p {
-        max-width: var(--measure);
-        margin: 0;
-        font-size: var(--text-statement);
-        line-height: var(--leading-statement);
-        white-space: pre-wrap;
-        overflow-wrap: break-word;
+    /* A formula never wraps: a long one scrolls here, not the page */
+    .statement {
+        overflow-x: auto;
     }
 
     @media (width >= 60rem) {

@@ -16,6 +16,34 @@ const CASES = [
     { title: "Deux entiers négatifs", input: "-3 -5\n", expected: "-8\n" },
 ];
 
+// Everything the grammar holds, and what must stay text
+const STATEMENT = `Lire deux entiers. Un **mot important**, un *terme* et du code : \`int *p\`, dans \`#include <stdio.h>\`.
+Le pointeur *a et le pointeur *b restent écrits ainsi, comme <salutation>.
+
+## Contraintes
+
+- chaque entier est au moins $-2^{62}$ et strictement inférieur à $2^{62}$ ;
+- la sortie tient sur une ligne :
+  1. le signe, s'il est négatif ;
+  2. la valeur $\\lvert a + b \\rvert$, sans espace.
+
+Les racines de $a x^2 + b x + c = 0$ sont $\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$, en $O(n \\log n)$.
+
+\`\`\`c
+int somme(int a, int b)
+{
+    return a + b; /* un commentaire assez long pour dépasser la largeur du volet de l'énoncé, même sur un grand écran */
+}
+\`\`\`
+
+### Exemples
+
+| Appel | Résultat |
+|---|---|
+| \`printf("%d\\n", somme(3, 5));\` | \`8\` |
+| \`printf("%d\\n", somme(-3, -5) || 0);\` | \`-8\`, le signe **compris** |
+`;
+
 const run = (id, status) => ({ id, kind: "check", enqueued_at: "2026-09-14T13:30:00Z", ...status });
 const output = (position, verdict, actual) => ({ run: "latest", position, kind: "output", verdict, actual, truncated: false });
 
@@ -172,6 +200,13 @@ export const SCREENS = {
     },
     exercise: async (page) => {
         await openSumWithFakeApi(page);
+        await expect(page.getByLabel("Code Python")).not.toHaveAttribute("readonly");
+    },
+    "exercise-statement": async (page) => {
+        await fakeApi(page);
+        await page.route(`${EXERCISE}/statement`, (route) => route.fulfill({ body: STATEMENT }));
+        await openSum(page);
+        await expect(page.getByRole("table")).toBeVisible();
         await expect(page.getByLabel("Code Python")).not.toHaveAttribute("readonly");
     },
     "exercise-passed": async (page) => {

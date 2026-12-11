@@ -1222,7 +1222,7 @@ A programming statement contains text, code, formulas and sometimes tables, figu
   columns: (2.4cm, 1fr, 1fr, 1fr),
   stroke: 0.5pt,
   [], [*Markdown*], [*Typst*], [*LaTeX*],
-  [Use], [Default, the vast majority of statements], [Tables, diagrams, figures, multi-page layout], [Instructors who write LaTeX; exercise statements only],
+  [Use], [Default, the vast majority of statements], [Diagrams, figures, complex tables, multi-page layout], [Instructors who write LaTeX; exercise statements only],
   [Rendering], [In the browser, at display time], [At publication time, in a container], [At publication time, by pandoc in a container],
   [Delivered], [Source text], [HTML, with light and dark SVG as fallback], [HTML and MathML],
   [Accessibility], [Full], [Reduced for SVG], [Full],
@@ -1231,7 +1231,7 @@ A programming statement contains text, code, formulas and sometimes tables, figu
 
 == Markdown <arch-markdown>
 
-Markdown is rendered client-side by a deliberately restricted grammar: paragraphs, headings, lists, inline code, highlighted code blocks and emphasis. A general-purpose library is not used.
+Markdown is rendered client-side by a deliberately restricted grammar: paragraphs, headings, lists, tables, inline code, code blocks and emphasis. A general-purpose library is not used. Tables are simple ones, one line per row: a first course's statements use them to pair calls with results. Code blocks are highlighted with the code editor's grammars once it is in place (#adr("0034")).
 
 This decision stems from two observations made in CTester:
 
@@ -1242,13 +1242,17 @@ This decision stems from two observations made in CTester:
   Emphasis is only recognized when the delimiter touches a word on the inner side and is separated from the text on the outer side. The underscore `_` is not an emphasis syntax, since it appears in most identifiers.
 ]
 
-Formulas are explicitly delimited by `$…$` and converted to native #ext("mathml")[MathML]. The browser draws them without any library or external font, which requires no exception to the #ext("csp")[content security policy] (CSP).
+Formulas are explicitly delimited by `$…$`, written in a subset of LaTeX, and converted to native #ext("mathml")[MathML]. The browser draws them without any library or external font, which requires no exception to the #ext("csp")[content security policy] (CSP).
 
 #decision[
   A formula is never guessed. In C, `z/4` is an integer division and not a fraction, and a fraction bar would teach the opposite. A formula that does not parse is displayed as inline code, never as an error.
+
+  LaTeX is the only notation, the one #adr("0028") and #adr("0029") already produce. Typst's is not accepted beside it: `x_10` or `pi` mean different things in each. What would be misread is refused, such as a name without its backslash or an index of several characters without braces.
 ]
 
-Markdown content comes from the course's content repository, which is untrusted (#adr("0023")). The grammar has no raw HTML and no links, and any HTML output is built from escaped fragments.
+A heading of the statement sits below the exercise's title, which comes from its manifest (#adr("0048")): the statement does not repeat it.
+
+Markdown content comes from the course's content repository, which is untrusted (#adr("0023")). The grammar has no raw HTML and no links, and the page is built from parsed nodes, never from HTML.
 
 #hypothesis[
   Content written by students (forum, discussions) requires a different pipeline: escaping before parsing and allow-list sanitization on every display. The two pipelines must not be merged.
