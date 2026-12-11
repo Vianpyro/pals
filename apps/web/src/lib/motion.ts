@@ -15,6 +15,9 @@ export function staggerDelays(count: number, step: number, duration: number): nu
 
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
+// The build writes 120ms as .12s
+export const milliseconds = (time: string) => parseFloat(time) * (time.endsWith("ms") ? 1 : 1000);
+
 const staggered = new Set<string>();
 
 /**
@@ -27,10 +30,10 @@ export const stagger =
         if (staggered.has(name)) return;
         staggered.add(name);
         if (prefersReducedMotion.current) return;
-        const duration = parseFloat(token("--dur-fast"));
+        const duration = milliseconds(token("--dur-fast"));
         const easing = token("--ease-out");
         const items = [...list.children];
-        staggerDelays(items.length, parseFloat(token("--stagger-step")), duration).forEach((delay, index) =>
+        staggerDelays(items.length, milliseconds(token("--stagger-step")), duration).forEach((delay, index) =>
             items[index].animate([{ opacity: 0, transform: "translateY(8px)" }], { duration, delay, easing, fill: "backwards" }),
         );
     };

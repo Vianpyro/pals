@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changed, staggerDelays } from "./motion.ts";
+import { changed, milliseconds, staggerDelays } from "./motion.ts";
 
 test("a short list staggers one step apart", () => {
     assert.deepEqual(staggerDelays(4, 30, 120), [0, 30, 60, 90]);
@@ -14,6 +14,12 @@ test("a longer list tightens its steps to end within 300 ms", () => {
 
 test("past 12 items, a list does not stagger", () => {
     assert.deepEqual(staggerDelays(13, 30, 120), []);
+});
+
+test("a duration reads the same before and after the build shortens it", () => {
+    assert.equal(milliseconds("120ms"), 120);
+    assert.equal(milliseconds(".12s"), 120);
+    assert.equal(milliseconds("0s"), 0);
 });
 
 test("a change in place tints, a first render or the same value does not", () => {
