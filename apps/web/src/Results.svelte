@@ -93,7 +93,7 @@
                     {#each COLUMNS as { column, label } (column)}
                         {@const direction = order.column === column ? order.direction : undefined}
                         <th scope="col" class={column} aria-sort={direction}>
-                            <button type="button" onclick={() => (order = reorder(order, column))}>
+                            <button type="button" class="press" onclick={() => (order = reorder(order, column))}>
                                 {t(label)}
                                 <Icon name={direction ? SORT_ICONS[direction] : "chevrons-up-down"} size="small" />
                             </button>
@@ -172,7 +172,7 @@
     th,
     td {
         height: var(--size-row);
-        padding: 0 var(--space-2);
+        padding: var(--space-1) var(--space-2);
         text-align: start;
     }
 

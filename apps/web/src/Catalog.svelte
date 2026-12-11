@@ -51,8 +51,10 @@
                 <button type="button" class="main" disabled={!entry.open} onclick={() => onOpen(entry)}>
                     {entry.title}
                 </button>
-                <span class="date">{date(state)}</span>
-                <Badge family={badge.family} icon={badge.icon} label={t(badge.label)} />
+                <span class="meta">
+                    <span class="date">{date(state)}</span>
+                    <Badge family={badge.family} icon={badge.icon} label={t(badge.label)} />
+                </span>
                 {#if onResults}
                     <Button variant="ghost" icon="table" aria-label={t("catalog.resultsOf", { title: entry.title })} onclick={() => onResults(entry)}>
                         {t("catalog.results")}
@@ -69,9 +71,27 @@
         color: var(--text-2);
     }
 
+    .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-1) var(--space-3);
+    }
+
     .date {
         color: var(--text-2);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
+    }
+
+    /* A line of its own under the title, the status first: every row reads the same, whatever its length */
+    @media (width < 40rem) {
+        .meta {
+            order: 1;
+            flex: 1 0 100%;
+            flex-direction: row-reverse;
+            justify-content: flex-end;
+            padding: 0 0 var(--space-2) var(--space-3);
+        }
     }
 </style>

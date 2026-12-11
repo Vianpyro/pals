@@ -63,7 +63,7 @@
     let sending = $state(false);
     // Read-only until the server's copy arrives, which would replace anything typed before
     let loading = $state(true);
-    let draftState = $state<SaveState>({ kind: "saved" });
+    let draftState = $state<SaveState>({ kind: "blank" });
     let saver: Autosave | undefined;
     let form: HTMLFormElement;
 
@@ -107,6 +107,7 @@
         // Without the server's copy, from revision 0: a save over the one it holds then shows both (ADR-0038)
         const start: Draft = outcome.ok ? outcome.value : { revision: 0, work: null };
         source = sourceOf(start.work);
+        if (start.work) draftState = { kind: "saved" };
         saver = new Autosave(start, (write) => saveDraft(space, activity, id, write), showDraftState);
         loading = false;
     }
@@ -222,21 +223,23 @@
                 {submitted}
             />
 
-            <section class="history" aria-labelledby="history-title">
-                <h2 id="history-title">{t("exercise.history")}</h2>
-                {#if historyProblem}<Alert text={historyProblem} />{/if}
-                {#if shown.length > 0}
-                    <RowList items={shown} key={(run) => run.id} labelledBy="history-title" name="history:{activity}:{id}">
-                        {#snippet row(run)}
-                            {@const look = runLook(run)}
-                            <span class="run" {@attach changed(run.state)}>
-                                <span class="label"><Badge family={look.family} icon={look.icon} label={runLabel(t, run)} /></span>
-                                <time datetime={run.enqueued_at}>{t("exercise.runAt", { at: new Date(run.enqueued_at) })}</time>
-                            </span>
-                        {/snippet}
-                    </RowList>
-                {/if}
-            </section>
+            {#if shown.length > 0 || historyProblem}
+                <section class="history" aria-labelledby="history-title">
+                    <h2 id="history-title">{t("exercise.history")}</h2>
+                    {#if historyProblem}<Alert text={historyProblem} />{/if}
+                    {#if shown.length > 0}
+                        <RowList items={shown} key={(run) => run.id} labelledBy="history-title" name="history:{activity}:{id}">
+                            {#snippet row(run)}
+                                {@const look = runLook(run)}
+                                <span class="run" {@attach changed(run.state)}>
+                                    <span class="label"><Badge family={look.family} icon={look.icon} label={runLabel(t, run)} /></span>
+                                    <time datetime={run.enqueued_at}>{t("exercise.runAt", { at: new Date(run.enqueued_at) })}</time>
+                                </span>
+                            {/snippet}
+                        </RowList>
+                    {/if}
+                </section>
+            {/if}
         </div>
     {/snippet}
 </SplitPane>

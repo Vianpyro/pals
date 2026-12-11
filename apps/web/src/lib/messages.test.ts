@@ -29,6 +29,13 @@ test("a judged run says whether it passed", () => {
     assert.equal(runLabel(t, { state: "done", passed: false }), "run.label.notPassed");
 });
 
+test("a run whose code was not built does not blame the tests", () => {
+    const failed = { state: "done", passed: false } as const;
+    assert.equal(runText(t, failed, { run: "r", outcome: "failed", diagnostics: "", truncated: false }), "run.notBuilt");
+    assert.equal(runText(t, failed, { run: "r", outcome: "timed-out" }), "run.notBuilt");
+    assert.equal(runText(t, failed, { run: "r", outcome: "built", diagnostics: "", truncated: false }), "run.notPassed");
+});
+
 test("a state the API added after this page shows the fallback text", () => {
     const newer = { state: "cancelled" } as unknown as Parameters<typeof runText>[1];
     assert.equal(runText(t, newer), "run.unknown");
@@ -60,6 +67,7 @@ test("a build outcome the API added after this page shows the fallback text", ()
 });
 
 test("a draft is saved, being saved, or not saved whatever the reason", () => {
+    assert.equal(saveText(t, { kind: "blank" }), "");
     assert.equal(saveText(t, { kind: "saved" }), "draft.saved");
     assert.equal(saveText(t, { kind: "pending" }), "draft.saving");
     assert.equal(saveText(t, { kind: "failed", failure: { kind: "unreachable" } }), "draft.notSaved");

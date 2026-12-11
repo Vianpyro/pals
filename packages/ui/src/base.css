@@ -71,3 +71,9 @@ textarea {
     font: inherit;
     color: inherit;
 }
+
+input,
+select,
+textarea {
+    font-size: var(--text-field);
+}

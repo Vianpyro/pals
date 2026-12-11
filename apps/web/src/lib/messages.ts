@@ -21,15 +21,19 @@ export const isSignedOut = (failure: Failure) => failure.kind === "status" && fa
 /** A failure that may pass on its own: no answer, or the server's fault. Not a refusal. */
 export const isTransient = (failure: Failure) => failure.kind === "unreachable" || failure.status >= 500;
 
-/** A run's status in words. A state added to the API after this page shows the fallback (spec D22). */
-export function runText(t: Translate, status: RunStatus): string {
+/**
+ * A run's status in words, with its build if one was reported: code that was not built ran no test.
+ * A state added to the API after this page shows the fallback (spec D22).
+ */
+export function runText(t: Translate, status: RunStatus, build?: BuildResult): string {
     switch (status.state) {
         case "waiting":
             return t("run.waiting");
         case "running":
             return t("run.running");
         case "done":
-            return t(status.passed ? "run.passed" : "run.notPassed");
+            if (status.passed) return t("run.passed");
+            return t(build && build.outcome !== "built" ? "run.notBuilt" : "run.notPassed");
         case "replaced":
             return t("run.replaced");
         case "failed":
@@ -92,6 +96,8 @@ export function caseText(t: Translate, verdict: CaseResult["verdict"]): string {
 /** Whether the draft is saved, beside the editor. Why it is not goes to the status line. */
 export function saveText(t: Translate, state: SaveState): string {
     switch (state.kind) {
+        case "blank":
+            return "";
         case "saved":
             return t("draft.saved");
         case "pending":

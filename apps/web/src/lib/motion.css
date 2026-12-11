@@ -1,5 +1,20 @@
 /* The CSS half of motion.ts (ADR-0055) */
 
+/* Anticipation: the press answers at once, before the action does (Doherty) */
+:where(.press) {
+    transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.press:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .press:active:not(:disabled) {
+        transform: none;
+    }
+}
+
 /* Change highlight (changed): a layer between the element's background and its content, whose
    opacity fades over 1 s. :where() lets the element's own position win. A row's layer would become a
    cell of its own, so a row tints each of its cells. */

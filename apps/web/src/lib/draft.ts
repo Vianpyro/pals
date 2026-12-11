@@ -13,6 +13,8 @@ export const IDLE_MS = 2000;
 export const MAX_MS = 10_000;
 
 export type SaveState =
+    /** Nothing written yet, here or on the server */
+    | { kind: "blank" }
     | { kind: "saved" }
     /** Typed and not yet acknowledged */
     | { kind: "pending" }

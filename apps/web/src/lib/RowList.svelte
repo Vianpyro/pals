@@ -59,11 +59,15 @@
         }
     }
 
+    .row:has(:global(.main:enabled:active)) {
+        background: var(--surface-3);
+    }
+
     .row :global(.main) {
         flex: 1 1 12rem;
         align-self: stretch;
         min-height: var(--size-row);
-        padding: 0 var(--space-3);
+        padding: var(--space-1) var(--space-3);
         border: 0;
         border-radius: inherit;
         background: none;

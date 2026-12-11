@@ -11,6 +11,7 @@
     import type { IconName } from "./lib/icons.ts";
     import type { Translate } from "./lib/i18n.ts";
     import { buildText, caseText, runText } from "./lib/messages.ts";
+    import { reveal } from "./lib/scrollable.ts";
     import { firstFailure, pipeline, visibleCount, type StepState } from "./lib/pipeline.ts";
 
     // The newest run: its steps, then what each visible test gave (ADR-0030)
@@ -83,7 +84,7 @@
             {@const look = runLook(run)}
             {#key `${run.id} ${run.state}`}
                 <span class="state {look.family}" class:peak={run.id === submitted && isPeak(run)}>
-                    <Icon name={look.icon} />{runText(t, run)}
+                    <Icon name={look.icon} />{runText(t, run, build)}
                 </span>
             {/key}
         {:else}
@@ -127,6 +128,7 @@
                 {@const look = caseLook(each.verdict)}
                 <button
                     type="button"
+                    class="press"
                     role="tab"
                     id="{id}-tab-{each.position}"
                     aria-selected={position === index}
@@ -134,6 +136,7 @@
                     tabindex={position === index ? 0 : -1}
                     onclick={() => pick(position)}
                     onkeydown={press}
+                    {@attach reveal(position === index, results.length)}
                 >
                     <span class="look {look.family}"><Icon name={look.icon} size="small" /></span>{caseName(each)}
                 </button>
@@ -351,6 +354,17 @@
         grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
         gap: var(--space-3);
         margin: 0;
+    }
+
+    /* Two columns: the expected output and the student's side by side, what comes before on its own line */
+    @media (width < 40rem) {
+        dl {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        dl > :first-child:nth-last-child(odd) {
+            grid-column: 1 / -1;
+        }
     }
 
     dt {

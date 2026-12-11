@@ -25,7 +25,7 @@
     } = $props();
 </script>
 
-<button class="button {variant}" {type} {disabled} {onclick} aria-label={label}>
+<button class="button press {variant}" {type} {disabled} {onclick} aria-label={label}>
     {#if icon}<Icon name={icon} />{/if}
     <span class="label">{@render children()}</span>
 </button>
@@ -46,11 +46,6 @@
             background-color var(--dur-fast) ease,
             color var(--dur-fast) ease,
             transform var(--dur-fast) var(--ease-out);
-    }
-
-    /* Anticipation: the press answers at once, before the action does (Doherty) */
-    .button:active:not(:disabled) {
-        transform: scale(0.97);
     }
 
     .button:disabled {
@@ -85,12 +80,6 @@
         .ghost:hover:not(:disabled) {
             background: var(--surface-3);
             color: var(--text-1);
-        }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .button:active:not(:disabled) {
-            transform: none;
         }
     }
 </style>

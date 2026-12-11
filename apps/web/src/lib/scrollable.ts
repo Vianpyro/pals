@@ -1,6 +1,20 @@
 import type { Attachment } from "svelte/attachments";
 
 /**
+ * Brings the chosen item of a horizontal strip into it, again when its `length` changes: scroll snap
+ * would go back to the start. Not scrollIntoView, which would scroll the page too.
+ */
+export const reveal =
+    (chosen: boolean, length: number): Attachment<HTMLElement> =>
+    (item) => {
+        void length;
+        const strip = item.parentElement;
+        if (!chosen || !strip) return;
+        const [seen, box] = [strip.getBoundingClientRect(), item.getBoundingClientRect()];
+        if (box.left < seen.left || box.right > seen.right) strip.scrollLeft += box.left - seen.left;
+    };
+
+/**
  * A box that overflows takes focus, so the keyboard can scroll it: Chromium does this by itself,
  * WebKit does not. `content` is what it shows, so that it is measured again when that changes.
  */

@@ -10,7 +10,7 @@
 }
 
 .demo p {
-    max-width: 110ch;
+    max-width: var(--measure);
     margin: 0;
 }
 

@@ -248,7 +248,7 @@
                                 <Icon name="chevron-right" size="small" />
                                 {#if crumb.to}
                                     {@const to = crumb.to}
-                                    <button type="button" class="crumb" onclick={() => back(to)}>{crumb.label}</button>
+                                    <button type="button" class="crumb press" onclick={() => back(to)}>{crumb.label}</button>
                                 {:else}
                                     <span class="crumb" aria-current="page">{crumb.label}</span>
                                 {/if}
@@ -363,6 +363,12 @@
         min-width: 0;
     }
 
+    .path,
+    nav {
+        flex: 1;
+        min-width: 0;
+    }
+
     .brand {
         flex: none;
         font-weight: var(--weight-semibold);
@@ -374,19 +380,23 @@
         list-style: none;
     }
 
+    /* Equal shares, none wider than its text: where room lacks, the longest name is cut first */
     nav li {
+        flex: 1 1 0;
+        max-width: max-content;
         color: var(--text-2);
     }
 
+    /* A block: an ellipsis does not show in a flex box */
     .crumb {
-        display: inline-flex;
-        align-items: center;
-        min-height: var(--size-hit);
+        display: block;
+        min-width: 0;
         padding: 0 var(--space-1);
         border: 0;
         border-radius: var(--radius-xs);
         background: none;
         color: var(--text-2);
+        line-height: var(--size-hit);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -440,8 +450,12 @@
         gap: var(--space-1);
     }
 
-    /* Narrow screens keep the icons; the text stays in the buttons' names */
+    /* Narrow screens keep the icons; the text stays in the buttons' names. Of the path, the way back and this screen */
     @media (width < 40rem) {
+        nav li:not(:nth-last-child(-n + 2)) {
+            display: none;
+        }
+
         .actions :global(.label) {
             position: absolute;
             width: 1px;

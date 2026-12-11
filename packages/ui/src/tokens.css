@@ -32,6 +32,7 @@
     --font-code: "JetBrains Mono Variable", "JetBrains Mono Fallback", ui-monospace, monospace;
     --text-caption: 12px;
     --text-ui: 13px;
+    --text-field: var(--text-ui);
     --text-statement: 15px;
     --text-title-sm: 15px;
     --text-title: 18px;
@@ -40,7 +41,7 @@
     --leading-caption: 1.4;
     --leading-statement: 1.6;
     --leading-code: 1.5;
-    --leading-title: 1.25;
+    --leading-title: calc(4 / 3);
     --tracking-title: -0.015em;
     --weight-regular: 400;
     --weight-medium: 500;
@@ -141,6 +142,13 @@
     --info-fg: oklch(0.75 0.03 260);
     --info-bg: oklch(0.26 0.012 260);
     --shadow-floating: 0 8px 24px oklch(0 0 0 / 0.45), 0 1px 3px oklch(0 0 0 / 0.3);
+}
+
+/* Under 16px, Safari zooms the page into a field that takes focus */
+@media (pointer: coarse) {
+    :root {
+        --text-field: 16px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
