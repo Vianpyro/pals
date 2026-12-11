@@ -376,16 +376,17 @@
         font-weight: var(--weight-semibold);
     }
 
+    /* Equal shares, none wider than its text: where room lacks, the longest name is cut first */
     nav ol {
+        display: grid;
+        grid-auto-columns: minmax(0, max-content);
+        grid-auto-flow: column;
         margin: 0;
         padding: 0;
         list-style: none;
     }
 
-    /* Equal shares, none wider than its text: where room lacks, the longest name is cut first */
     nav li {
-        flex: 1 1 0;
-        max-width: max-content;
         color: var(--text-2);
     }
 

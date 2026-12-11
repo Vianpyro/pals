@@ -10,7 +10,6 @@
 }
 
 .demo p {
-    max-width: var(--measure);
     margin: 0;
 }
 

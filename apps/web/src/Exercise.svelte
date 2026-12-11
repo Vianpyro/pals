@@ -247,11 +247,9 @@
 </SplitPane>
 
 <style>
-    .statement {
-        max-width: var(--measure);
-    }
-
+    /* The text, not its pane: a longer line is hard to follow to the next one */
     .statement p {
+        max-width: var(--measure);
         margin: 0;
         font-size: var(--text-statement);
         line-height: var(--leading-statement);
@@ -328,7 +326,6 @@
     }
 
     .conflict p {
-        max-width: var(--measure);
         margin: 0;
     }
 
