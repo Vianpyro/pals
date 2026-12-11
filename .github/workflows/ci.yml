@@ -365,6 +365,15 @@ jobs:
           cacheFrom: ${{ env.DEV_IMAGE }}
           runCmd: bash tests/ci/integration.sh
 
+      # The traces, and for a screen that changed its picture before, after and their difference
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: journeys
+          path: test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Every screen of the demo page, a student's and the staff's, held to tests/lighthouse/budgets.mjs:
   # layout shift, accessibility and best practices fail the job, timings only warn. The page's unit
   # checks run in its image (apps/web/Dockerfile), its journeys in integration.
