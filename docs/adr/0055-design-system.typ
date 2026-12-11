@@ -47,7 +47,9 @@ Several constraints are fixed elsewhere:
 
 *The exercise is a workbench.* Where the window is at least 60rem wide and 32rem high, the exercise screen fills it and the page does not scroll: the statement, the code and the results each scroll in their own pane, and the submit button and the latest verdict stay in sight. Elsewhere the panes are stacked and the page scrolls.
 - The results sit under the code, folded to a bar that always shows the latest verdict. Submitting opens them, at the click; only the student folds them.
-- A pane can take all the room, then give it back, with a button; a keyboard shortcut waits for tests under SEB and on macOS, where Option types characters. The code keeps the results under it, since a submission must show its verdict. A draft that cannot be saved brings the code back.
+- A pane can take all the room, then give it back, with a button; a keyboard shortcut waits for tests under SEB and on macOS, where Option types characters. A draft that cannot be saved brings the code back.
+- The code alone keeps the results beside it, since a submission must show its verdict: without the statement, width abounds and height is scarce, and the editor stays as tall with the results open. They start folded to a rail that names the verdict with an icon and a word; a divider shares the width. The panes then find the results as they were, unless they were opened or folded meanwhile.
+- A 21:9 screen has the width for three columns: statement, code, results. It takes a workbench at least 2208 px wide and more than 2.4 times wider than high; every other screen keeps the results under the code.
 
 *Institution brand.* An institution may show its name and logo in the header and on sign-in, in a fixed slot; PALS is shown by default. Colours, type and motion are never configurable per institution, so every check above holds for every deployment.
 
@@ -102,6 +104,7 @@ Several constraints are fixed elsewhere:
   [D15], [Transitions], [A new screen fades in (opacity, 120 ms); no view transitions; springs inside components], [A running view transition sends every click to the root element, so it blocks input], [Build], [2026-12-10],
   [D16], [Dependencies], [No animation or component library], [Size budget, CSP, fewer packages to audit], [Interview], [2026-12-09],
   [D17], [Exercise screen], [Fills the window; results folded until a submission; one pane can take all the room], [Submitting and the verdict stay in sight; two scroll bars fewer to tell apart], [User request], [2026-12-11],
+  [D18], [Results beside the code], [When the code is alone, and on 21:9 screens; under it everywhere else], [Uses the dimension that abounds; three columns are too narrow on a laptop], [Interview], [2026-12-11],
 )
 
 === Dependency Graph & Implementation Order

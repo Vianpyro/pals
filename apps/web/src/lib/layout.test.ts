@@ -7,7 +7,7 @@ const open = withDrawer(START, "open");
 test("the results start folded, and a submission opens them where the student is", () => {
     assert.equal(drawerOf(START), "folded");
     assert.deepEqual(open, { kind: "split", drawer: "open" });
-    assert.deepEqual(withDrawer(focusOn(START, "code"), "open"), { kind: "focus", pane: "code", drawer: "open" });
+    assert.deepEqual(withDrawer(focusOn(START, "code"), "open"), { kind: "focus", pane: "code", drawer: "open", back: "open" });
 });
 
 test("leaving a pane's focus finds the results as they were", () => {
@@ -15,6 +15,13 @@ test("leaving a pane's focus finds the results as they were", () => {
         assert.deepEqual(leaveFocus(focusOn(START, pane)), START);
         assert.deepEqual(leaveFocus(focusOn(open, pane)), open);
     }
+});
+
+test("the code alone folds the results, until a submission or the student says otherwise", () => {
+    const alone = focusOn(open, "code");
+    assert.equal(drawerOf(alone), "folded");
+    assert.deepEqual(leaveFocus(withDrawer(focusOn(START, "code"), "open")), open);
+    assert.deepEqual(leaveFocus(withDrawer(withDrawer(alone, "open"), "folded")), START);
 });
 
 test("the results alone are open: folding them brings the code back", () => {

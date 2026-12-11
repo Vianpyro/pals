@@ -85,10 +85,17 @@ export const verdict = (page) => drawer(page).getByRole("status");
 /** The visible tests of the latest submission, in the open results */
 export const cases = (page) => page.getByRole("tablist", { name: "Tests visibles de la dernière soumission" }).getByRole("tab");
 
-export const openLatest = (page) => drawer(page).getByRole("tab", { name: "Dernière soumission" }).click();
+/** Folded beside the code, the results have no tab to click */
+async function openTab(page, name) {
+    const toggle = drawer(page).getByRole("button", { name: "Afficher les résultats" });
+    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+    await drawer(page).getByRole("tab", { name }).click();
+}
+
+export const openLatest = (page) => openTab(page, "Dernière soumission");
 
 /** The student's submissions, once their tab is open */
 export async function openHistory(page) {
-    await drawer(page).getByRole("tab", { name: "Vos soumissions" }).click();
+    await openTab(page, "Vos soumissions");
     return page.getByRole("list", { name: "Vos soumissions" }).getByRole("listitem");
 }

@@ -12,9 +12,10 @@
     import { isPeak, judged, runLook } from "./lib/badges.ts";
     import type { Translate } from "./lib/i18n.ts";
     import { drawerOf, withDrawer, type Layout, type Tab } from "./lib/layout.ts";
-    import { runText } from "./lib/messages.ts";
+    import { runLabel, runText } from "./lib/messages.ts";
 
-    // The newest run's verdict, always in sight; under it, once open, its details or the earlier runs
+    // The newest run's verdict, always in sight; under it, once open, its details or the earlier runs.
+    // A bar under the code, or a column beside it, then folded to a rail (Exercise.svelte)
     let {
         t,
         run,
@@ -99,6 +100,16 @@
                 <span class="none">{t("run.none")}</span>
             {/if}
         </p>
+        <!-- The verdict above says it in full -->
+        <p class="rail" aria-hidden="true">
+            <span class="name">{t("drawer.title")}</span>
+            {#if stuck}
+                <span class="state danger"><Icon name="circle-alert" />{t("drawer.unread")}</span>
+            {:else if run}
+                {@const look = runLook(run)}
+                <span class="state {look.family}"><Icon name={look.icon} />{runLabel(t, run)}</span>
+            {/if}
+        </p>
         <div class="tools">
             <FocusToggle {t} pane="results" bind:layout />
             <IconButton
@@ -178,7 +189,8 @@
         margin: 0;
     }
 
-    @container drawer (width < 40rem) {
+    /* In pixels: a container's rem is the page's 13 px, not the 16 px of @media */
+    @container drawer (width < 640px) {
         .tabs {
             flex: 1;
         }
@@ -188,6 +200,10 @@
             order: 1;
             padding: 0 var(--space-2) var(--space-1);
         }
+    }
+
+    .rail {
+        display: none;
     }
 
     .none {
@@ -276,6 +292,74 @@
             flex: 1;
             min-height: 0;
             overflow-y: auto;
+        }
+    }
+
+    @container beside (min-width: 0) {
+        /* It opens to the left, and folds to the right */
+        .tools :global(button[aria-expanded="false"] .icon) {
+            transform: rotate(180deg);
+        }
+
+        .tools :global(button[aria-expanded="true"] .icon) {
+            transform: none;
+        }
+
+        .drawer:not(.open) {
+            position: relative;
+
+            .bar {
+                flex: 1;
+                flex-flow: column nowrap;
+                min-height: 0;
+            }
+
+            .tabs,
+            .tools > :global(.toggle) {
+                display: none;
+            }
+
+            .tools {
+                order: -1;
+            }
+
+            /* The whole rail opens it */
+            .tools :global(button)::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                border-radius: var(--radius-md);
+            }
+
+            /* Scaled by the press, the button would hold that area itself, and lose the click */
+            .tools :global(button:active) {
+                transform: none;
+            }
+
+            /* Still read out */
+            .verdict {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                padding: 0;
+                overflow: hidden;
+                clip-path: inset(50%);
+            }
+
+            .rail {
+                display: flex;
+                gap: var(--space-3);
+                min-height: 0;
+                margin: 0;
+                overflow: hidden;
+                writing-mode: vertical-rl;
+                white-space: nowrap;
+            }
+
+            .name {
+                color: var(--text-2);
+                font-weight: var(--weight-medium);
+            }
         }
     }
 </style>

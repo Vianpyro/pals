@@ -304,7 +304,7 @@
     }
 
     /* Two columns: the expected output and the student's side by side, what comes before on its own line */
-    @media (width < 40rem) {
+    @container drawer (width < 640px) {
         dl {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }

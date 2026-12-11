@@ -44,6 +44,7 @@
   "exercise.historyUnavailable": "Historique indisponible (erreur {status}).",
   "exercise.runAt": "{at, date, long} à {at, time, short}",
   "exercise.divider": "Largeur de l'énoncé",
+  "exercise.codeDivider": "Largeur du code",
   "exercise.dividerHint": "Glisser pour redimensionner, cliquer pour passer à la largeur suivante",
   "exercise.enterKey": "Entrée",
 
@@ -54,6 +55,7 @@
 
   "drawer.title": "Résultats",
   "drawer.show": "Afficher les résultats",
+  "drawer.unread": "Indisponible",
 
   "editor.leave": "Échap, puis Tab, pour sortir de l'éditeur",
   "editor.deleted": "Sélection supprimée",

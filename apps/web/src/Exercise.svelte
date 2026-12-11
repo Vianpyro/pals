@@ -1,15 +1,24 @@
+<script lang="ts" module>
+    import { CODE } from "./lib/split.ts";
+
+    // The code's share beside its results, kept from one exercise to the next
+    let kept = CODE.start;
+</script>
+
 <script lang="ts">
     import type { Draft } from "@log791/contracts/Draft";
     import type { Run } from "@log791/contracts/Run";
     import type { VisibleCase } from "@log791/contracts/VisibleCase";
     import { draft, history, progress, saveDraft, submit, visibleCases, type Failure } from "@log791/ui/api";
     import { onMount } from "svelte";
+    import { Spring } from "svelte/motion";
     import ResultsDrawer from "./ResultsDrawer.svelte";
     import Alert from "./lib/Alert.svelte";
     import Badge from "./lib/Badge.svelte";
     import Button from "./lib/Button.svelte";
     import CodeBlock from "./lib/CodeBlock.svelte";
     import CodeField from "./lib/CodeField.svelte";
+    import Divider from "./lib/Divider.svelte";
     import FocusToggle from "./lib/FocusToggle.svelte";
     import Markdown from "./lib/Markdown.svelte";
     import RowList from "./lib/RowList.svelte";
@@ -18,7 +27,7 @@
     import type { Builds, Cases } from "./lib/cases.ts";
     import { Autosave, type SaveState } from "./lib/draft.ts";
     import type { Translate } from "./lib/i18n.ts";
-    import { hasFocus, START, withCode, withDrawer, type Layout, type Tab } from "./lib/layout.ts";
+    import { drawerOf, hasFocus, START, withCode, withDrawer, type Layout, type Tab } from "./lib/layout.ts";
     import { failureText, isSignedOut, runLabel, saveText } from "./lib/messages.ts";
     import { changed } from "./lib/motion.ts";
     import { scrollable } from "./lib/scrollable.ts";
@@ -74,6 +83,8 @@
 
     let layout = $state<Layout>(START);
     let tab = $state<Tab>("latest");
+    const split = new Spring(kept, { stiffness: 0.2, damping: 0.85 });
+    let halves: HTMLElement;
     const shown = $derived(layout.kind === "split" ? "both" : layout.pane === "statement" ? "start" : "end");
 
     // Each failure is told where it happened (spec D36)
@@ -189,74 +200,87 @@
         </section>
     {/snippet}
     {#snippet end()}
-        <div class="work">
-            <div class="code" class:aside={hasFocus(layout, "results")}>
-                <form bind:this={form} onsubmit={send}>
-                    <CodeField
-                        {t}
-                        label={t("exercise.source", { language: LANGUAGE })}
-                        language={LANGUAGE}
-                        describedBy="draft-state"
-                        bind:source
-                        onedit={(typed) => saver?.edit(codeWork(typed))}
-                        onsubmit={() => form.requestSubmit()}
-                    >
-                        {#snippet tools()}<FocusToggle {t} pane="code" bind:layout />{/snippet}
-                    </CodeField>
-                    {#if draftProblem}<Alert text={draftProblem} />{/if}
-                    <div class="actions">
-                        <Button variant="primary" type="submit">{t("exercise.submit")}</Button>
-                        <span class="shortcut" aria-hidden="true"><kbd>{MODIFIER}</kbd> <kbd>{t("exercise.enterKey")}</kbd></span>
-                        <p id="draft-state">{source === null ? "" : saveText(t, draftState)}</p>
-                    </div>
-                    {#if refusal}<Alert text={refusal} />{/if}
-                </form>
-
-                {#if draftState.kind === "conflict"}
-                    <!-- Both versions shown, nothing replaced until the student chooses (ADR-0038) -->
-                    <section class="conflict" aria-labelledby="conflict-title">
-                        <h2 id="conflict-title">{t("draft.conflictTitle")}</h2>
-                        <Alert text={t("draft.conflict")} />
-                        <p>{t("draft.conflictHelp")}</p>
-                        <figure aria-labelledby="saved-version">
-                            <figcaption id="saved-version">{t("draft.savedVersion")}</figcaption>
-                            <CodeBlock text={sourceOf(draftState.current.work)} language={LANGUAGE} />
-                        </figure>
+        <div class="work" class:alone={hasFocus(layout, "code")} class:split={layout.kind === "split"}>
+            <div class="halves {drawerOf(layout)}" bind:this={halves} style:--split={split.current}>
+                <div class="code" class:aside={hasFocus(layout, "results")}>
+                    <form bind:this={form} onsubmit={send}>
+                        <CodeField
+                            {t}
+                            label={t("exercise.source", { language: LANGUAGE })}
+                            language={LANGUAGE}
+                            describedBy="draft-state"
+                            bind:source
+                            onedit={(typed) => saver?.edit(codeWork(typed))}
+                            onsubmit={() => form.requestSubmit()}
+                        >
+                            {#snippet tools()}<FocusToggle {t} pane="code" bind:layout />{/snippet}
+                        </CodeField>
+                        {#if draftProblem}<Alert text={draftProblem} />{/if}
                         <div class="actions">
-                            <Button variant="secondary" onclick={() => saver?.keepMine()}>{t("draft.keepMine")}</Button>
-                            <Button variant="secondary" onclick={takeSaved}>{t("draft.takeSaved")}</Button>
+                            <Button variant="primary" type="submit">{t("exercise.submit")}</Button>
+                            <span class="shortcut" aria-hidden="true"><kbd>{MODIFIER}</kbd> <kbd>{t("exercise.enterKey")}</kbd></span>
+                            <p id="draft-state">{source === null ? "" : saveText(t, draftState)}</p>
                         </div>
-                    </section>
-                {/if}
-            </div>
+                        {#if refusal}<Alert text={refusal} />{/if}
+                    </form>
 
-            <ResultsDrawer
-                {t}
-                run={newest}
-                build={newest && builds[newest.id]}
-                results={(newest && cases[newest.id]) ?? []}
-                {visible}
-                {submitted}
-                problem={historyProblem}
-                bind:layout
-                bind:tab
-            >
-                {#snippet history(labelledBy)}
-                    {#if told.length > 0}
-                        <RowList items={told} key={(run) => run.id} {labelledBy} name="history:{activity}:{id}">
-                            {#snippet row(run)}
-                                {@const look = runLook(run)}
-                                <span class="run" {@attach changed(run.state)}>
-                                    <span class="label"><Badge family={look.family} icon={look.icon} label={runLabel(t, run)} /></span>
-                                    <time datetime={run.enqueued_at}>{t("exercise.runAt", { at: new Date(run.enqueued_at) })}</time>
-                                </span>
-                            {/snippet}
-                        </RowList>
-                    {:else if !historyProblem}
-                        <p class="none">{t("run.none")}</p>
+                    {#if draftState.kind === "conflict"}
+                        <!-- Both versions shown, nothing replaced until the student chooses (ADR-0038) -->
+                        <section class="conflict" aria-labelledby="conflict-title">
+                            <h2 id="conflict-title">{t("draft.conflictTitle")}</h2>
+                            <Alert text={t("draft.conflict")} />
+                            <p>{t("draft.conflictHelp")}</p>
+                            <figure aria-labelledby="saved-version">
+                                <figcaption id="saved-version">{t("draft.savedVersion")}</figcaption>
+                                <CodeBlock text={sourceOf(draftState.current.work)} language={LANGUAGE} />
+                            </figure>
+                            <div class="actions">
+                                <Button variant="secondary" onclick={() => saver?.keepMine()}>{t("draft.keepMine")}</Button>
+                                <Button variant="secondary" onclick={takeSaved}>{t("draft.takeSaved")}</Button>
+                            </div>
+                        </section>
                     {/if}
-                {/snippet}
-            </ResultsDrawer>
+                </div>
+
+                <div class="between">
+                    <Divider
+                        label={t("exercise.codeDivider")}
+                        hint={t("exercise.dividerHint")}
+                        range={CODE}
+                        {split}
+                        bounds={() => halves.getBoundingClientRect()}
+                        onsettle={(target) => (kept = target)}
+                    />
+                </div>
+
+                <ResultsDrawer
+                    {t}
+                    run={newest}
+                    build={newest && builds[newest.id]}
+                    results={(newest && cases[newest.id]) ?? []}
+                    {visible}
+                    {submitted}
+                    problem={historyProblem}
+                    bind:layout
+                    bind:tab
+                >
+                    {#snippet history(labelledBy)}
+                        {#if told.length > 0}
+                            <RowList items={told} key={(run) => run.id} {labelledBy} name="history:{activity}:{id}">
+                                {#snippet row(run)}
+                                    {@const look = runLook(run)}
+                                    <span class="run" {@attach changed(run.state)}>
+                                        <span class="label"><Badge family={look.family} icon={look.icon} label={runLabel(t, run)} /></span>
+                                        <time datetime={run.enqueued_at}>{t("exercise.runAt", { at: new Date(run.enqueued_at) })}</time>
+                                    </span>
+                                {/snippet}
+                            </RowList>
+                        {:else if !historyProblem}
+                            <p class="none">{t("run.none")}</p>
+                        {/if}
+                    {/snippet}
+                </ResultsDrawer>
+            </div>
         </div>
     {/snippet}
 </SplitPane>
@@ -286,7 +310,7 @@
         }
     }
 
-    .work,
+    .halves,
     .code,
     form,
     .conflict {
@@ -294,9 +318,13 @@
         flex-direction: column;
     }
 
-    .work,
+    .halves,
     .code {
         gap: var(--space-4);
+    }
+
+    .between {
+        display: none;
     }
 
     form,
@@ -397,13 +425,14 @@
             overflow: auto;
         }
 
-        .work {
+        .work,
+        .halves {
             height: 100%;
         }
 
         /* Open, the results take as much as the code */
         .code,
-        .work > :global(.open),
+        .halves > :global(.open),
         form,
         .conflict {
             flex: 1 1 0;
@@ -416,6 +445,39 @@
 
         .aside {
             display: none;
+        }
+
+        /* Beside the code where height is scarcer than width: ResultsDrawer reads this name too (spec D62) */
+        .alone {
+            container: beside / inline-size;
+        }
+    }
+
+    /* A 21:9 screen has the width for three; measured on the workbench, so a 16:9 one under a browser's bars does not count.
+       In pixels: a container's rem is the page's 13 px, not the 16 px of @media */
+    @container workbench (width >= 2208px) and (aspect-ratio > 12/5) {
+        .split {
+            container: beside / inline-size;
+        }
+    }
+
+    @container beside (min-width: 0) {
+        .halves {
+            display: grid;
+            grid-template-rows: minmax(0, 1fr);
+        }
+
+        .halves.folded {
+            grid-template-columns: minmax(0, 1fr) calc(var(--size-control) + 2 * (var(--space-1) + var(--border-width)));
+        }
+
+        .halves.open {
+            grid-template-columns: minmax(0, calc(var(--split) * 1%)) var(--space-6) minmax(0, 1fr);
+            gap: 0;
+        }
+
+        .open .between {
+            display: contents;
         }
     }
 </style>

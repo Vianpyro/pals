@@ -1,5 +1,5 @@
 // The exercise fills the window: its panes scroll, not the page, and each can take all the room
-import { expect, openHistory, test, verdict } from "./fixtures.js";
+import { expect, expectAccessible, openHistory, test, verdict } from "./fixtures.js";
 import { DRAFT, EXERCISE, openSumWithFakeApi, SCREENS } from "./screens.js";
 
 const editor = (page) => page.getByLabel("Code Python");
@@ -95,17 +95,84 @@ test("each pane takes all the room and gives it back, the keyboard still on its 
     await expect(statement(page)).toBeVisible();
 });
 
-test("the code alone still shows the verdict of what it submits", async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
+const results = (page) => page.getByRole("region", { name: "Résultats", exact: true });
+
+test("the code alone shows the verdict of what it submits beside it, as tall as before", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 590 });
     await openSumWithFakeApi(page);
     await button(page, "Agrandir le code").click();
+    const { height } = await editor(page).locator("..").boundingBox();
+    expect((await results(page).boundingBox()).width).toBeLessThan(45);
     await page.route("**/api/submissions", (route) => route.fulfill({ json: { id: "latest" } }));
     await editor(page).fill("x");
     await editor(page).press("Control+Enter");
     await expect(page.getByRole("tabpanel", { name: "Dernière soumission" })).toBeVisible();
     await expect(statement(page)).toBeHidden();
-    await expect(editor(page)).toBeVisible();
+    expect((await editor(page).locator("..").boundingBox()).height).toBe(height);
+    const [code, beside] = [await submit(page).boundingBox(), await results(page).boundingBox()];
+    expect(beside.x).toBeGreaterThan(code.x + code.width);
+    expect(await pageScrolls(page)).toBe(false);
 });
+
+test("expanding the code folds the results, and the panes find them as they were", async ({ page }) => {
+    await SCREENS["exercise-failed"](page);
+    await button(page, "Agrandir le code").click();
+    await expect(page.getByRole("tabpanel")).toHaveCount(0);
+    // A column too narrow for a sentence: icon and word, the sentence still read out
+    await expect(results(page).getByText("Échoué", { exact: true })).toBeVisible();
+    await expect(verdict(page)).toHaveText("Échoué : au moins un test ne passe pas.");
+    await button(page, "Revenir aux volets").click();
+    await expect(page.getByRole("tabpanel").first()).toBeVisible();
+});
+
+test("the folded column opens wherever it is clicked", async ({ page }) => {
+    await openSumWithFakeApi(page);
+    await button(page, "Agrandir le code").click();
+    const { x, y, width, height } = await results(page).boundingBox();
+    await page.mouse.click(x + width / 2, y + height - 20);
+    await expect(page.getByRole("tabpanel")).toBeVisible();
+});
+
+test("the column's divider moves like the statement's, within its own limits", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openSumWithFakeApi(page);
+    await button(page, "Agrandir le code").click();
+    await expect(page.getByRole("separator")).toHaveCount(0);
+    await button(page, "Afficher les résultats").click();
+    const divider = page.getByRole("separator", { name: "Largeur du code" });
+    await expect(divider).toHaveAttribute("aria-valuenow", "60");
+    const { width } = await results(page).boundingBox();
+    await divider.press("Home");
+    await expect(divider).toHaveAttribute("aria-valuenow", "40");
+    expect((await results(page).boundingBox()).width).toBeGreaterThan(width);
+    await divider.press("End");
+    await expect(divider).toHaveAttribute("aria-valuenow", "70");
+    // At its narrowest, nothing sticks out of it
+    const cut = () => results(page).evaluate((section) => section.scrollWidth - section.clientWidth);
+    expect(await cut()).toBe(0);
+});
+
+// The browser's bars taken off, then in full screen
+for (const [width, height, columns] of [
+    [2560, 950, 3],
+    [2560, 1080, 3],
+    [3440, 1310, 3],
+    [2560, 1310, 2],
+    [2560, 1440, 2],
+    [1920, 950, 2],
+    // As long as a 21:9 one, but without its width
+    [1920, 800, 2],
+]) {
+    test(`at ${width}×${height} the statement, the code and the results make ${columns} columns`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await SCREENS["exercise-failed"](page);
+        const [code, shown] = [await editor(page).locator("..").boundingBox(), await results(page).boundingBox()];
+        await expect(statement(page)).toBeVisible();
+        expect(shown.x >= code.x + code.width).toBe(columns === 3);
+        expect(await pageScrolls(page)).toBe(false);
+        if (columns === 3) await expectAccessible(page);
+    });
+}
 
 test("a draft that is not saved brings the code back over the statement", async ({ page }) => {
     await openSumWithFakeApi(page);

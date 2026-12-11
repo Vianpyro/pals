@@ -246,6 +246,13 @@ export const SCREENS = {
         // A phone has no pane to expand
         if (await expand.isVisible()) await expand.click();
     },
+    "exercise-beside": async (page) => {
+        await SCREENS["exercise-failed"](page);
+        const expand = page.getByRole("button", { name: "Agrandir le code" });
+        if (!(await expand.isVisible())) return;
+        await expand.click();
+        await openLatest(page);
+    },
     "exercise-not-built": async (page) => {
         await openJudged(page, run("latest", { state: "done", passed: false }), [
             ["build", { run: "latest", outcome: "failed", diagnostics: "main.c:3: error: expected ';'", truncated: false }],
