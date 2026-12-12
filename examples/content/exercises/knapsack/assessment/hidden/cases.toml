@@ -1,0 +1,25 @@
+[[case]]
+name = "basic-other"
+title = "Cinq objets"
+validates = "basic"
+
+[[case]]
+name = "ratio-fails-other"
+title = "Le meilleur rapport d'abord échoue encore"
+validates = "ratio-fails"
+
+[[case]]
+name = "nothing-fits"
+title = "Aucun objet ne rentre"
+
+[[case]]
+name = "everything-fits"
+title = "Tous les objets rentrent"
+
+[[case]]
+name = "large-weights"
+title = "Poids et valeurs jusqu'à un milliard"
+
+[[case]]
+name = "largest"
+title = "Quarante objets"

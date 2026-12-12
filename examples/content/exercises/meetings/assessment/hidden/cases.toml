@@ -1,0 +1,25 @@
+[[case]]
+name = "basic-other"
+title = "Six réunions"
+validates = "basic"
+
+[[case]]
+name = "touching-other"
+title = "Réunions bout à bout, dans le désordre"
+validates = "touching"
+
+[[case]]
+name = "long-first"
+title = "Une longue réunion qui commence la première"
+
+[[case]]
+name = "short-overlaps"
+title = "La plus courte chevauche les deux autres"
+
+[[case]]
+name = "single"
+title = "Une seule réunion"
+
+[[case]]
+name = "largest"
+title = "Deux mille réunions"

@@ -1,0 +1,25 @@
+[[case]]
+name = "basic-other"
+title = "Pièces canadiennes, autre montant"
+validates = "basic"
+
+[[case]]
+name = "greedy-fails-other"
+title = "La plus grosse pièce d'abord échoue encore"
+validates = "greedy-fails"
+
+[[case]]
+name = "impossible"
+title = "Montant impossible à rendre"
+
+[[case]]
+name = "zero"
+title = "Rien à rendre"
+
+[[case]]
+name = "no-unit"
+title = "Sans pièce de 1"
+
+[[case]]
+name = "largest"
+title = "Plus grand montant"

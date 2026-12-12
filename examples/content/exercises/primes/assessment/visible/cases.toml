@@ -1,0 +1,7 @@
+[[case]]
+name = "small"
+title = "Petits nombres"
+
+[[case]]
+name = "carmichael"
+title = "Nombres de Carmichael"

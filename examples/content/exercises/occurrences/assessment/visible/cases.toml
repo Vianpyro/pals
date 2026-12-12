@@ -1,0 +1,7 @@
+[[case]]
+name = "basic"
+title = "Un mot dans une phrase"
+
+[[case]]
+name = "overlapping"
+title = "Occurrences qui se chevauchent"

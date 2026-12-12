@@ -1,0 +1,7 @@
+[[case]]
+name = "basic"
+title = "Quatre objets"
+
+[[case]]
+name = "ratio-fails"
+title = "Le meilleur rapport d'abord échoue"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the demo behind the page at localhost:80: the example course published, its exercise open,
+# Starts the demo behind the page at localhost:80: the example course published, its activities open,
 # the API and the judge running. Safe to rerun; Ctrl+C stops both.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,9 +29,10 @@ release=$("$bin/publisher" examples/content "$demo/courses/log200")
 ln -s "$PWD/examples/content" "$demo/content/log200/$(basename "$release")"
 "$bin/api" migrate
 "$bin/api" create-offering log200-a26 log200 a26 enseignant1 >/dev/null
-# DO UPDATE, not DO NOTHING: a row left closed would hide the exercise
+# DO UPDATE, not DO NOTHING: a row left closed would hide the activity
 psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "
-  INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL)
+  INSERT INTO schedules (space, activity, opens_at, closes_at)
+  VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL), ('log200-a26', 'algorithms', now() - interval '1 hour', NULL)
   ON CONFLICT (space, activity, group_id, account) DO UPDATE SET opens_at = excluded.opens_at, closes_at = NULL"
 # The space opens only to the accounts on its roster (ADR-0012); admin1 is left off for the e2e tests
 printf 'account,role\netudiant1,student\netudiant2,student\nenseignant1,instructor\n' |

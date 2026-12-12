@@ -1,0 +1,16 @@
+title = "Algorithmique"
+
+[[slots]]
+pool = ["meetings"]
+
+[[slots]]
+pool = ["coins"]
+
+[[slots]]
+pool = ["knapsack"]
+
+[[slots]]
+pool = ["primes"]
+
+[[slots]]
+pool = ["occurrences"]

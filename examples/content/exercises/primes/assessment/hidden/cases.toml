@@ -1,0 +1,25 @@
+[[case]]
+name = "small-other"
+title = "Autres petits nombres"
+validates = "small"
+
+[[case]]
+name = "carmichael-other"
+title = "Grands nombres de Carmichael"
+validates = "carmichael"
+
+[[case]]
+name = "large-primes"
+title = "Grands nombres premiers"
+
+[[case]]
+name = "semiprimes"
+title = "Produits de deux grands nombres premiers"
+
+[[case]]
+name = "strong-pseudoprimes"
+title = "Menteurs forts pour les petites bases"
+
+[[case]]
+name = "many"
+title = "Cinq cents nombres"

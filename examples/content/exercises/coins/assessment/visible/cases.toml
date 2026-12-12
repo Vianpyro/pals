@@ -1,0 +1,7 @@
+[[case]]
+name = "basic"
+title = "Pièces canadiennes"
+
+[[case]]
+name = "greedy-fails"
+title = "La plus grosse pièce d'abord échoue"

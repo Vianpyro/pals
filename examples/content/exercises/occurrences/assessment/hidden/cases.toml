@@ -1,0 +1,29 @@
+[[case]]
+name = "basic-other"
+title = "Un autre mot"
+validates = "basic"
+
+[[case]]
+name = "overlapping-other"
+title = "Chevauchements dans un motif périodique"
+validates = "overlapping"
+
+[[case]]
+name = "absent"
+title = "Motif absent"
+
+[[case]]
+name = "whole-text"
+title = "Le motif est le texte"
+
+[[case]]
+name = "single-letter"
+title = "Une seule lettre"
+
+[[case]]
+name = "largest"
+title = "Cinquante mille lettres"
+
+[[case]]
+name = "repeated-letter"
+title = "Cinquante mille fois la même lettre"

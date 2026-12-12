@@ -57,15 +57,23 @@ mod tests {
     #[test]
     fn activities_and_cases_projected() {
         let files = projection(example_content()).unwrap();
-        assert_eq!(
-            files.keys().map(PathBuf::as_path).collect::<Vec<_>>(),
-            [
-                Path::new("activities/sum.toml"),
-                Path::new("exercises/sum/cases.json"),
-                Path::new("exercises/sum/exercise.json"),
-                Path::new("exercises/sum/statement.md")
-            ]
-        );
+        let exercises = [
+            "coins",
+            "knapsack",
+            "meetings",
+            "occurrences",
+            "primes",
+            "sum",
+        ];
+        let expected = ["activities/algorithms.toml", "activities/sum.toml"]
+            .map(PathBuf::from)
+            .into_iter()
+            .chain(exercises.iter().flat_map(|id| {
+                ["cases.json", "exercise.json", "statement.md"]
+                    .map(|file| Path::new("exercises").join(id).join(file))
+            }))
+            .collect::<Vec<_>>();
+        assert_eq!(files.into_keys().collect::<Vec<_>>(), expected);
     }
 
     #[test]
