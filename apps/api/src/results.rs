@@ -132,7 +132,7 @@ fn read<'c>(
     }
 }
 
-/// Who runs without reading results, in the holder's group unless they reach every group (ADR-0049)
+/// Who runs without reading results, in the holder's group or its subgroups unless they reach every group (ADR-0049)
 async fn members(pool: &PgPool, space: &Id, holder: AccountId) -> sqlx::Result<Vec<Member>> {
     let rows = sqlx::query!(
         r#"
@@ -140,11 +140,12 @@ async fn members(pool: &PgPool, space: &Id, holder: AccountId) -> sqlx::Result<V
             FROM (SELECT DISTINCT account FROM member_roles WHERE space = $1::text) AS members
             JOIN identities ON identities.account = members.account AND identities.provider = 'ets-ldap'
             LEFT JOIN group_members ON group_members.space = $1::text AND group_members.account = members.account
+            LEFT JOIN groups ON groups.space = $1::text AND groups.id = group_members.group_id
             WHERE holds($1, members.account, 'run') AND NOT holds($1, members.account, 'view_results')
-                AND (holds($1, $2, 'all_groups') OR group_members.group_id = (
+                AND (holds($1, $2, 'all_groups') OR (
                     SELECT holder.group_id FROM group_members AS holder
                     WHERE holder.space = $1::text AND holder.account = $2
-                ))
+                ) IN (group_members.group_id, groups.parent))
             ORDER BY identities.subject
         "#,
         space.as_str(),
@@ -312,6 +313,23 @@ mod tests {
         }
     }
 
+    // g01-a, a lab of g01, takes these people from g01
+    async fn lab(pool: &PgPool, people: &[&str]) {
+        sqlx::query("INSERT INTO groups VALUES ('log200', 'g01-a', 'g01')")
+            .execute(pool)
+            .await
+            .unwrap();
+        for person in people {
+            sqlx::query(
+                "UPDATE group_members SET group_id = 'g01-a' WHERE space = 'log200' AND account = $1",
+            )
+            .bind(account(pool, person).await.uuid())
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+    }
+
     async fn schedule(pool: &PgPool, group: Option<&str>) {
         sqlx::query(
             "INSERT INTO schedules (space, activity, group_id, opens_at) VALUES ('log200', 'sum', $1, now() - interval '2 hours')",
@@ -429,6 +447,44 @@ mod tests {
                     r#"{"account":"erin","group":"g02","status":"absent"}]"#,
                 ]
                 .join(",")
+            )
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn ta_reads_group_labs(pool: PgPool) {
+        members(&pool).await;
+        lab(&pool, &["alice"]).await;
+        schedule(&pool, None).await;
+        let courses = courses("group-labs", &[("abc123", GRADED)]);
+        assert_eq!(
+            get_results(&pool, courses, "tina").await,
+            (
+                StatusCode::OK,
+                r#"[{"account":"alice","group":"g01-a","status":"absent"},{"account":"bob","group":"g01","status":"absent"}]"#.to_owned()
+            )
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn lab_ta_reads_own_lab(pool: PgPool) {
+        members(&pool).await;
+        lab(&pool, &["alice", "tina"]).await;
+        schedule(&pool, None).await;
+        let courses = courses("own-lab", &[("abc123", GRADED)]);
+        assert_eq!(
+            get_results(&pool, courses, "tina").await,
+            (
+                StatusCode::OK,
+                r#"[{"account":"alice","group":"g01-a","status":"absent"}]"#.to_owned()
             )
         );
     }

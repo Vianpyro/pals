@@ -50,7 +50,7 @@ Instructors will maintain these definitions through a web interface that only cr
 
 *One window rule, in Rust.* A student's window needs settings of the file (`minutes`, the grading rule, `competitor`) that the database does not hold, so `Schedule::window` is the only rule: extension, else subgroup, else group, else offering; then the closing is the row's start plus `minutes` for a timed activity, otherwise the row's `closes_at`; then the accommodation. A timed activity's row carries no `closes_at`: the schedule import refuses one. The judge creates final submissions with this rule, from the rows and the pinned release, and skips activities without a final submission; a group row, an extension or an accommodation thus gets its final submission at its own close. No SQL function repeats the rule.
 
-*Audience.* A group may have one parent group: a subgroup (`g01-a`, `g01-b`) splits a group for labs. A student is in one group and at most one of its subgroups. Labs where A and B alternate are just different rows per activity. Exercises open to every student live in an offering open to every signed-in account, with its own content repository: same gate, no special case. A team activity's rows bind a team set (#adr("0053")).
+*Audience.* A group may have one parent group: a subgroup (`g01-a`, `g01-b`) splits a group for labs. A student is in one group and at most one of its subgroups, recorded as the innermost one; subgroups never nest. A holder without `all_groups` reaches their group and its subgroups, or only their subgroup when placed in one. Labs where A and B alternate are just different rows per activity. Exercises open to every student live in an offering open to every signed-in account, with its own content repository: same gate, no special case. A team activity's rows bind a team set (#adr("0053")).
 
 *Files for agents.* Activity and template files are TOML with a published JSON Schema; unknown fields are refused; `validate` runs offline and reports the file and line of every error.
 
@@ -112,6 +112,7 @@ Instructors will maintain these definitions through a web interface that only cr
   [D33], [Order], [After steps 1 to 3 of #adr("0049")], [The routes of activities are written once, with the names of spaces], [Interview], [2026-12-06],
   [D34], [Pinned tests], [A release's identifier covers the hidden tests, and the judge reads those of the job's release], [Students of one sitting must be judged on the same tests], [Interview], [2026-12-08],
   [D35], [Pinned sittings], [Only graded activities pin, amending D13; deduced from the grading rule, no setting], [A practice open all term would keep its mistakes until the end], [Interview], [2026-12-08],
+  [D36], [Subgroup reach], [A member is recorded in their innermost group; a holder reaches their group and its subgroups, a lab's holder only their lab], [Each fact is stored once, and a TA can be given one lab], [Interview], [2026-12-11],
 )
 
 === Dependency Graph & Implementation Order
