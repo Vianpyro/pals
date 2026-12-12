@@ -46,7 +46,7 @@
             password = "";
             passwordInput?.focus();
         } else {
-            problem = { kind: "failed", text: failureText(t, outcome.failure, { 503: "signIn.directoryDown" }) };
+            problem = { kind: "failed", text: failureText(t, outcome.failure, { 429: "signIn.tooMany", 503: "signIn.directoryDown" }) };
         }
     }
 </script>

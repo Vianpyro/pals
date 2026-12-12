@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    count(*) AS \"identifier!\",\n                    count(*) FILTER (WHERE address = $2::text::inet) AS \"address!\",\n                    ceil(extract(epoch FROM min(at) + make_interval(mins => $3) - now()))::int8 AS identifier_free,\n                    ceil(extract(epoch FROM min(at) FILTER (WHERE address = $2::text::inet) + make_interval(mins => $3) - now()))::int8 AS address_free\n                FROM sign_in_failures\n                WHERE identifier = $1 AND at > now() - make_interval(mins => $3)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "identifier!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "address!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "identifier_free",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "address_free",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "02b2050bcdc309f08c417d7e61722de09e7f983074dcac24edb78cc1f581af5d"
+}

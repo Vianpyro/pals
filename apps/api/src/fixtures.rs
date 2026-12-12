@@ -47,3 +47,13 @@ pub(super) fn directory() -> Directory {
     let config = env::var("IDENTITY_CONFIG").unwrap();
     Providers::load(Path::new(&config)).unwrap().ldap.unwrap()
 }
+
+// Tests connect as a superuser: a pool with the API's privileges instead
+pub(super) async fn as_api(pool: &PgPool) -> PgPool {
+    let options = pool
+        .connect_options()
+        .as_ref()
+        .clone()
+        .options([("role", "api")]);
+    PgPool::connect_with(options).await.unwrap()
+}

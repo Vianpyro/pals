@@ -3,22 +3,25 @@
 use std::{
     env,
     error::Error,
-    fs, io,
+    fmt, fs, io,
+    net::{IpAddr, SocketAddr},
     path::{self, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use accounts::VerifiedIdentity;
 use axum::{
     Json, Router,
-    extract::{FromRef, Path, State},
+    extract::{ConnectInfo, FromRef, Path, State},
     http::{HeaderMap, HeaderName, StatusCode, header},
-    response::AppendHeaders,
+    response::{AppendHeaders, IntoResponse, Response},
     routing::{get, post, put},
 };
+use budget::{Budget, Reservation};
 use contracts::{
-    AccountId, Credentials, ExerciseEntry, Id, Identity, ProviderSlug, RunKind, Submission,
-    Submitted, Work,
+    AccountId, Credentials, ExerciseEntry, Id, Identity, LdapSubject, ProviderSlug, RunKind,
+    Submission, Submitted, Work,
 };
 use directory::{Directory, SignInError};
 use gate::{ActivityKey, ExerciseKey};
@@ -32,6 +35,7 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 mod accounts;
+mod budget;
 mod builds;
 mod cases;
 mod catalog;
@@ -71,7 +75,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
             let runs = notify::channel();
             tokio::spawn(notify::forward(pool.clone(), runs.clone()));
-            axum::serve(listener, app(pool, directory, courses.into(), runs)).await?;
+            tokio::spawn(purge(
+                pool.clone(),
+                directory.as_ref().map(Directory::budget),
+            ));
+            let app = app(pool, directory, courses.into(), runs);
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await?;
         }
         Some("create-offering") => create_offering(&pool)
             .await
@@ -233,28 +246,96 @@ fn app(
 async fn sign_in(
     State(pool): State<PgPool>,
     State(directory): State<Option<Arc<Directory>>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(credentials): Json<Credentials>,
-) -> Result<(AppendHeaders<[(HeaderName, String); 2]>, Json<Identity>), StatusCode> {
+) -> Result<(AppendHeaders<[(HeaderName, String); 2]>, Json<Identity>), Rejection> {
     // A host with no directory signs in elsewhere (ADR-0057)
-    let directory = directory.ok_or(StatusCode::NOT_FOUND)?;
-    let identity = directory
-        .sign_in(&credentials.id, &credentials.password)
+    let directory = directory.ok_or(Rejection::Status(StatusCode::NOT_FOUND))?;
+    // Neither reaches the directory, so neither counts against its lockout
+    let Ok(subject) = credentials.id.parse::<LdapSubject>() else {
+        return Err(Rejection::Status(StatusCode::UNAUTHORIZED));
+    };
+    if credentials.password.is_empty() {
+        return Err(Rejection::Status(StatusCode::UNAUTHORIZED));
+    }
+
+    let reservation = directory
+        .budget()
+        .reserve(&pool, &subject, client(peer, &headers))
         .await
-        .map_err(|error| match error {
+        .map_err(failed)?;
+    let attempt = match reservation {
+        Reservation::Granted(attempt) => attempt,
+        Reservation::Exhausted { retry_after } => return Err(Rejection::Wait(retry_after)),
+    };
+    let outcome = directory.sign_in(&subject, &credentials.password).await;
+    attempt.settle(&pool, &outcome).await.map_err(failed)?;
+    let identity = outcome.map_err(|error| {
+        Rejection::Status(match error {
             SignInError::Refused => StatusCode::UNAUTHORIZED,
             SignInError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-        })?;
-
-    let (token, theme) = open_session(&pool, &identity).await.map_err(|error| {
-        eprintln!("api: sign-in: {error}");
-        StatusCode::INTERNAL_SERVER_ERROR
+        })
     })?;
 
+    let (token, theme) = open_session(&pool, &identity).await.map_err(failed)?;
     let cookies = [
         (header::SET_COOKIE, session::cookie(&token)),
         (header::SET_COOKIE, preferences::cookie(theme)),
     ];
     Ok((AppendHeaders(cookies), Json(identity.into())))
+}
+
+/// Why a sign-in opened no session
+enum Rejection {
+    Status(StatusCode),
+    // A budget is spent: the student may try again once it has room
+    Wait(Duration),
+}
+
+impl IntoResponse for Rejection {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Status(status) => status.into_response(),
+            Self::Wait(retry_after) => {
+                let wait = [(header::RETRY_AFTER, retry_after.as_secs().to_string())];
+                (StatusCode::TOO_MANY_REQUESTS, wait).into_response()
+            }
+        }
+    }
+}
+
+fn failed(error: impl fmt::Display) -> Rejection {
+    eprintln!("api: sign-in: {error}");
+    Rejection::Status(StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+/// Who signs in: the address nginx reports when nginx is the one asking, else the peer's
+fn client(peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
+    let peer = peer.ip().to_canonical();
+    let reported = headers
+        .get("x-real-ip")
+        .and_then(|value| value.to_str().ok()?.parse().ok());
+    match reported {
+        Some(address) if peer.is_loopback() => address,
+        _ => peer,
+    }
+}
+
+/// Forgets, every hour, the sessions that expired and the failures no budget counts
+async fn purge(pool: PgPool, budget: Option<Budget>) {
+    let mut hourly = tokio::time::interval(Duration::from_secs(3600));
+    loop {
+        hourly.tick().await;
+        if let Err(error) = session::purge(&pool).await {
+            eprintln!("api: purging sessions: {error}");
+        }
+        if let Some(budget) = budget
+            && let Err(error) = budget.purge(&pool).await
+        {
+            eprintln!("api: purging sign-in failures: {error}");
+        }
+    }
 }
 
 async fn open_session(
@@ -408,6 +489,7 @@ mod tests {
     use crate::fixtures::account;
     use axum::{
         body::Body,
+        extract::connect_info::MockConnectInfo,
         http::{Request, header},
         response::Response,
     };
@@ -420,7 +502,12 @@ mod tests {
     // A router without the queue's notifications. Tests build one per request, and each listener
     // would hold one of the test pool's 5 connections until the test ends (sqlx::test)
     fn app(pool: PgPool, directory: Directory, courses: PathBuf) -> Router {
-        super::app(pool, Some(directory), courses, notify::channel())
+        super::app(pool, Some(directory), courses, notify::channel()).layer(nginx())
+    }
+
+    // Tests send no connection: requests come from nginx, on the same host
+    fn nginx() -> MockConnectInfo<SocketAddr> {
+        MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40000)))
     }
 
     struct Events {
@@ -816,15 +903,37 @@ mod tests {
             .body(Body::from(RIGHT_PASSWORD))
             .unwrap();
         let response = super::app(pool, None, PathBuf::new(), notify::channel())
+            .layer(nginx())
             .oneshot(request)
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
-    #[tokio::test]
-    async fn unreachable_directory_is_unavailable() {
-        let pool = PgPool::connect_lazy("postgres://unused").unwrap();
+    #[test]
+    fn nginx_reports_the_address() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-real-ip", "192.0.2.7".parse().unwrap());
+        let reported = IpAddr::from([192, 0, 2, 7]);
+        assert_eq!(
+            client(SocketAddr::from(([127, 0, 0, 1], 1)), &headers),
+            reported
+        );
+        assert_eq!(client("[::1]:1".parse().unwrap(), &headers), reported);
+    }
+
+    #[test]
+    fn others_cannot_report_an_address() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-real-ip", "192.0.2.7".parse().unwrap());
+        let peer = SocketAddr::from(([198, 51, 100, 1], 1));
+        assert_eq!(client(peer, &headers), peer.ip());
+        assert_eq!(client(peer, &HeaderMap::new()), peer.ip());
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn unreachable_directory_is_unavailable(pool: PgPool) {
         let response = sign_in_with(&pool, Directory::unreachable(), RIGHT_PASSWORD).await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
@@ -1624,6 +1733,23 @@ mod tests {
             cookies[1],
             "__Host-theme=dark; Path=/; Secure; SameSite=Lax"
         );
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL and LDAP"]
+    async fn wrong_passwords_spend_the_budget(pool: PgPool) {
+        for _ in 0..3 {
+            let response = sign_in_with(&pool, fixtures::directory(), WRONG_PASSWORD).await;
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        }
+        let response = sign_in_with(&pool, fixtures::directory(), RIGHT_PASSWORD).await;
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        let wait: u64 = response.headers()[header::RETRY_AFTER]
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!((1..=30 * 60).contains(&wait), "{wait}");
     }
 
     #[sqlx::test(

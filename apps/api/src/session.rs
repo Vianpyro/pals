@@ -45,6 +45,14 @@ pub(super) async fn close(pool: &PgPool, token: &str) -> sqlx::Result<()> {
     Ok(())
 }
 
+/// Forgets the sessions that no longer open anything
+pub(super) async fn purge(pool: &PgPool) -> sqlx::Result<u64> {
+    let purged = sqlx::query!("DELETE FROM sessions WHERE expires_at <= now()")
+        .execute(pool)
+        .await?;
+    Ok(purged.rows_affected())
+}
+
 pub(super) fn token(headers: &HeaderMap) -> Option<&str> {
     headers
         .get_all(header::COOKIE)
@@ -111,6 +119,23 @@ impl FromRequestParts<AppState> for Account {
 mod tests {
     use super::*;
     use crate::fixtures;
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn purge_keeps_live_sessions(pool: PgPool) {
+        let student = fixtures::account(&pool, "etudiant1").await;
+        let live = open(&pool, student).await.unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (token_hash, account, opened_at, expires_at) VALUES (sha256('old'), $1, now() - interval '13 hours', now() - interval '1 hour')",
+        )
+        .bind(student.uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+        let api = fixtures::as_api(&pool).await;
+        assert_eq!(purge(&api).await.unwrap(), 1);
+        assert_eq!(account(&pool, &live).await.unwrap(), Some(student));
+    }
 
     #[sqlx::test(
         migrations = "../../db/migrations",

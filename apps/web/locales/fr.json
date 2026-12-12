@@ -6,6 +6,7 @@
   "signIn.submit": "Se connecter",
   "signIn.refused": "Identifiant ou mot de passe refusé.",
   "signIn.directoryDown": "L'annuaire ne répond pas, réessayez plus tard.",
+  "signIn.tooMany": "Trop de tentatives de connexion. Réessayez dans quelques minutes.",
   "signIn.greeting": "Bonjour, {name}.",
   "signOut": "Se déconnecter",
 

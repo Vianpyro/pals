@@ -8,6 +8,13 @@
       - nginx_tls_source != 'files' or (nginx_tls_certificate is defined and nginx_tls_certificate_key is defined)
     fail_msg: "nginx_tls_source is files: put nginx_tls_certificate and nginx_tls_certificate_key in the vault"
 
+- name: Check the sign-in limit
+  ansible.builtin.assert:
+    that:
+      - nginx_sign_in_rate is match('^[1-9][0-9]*r/[sm]$')
+      - nginx_sign_in_burst | int > 0
+    fail_msg: "nginx_sign_in_rate is <n>r/s or <n>r/m, nginx_sign_in_burst a positive number"
+
 - name: Install nginx
   ansible.builtin.apt:
     name: nginx

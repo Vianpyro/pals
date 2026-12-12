@@ -12,3 +12,15 @@ CREATE TABLE sessions (
 
 -- API: opens, checks and closes sessions
 GRANT SELECT, INSERT, DELETE ON sessions TO api;
+
+-- LDAP sign-ins that may count against the directory's lockout (ADR-0057)CREATE TABLE sign_in_failures (
+    id uuid PRIMARY KEY,
+    identifier text NOT NULL CHECK (identifier <> '' AND octet_length(identifier) <= 255),
+    address inet NOT NULL,
+    at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX sign_in_failures_identifier ON sign_in_failures (identifier, at);
+
+-- API: counts, takes and forgets attempts
+GRANT SELECT, INSERT, DELETE ON sign_in_failures TO api;

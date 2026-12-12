@@ -6,6 +6,7 @@
   "signIn.submit": "Sign in",
   "signIn.refused": "User ID or password refused.",
   "signIn.directoryDown": "The directory does not answer, try again later.",
+  "signIn.tooMany": "Too many sign-in attempts. Try again in a few minutes.",
   "signIn.greeting": "Hello, {name}.",
   "signOut": "Sign out",
 

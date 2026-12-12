@@ -5,3 +5,7 @@ nginx_server_name: localhost
 #   files        nginx_tls_certificate and nginx_tls_certificate_key, PEM, from the vault
 #   self-signed  generated on the VM, for the local inventory only
 nginx_tls_source: files
+# Sign-in attempts per address (ADR-0057): a lab signs in at once from behind one NAT, so the burst
+# covers a full class; the API's budgets per identifier stop guessing
+nginx_sign_in_rate: 2r/s
+nginx_sign_in_burst: 120

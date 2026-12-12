@@ -10,3 +10,5 @@ base_dn = {{ ldap.base_dn | to_json }}
 user_attribute = {{ ldap.user_attribute | to_json }}
 bind_dn = {{ ldap.bind_dn | to_json }}
 bind_password_file = {{ (pals_config ~ '/secrets/ldap-bind-password') | to_json }}
+lockout_budget = {{ ldap.lockout_budget | int }}
+lockout_window_minutes = {{ ldap.lockout_window_minutes | int }}

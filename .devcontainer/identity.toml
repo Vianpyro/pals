@@ -8,3 +8,6 @@ base_dn = "dc=pals,dc=local"
 user_attribute = "uid"
 bind_dn = "uid=svc-pals,ou=people,dc=pals,dc=local"
 bind_password_file = "/workspaces/PALS/.devcontainer/ldap-bind-password"
+# LLDAP never locks an account: values as a host whose directory locks at 5 failures in 30 minutes
+lockout_budget = 4
+lockout_window_minutes = 30

@@ -274,6 +274,8 @@ mod tests {
                 user_attribute = "uid"
                 bind_dn = "uid=svc-pals,ou=people,dc=pals,dc=local"
                 bind_password_file = "{}"
+                lockout_budget = 4
+                lockout_window_minutes = 30
                 {extra}
             "#,
             fixture("unrelated-ca.pem"),
@@ -305,6 +307,13 @@ mod tests {
     #[test]
     fn bad_slug_is_refused() {
         let text = ldap("ETS", "ldaps://ldap:6360", "");
+        assert!(matches!(parsed(&text), Err(ConfigError::Syntax(_))));
+    }
+
+    #[test]
+    fn zero_budget_is_refused() {
+        let text = ldap("dev", "ldaps://ldap:6360", "")
+            .replace("lockout_budget = 4", "lockout_budget = 0");
         assert!(matches!(parsed(&text), Err(ConfigError::Syntax(_))));
     }
 

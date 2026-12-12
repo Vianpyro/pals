@@ -87,6 +87,18 @@ case "$run" in
     ;;
 esac
 
+# The local inventory allows a burst of 2: the fourth attempt in a row is nginx's to refuse
+statuses=$(for _ in 1 2 3 4; do
+  docker exec pals-test-web curl -sk -o /dev/null -w '%{http_code} ' -X POST https://localhost/api/sessions
+done)
+case "$statuses" in
+  *' 429 ') echo "ok    nginx limits sign-in attempts per address: $statuses" ;;
+  *)
+    echo "FAIL  nginx let a burst of sign-in attempts through: $statuses" >&2
+    exit 1
+    ;;
+esac
+
 # A backup nobody restored is not a backup: tonight's dump, restored apart, holds the same rows
 echo "Restoring the nightly backup into a scratch database"
 docker exec pals-test-db systemctl start pals-backup.service

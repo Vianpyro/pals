@@ -12,10 +12,13 @@
       - api_identity.ldap.user_attribute is defined
       - api_identity.ldap.bind_dn is defined
       - api_identity.ldap.ca_certificate is defined and 'BEGIN CERTIFICATE' in api_identity.ldap.ca_certificate
+      - api_identity.ldap.lockout_budget is number and api_identity.ldap.lockout_budget > 0
+      - api_identity.ldap.lockout_window_minutes is number and api_identity.ldap.lockout_window_minutes > 0
       - vault_ldap_bind_password is defined and vault_ldap_bind_password | length > 0
     fail_msg: >-
       Set api_identity.ldap (slug, url as ldaps://host[:port] without a path, base_dn, user_attribute,
-      bind_dn, ca_certificate as PEM) and vault_ldap_bind_password
+      bind_dn, ca_certificate as PEM, lockout_budget and lockout_window_minutes below the directory's
+      lockout) and vault_ldap_bind_password
 
 - name: Create the API's user
   ansible.builtin.user:

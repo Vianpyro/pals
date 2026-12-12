@@ -1,12 +1,13 @@
 //! Sign-in by an LDAP bind against the institution's directory over LDAPS only (ADR-0017)
 
 use std::{
+    num::NonZeroU32,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
-use contracts::{ProviderSlug, Subject};
+use contracts::{LdapSubject, ProviderSlug, Subject};
 use ldap3::{
     Ldap, LdapConnAsync, LdapConnSettings, LdapError, ResultEntry, Scope, SearchEntry, ldap_escape,
 };
@@ -19,6 +20,7 @@ use tokio::time;
 
 use super::{
     accounts::{IdentityKey, Profile, VerifiedIdentity},
+    budget::Budget,
     providers::{ConfigError, read_secret},
 };
 
@@ -41,6 +43,9 @@ pub(super) struct LdapConfig {
     user_attribute: String,
     bind_dn: String,
     bind_password_file: PathBuf,
+    // Below the failures that make the directory lock an account, within the same window
+    lockout_budget: NonZeroU32,
+    lockout_window_minutes: NonZeroU32,
 }
 
 // No Debug: it holds the service account's password
@@ -53,6 +58,7 @@ pub(super) struct Directory {
     user_attribute: String,
     bind_dn: String,
     bind_password: String,
+    budget: Budget,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -78,7 +84,12 @@ impl Directory {
             base_dn: config.base_dn,
             user_attribute: config.user_attribute,
             bind_dn: config.bind_dn,
+            budget: Budget::new(config.lockout_budget, config.lockout_window_minutes),
         })
+    }
+
+    pub(super) fn budget(&self) -> Budget {
+        self.budget
     }
 
     pub(super) fn slug(&self) -> &ProviderSlug {
@@ -103,16 +114,17 @@ impl Directory {
             user_attribute: "uid".to_string(),
             bind_dn: String::new(),
             bind_password: String::new(),
+            budget: Budget::new(NonZeroU32::MIN, NonZeroU32::MIN),
         }
     }
 
     pub(super) async fn sign_in(
         &self,
-        id: &str,
+        id: &LdapSubject,
         password: &str,
     ) -> Result<VerifiedIdentity, SignInError> {
         // An empty password makes an anonymous bind, which succeeds (RFC 4513, section 5.1.2)
-        if id.is_empty() || password.is_empty() {
+        if password.is_empty() {
             return Err(SignInError::Refused);
         }
 
@@ -123,7 +135,7 @@ impl Directory {
 
     async fn authenticate(
         &self,
-        id: &str,
+        id: &LdapSubject,
         password: &str,
     ) -> Result<VerifiedIdentity, SignInError> {
         let settings = LdapConnSettings::new().set_config(Arc::clone(&self.tls));
@@ -153,8 +165,8 @@ impl Directory {
         })
     }
 
-    async fn find(&self, ldap: &mut Ldap, id: &str) -> Result<SearchEntry, SignInError> {
-        let filter = format!("({}={})", self.user_attribute, ldap_escape(id));
+    async fn find(&self, ldap: &mut Ldap, id: &LdapSubject) -> Result<SearchEntry, SignInError> {
+        let filter = format!("({}={})", self.user_attribute, ldap_escape(id.as_str()));
         let attributes = [self.user_attribute.as_str(), NAME, EMAIL];
         let (entries, _) = ldap
             .search(&self.base_dn, Scope::Subtree, &filter, attributes)
@@ -221,6 +233,10 @@ mod tests {
     use super::*;
     use crate::fixtures;
 
+    fn id(value: &str) -> LdapSubject {
+        value.parse().unwrap()
+    }
+
     const PASSWORD: &str = "pals-dev";
 
     fn local() -> Directory {
@@ -279,7 +295,7 @@ mod tests {
     #[tokio::test]
     async fn empty_password_never_binds() {
         assert_eq!(
-            Directory::unreachable().sign_in("etudiant1", "").await,
+            Directory::unreachable().sign_in(&id("etudiant1"), "").await,
             Err(SignInError::Refused)
         );
     }
@@ -288,7 +304,7 @@ mod tests {
     async fn unreachable_directory_is_unavailable() {
         assert_eq!(
             Directory::unreachable()
-                .sign_in("etudiant1", PASSWORD)
+                .sign_in(&id("etudiant1"), PASSWORD)
                 .await,
             Err(SignInError::Unavailable)
         );
@@ -298,7 +314,7 @@ mod tests {
     #[ignore = "needs LDAP"]
     async fn right_password_gives_the_identity() {
         assert_eq!(
-            local().sign_in("etudiant1", PASSWORD).await,
+            local().sign_in(&id("etudiant1"), PASSWORD).await,
             Ok(VerifiedIdentity {
                 key: fixtures::key("etudiant1"),
                 profile: Profile {
@@ -312,7 +328,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs LDAP"]
     async fn typed_case_is_ignored() {
-        let identity = local().sign_in("ETUDIANT1", PASSWORD).await.unwrap();
+        let identity = local().sign_in(&id("ETUDIANT1"), PASSWORD).await.unwrap();
         assert_eq!(identity.key, fixtures::key("etudiant1"));
     }
 
@@ -320,7 +336,7 @@ mod tests {
     #[ignore = "needs LDAP"]
     async fn wrong_password_is_refused() {
         assert_eq!(
-            local().sign_in("etudiant1", "wrong").await,
+            local().sign_in(&id("etudiant1"), "wrong").await,
             Err(SignInError::Refused)
         );
     }
@@ -329,7 +345,7 @@ mod tests {
     #[ignore = "needs LDAP"]
     async fn unknown_account_is_refused() {
         assert_eq!(
-            local().sign_in("inconnu", PASSWORD).await,
+            local().sign_in(&id("inconnu"), PASSWORD).await,
             Err(SignInError::Refused)
         );
     }
@@ -338,7 +354,7 @@ mod tests {
     #[ignore = "needs LDAP"]
     async fn wildcard_matches_no_account() {
         assert_eq!(
-            local().sign_in("etudiant1*", PASSWORD).await,
+            local().sign_in(&id("etudiant1*"), PASSWORD).await,
             Err(SignInError::Refused)
         );
     }
@@ -351,7 +367,7 @@ mod tests {
             ..local()
         };
         assert_eq!(
-            directory.sign_in("etudiant1", PASSWORD).await,
+            directory.sign_in(&id("etudiant1"), PASSWORD).await,
             Err(SignInError::Unavailable)
         );
     }

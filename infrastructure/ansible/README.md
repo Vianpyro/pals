@@ -35,7 +35,8 @@ The dev container works. Otherwise, a Linux machine with:
    - `pals_version`, an image tag such as `0.1.46`;
    - the courses, each at a tag or commit of its content repository;
    - the server name;
-   - the directory, under `api_identity.ldap`: an `ldaps://` URL without a path, and the CA that signs the directory's certificate, which is the only one the API trusts (ADR-0017). Its `slug` (`ets`) names it in the database: the first start pins it to `{url}/{base_dn}`, and a later run that changes either is refused (ADR-0057).
+   - the directory, under `api_identity.ldap`: an `ldaps://` URL without a path, and the CA that signs the directory's certificate, which is the only one the API trusts (ADR-0017). Its `slug` (`ets`) names it in the database: the first start pins it to `{url}/{base_dn}`, and a later run that changes either is refused (ADR-0057). `lockout_budget` and `lockout_window_minutes` have no default: ask the ÉTS how many failures make Active Directory lock an account, and within what window, then set fewer failures over the same window. The API stops asking the directory once an identifier has spent them;
+   - optionally, `nginx_sign_in_rate` and `nginx_sign_in_burst` (`2r/s` and `120` by default): the sign-in attempts nginx lets through per address. Students in a lab sign in from behind one NAT, so the burst covers a whole class.
 3. Create the vault. Use passwords without URL characters, for example from `openssl rand -hex 32`:
 
    ```

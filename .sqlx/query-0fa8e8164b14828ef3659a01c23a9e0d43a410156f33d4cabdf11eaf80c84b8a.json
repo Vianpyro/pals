@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT FROM pg_advisory_xact_lock(hashtext($1))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0fa8e8164b14828ef3659a01c23a9e0d43a410156f33d4cabdf11eaf80c84b8a"
+}

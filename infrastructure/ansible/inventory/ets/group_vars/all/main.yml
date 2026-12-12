@@ -27,6 +27,9 @@ api_identity:
     bind_dn: ""
     # The CA that signs the directory's certificate (PEM), from the ÉTS: the only one the API trusts
     ca_certificate: ""
+    # From the ÉTS: fewer failures than make Active Directory lock the account, over the same window
+    lockout_budget: null
+    lockout_window_minutes: null
 
 # From the sizing report (ADR-0039)
 judge_instances: 1
