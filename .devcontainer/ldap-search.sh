@@ -4,7 +4,7 @@
 set -euo pipefail
 
 config=${IDENTITY_CONFIG:-/workspaces/PALS/.devcontainer/identity.toml}
-value() { sed -n "s/^$1 = \"\(.*\)\"$/\1/p" "$config"; }
+value() { sed -n "/^\[ldap\]/,/^\[/ s/^$1 = \"\(.*\)\"$/\1/p" "$config"; }
 
 attribute=$(value user_attribute)
 LDAPTLS_CACERT=$(value ca_file) ldapsearch -x -H "$(value url)" -D "$(value bind_dn)" \
