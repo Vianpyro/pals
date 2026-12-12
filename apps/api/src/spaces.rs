@@ -1,9 +1,9 @@
 //! Creating a space with its roles (ADR-0049)
 
-use contracts::{DirectoryId, Id, ProviderSlug};
+use contracts::{Id, LdapSubject, ProviderSlug, Subject};
 use sqlx::PgPool;
 
-use super::accounts;
+use super::accounts::{self, IdentityKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(type_name = "capability", rename_all = "snake_case")]
@@ -80,7 +80,7 @@ pub(super) struct Offering {
     pub(super) id: Id,
     pub(super) course: Id,
     pub(super) term: Id,
-    pub(super) owner: DirectoryId,
+    pub(super) owner: LdapSubject,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -95,7 +95,11 @@ pub(super) async fn create_offering(
     offering: &Offering,
 ) -> sqlx::Result<Creation> {
     let mut transaction = pool.begin().await?;
-    let owner = accounts::find_or_create(&mut transaction, provider, &offering.owner).await?;
+    let owner = IdentityKey {
+        provider: provider.clone(),
+        subject: Subject::Ldap(offering.owner.clone()),
+    };
+    let owner = accounts::find_or_create(&mut transaction, &owner).await?;
 
     let inserted = sqlx::query!(
         r#"

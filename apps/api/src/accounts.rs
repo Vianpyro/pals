@@ -1,26 +1,91 @@
-//! The account behind each directory identity, created the first time the platform meets it (ADR-0049)
+//! The account behind each identity, created the first time the platform meets it (ADR-0049, ADR-0057)
 
-use contracts::{AccountId, DirectoryId, ProviderSlug};
+use contracts::{AccountId, Email, Identity, ProviderSlug, Subject};
 use sqlx::PgConnection;
 
+use super::providers::Protocol;
+
+/// One person at one provider: the provider's subject, under the slug the host gave it
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct IdentityKey {
+    pub(super) provider: ProviderSlug,
+    pub(super) subject: Subject,
+}
+
+/// What the provider says about the person, nothing it does not vouch for
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Profile {
+    pub(super) name: Option<String>,
+    pub(super) email: Option<Email>,
+}
+
+/// What every adapter hands over once the provider has vouched for the person
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct VerifiedIdentity {
+    pub(super) key: IdentityKey,
+    pub(super) profile: Profile,
+}
+
+impl From<VerifiedIdentity> for Identity {
+    fn from(identity: VerifiedIdentity) -> Self {
+        Self {
+            provider: identity.key.provider,
+            subject: identity.key.subject,
+            name: identity.profile.name,
+            email: identity.profile.email,
+        }
+    }
+}
+
+/// The account of a person the provider has just vouched for, with the profile it told
+pub(super) async fn sign_in(
+    connection: &mut PgConnection,
+    identity: &VerifiedIdentity,
+) -> sqlx::Result<AccountId> {
+    let IdentityKey { provider, subject } = &identity.key;
+    // An identity met before keeps its account: the account insert then does nothing
+    let account = sqlx::query_scalar!(
+        r#"
+            WITH linked AS (
+                INSERT INTO identities (provider, protocol, subject, account, name, email)
+                VALUES ($1, $2, $3, uuidv7(), $4, $5)
+                ON CONFLICT (provider, subject) DO UPDATE SET name = excluded.name, email = excluded.email
+                RETURNING account
+            ), opened AS (
+                INSERT INTO accounts (id) SELECT account FROM linked ON CONFLICT DO NOTHING
+            )
+            SELECT account AS "account!" FROM linked
+        "#,
+        provider.as_str(),
+        Protocol::from(subject) as Protocol,
+        subject.as_str(),
+        identity.profile.name,
+        identity.profile.email.as_ref().map(Email::as_str),
+    )
+    .fetch_one(connection)
+    .await?;
+    Ok(account.into())
+}
+
+/// The account of a person designated by an operator, before any sign-in
 pub(super) async fn find_or_create(
     connection: &mut PgConnection,
-    provider: &ProviderSlug,
-    person: &DirectoryId,
+    key: &IdentityKey,
 ) -> sqlx::Result<AccountId> {
     let created = sqlx::query_scalar!(
         r#"
             WITH linked AS (
                 INSERT INTO identities (provider, protocol, subject, account)
-                VALUES ($1, 'ldap', $2, uuidv7())
+                VALUES ($1, $2, $3, uuidv7())
                 ON CONFLICT (provider, subject) DO NOTHING
                 RETURNING account
             )
             INSERT INTO accounts (id) SELECT account FROM linked
             RETURNING id
         "#,
-        provider.as_str(),
-        person.as_str()
+        key.provider.as_str(),
+        Protocol::from(&key.subject) as Protocol,
+        key.subject.as_str()
     )
     .fetch_optional(&mut *connection)
     .await?;
@@ -30,8 +95,8 @@ pub(super) async fn find_or_create(
         None => {
             sqlx::query_scalar!(
                 "SELECT account FROM identities WHERE provider = $1 AND subject = $2",
-                provider.as_str(),
-                person.as_str()
+                key.provider.as_str(),
+                key.subject.as_str()
             )
             .fetch_one(connection)
             .await?
@@ -43,19 +108,33 @@ pub(super) async fn find_or_create(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{account, provider};
+    use crate::fixtures::{account, key, provider};
     use sqlx::PgPool;
     use std::time::Duration;
-
-    fn person(id: &str) -> DirectoryId {
-        id.parse().unwrap()
-    }
 
     async fn accounts(pool: &PgPool) -> i64 {
         sqlx::query_scalar("SELECT count(*) FROM accounts")
             .fetch_one(pool)
             .await
             .unwrap()
+    }
+
+    async fn profile(pool: &PgPool, subject: &str) -> (Option<String>, Option<String>) {
+        sqlx::query_as("SELECT name, email FROM identities WHERE subject = $1")
+            .bind(subject)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    fn verified(key: IdentityKey, name: Option<&str>, email: Option<&str>) -> VerifiedIdentity {
+        VerifiedIdentity {
+            key,
+            profile: Profile {
+                name: name.map(str::to_owned),
+                email: email.map(|email| email.parse().unwrap()),
+            },
+        }
     }
 
     async fn blocked(pool: &PgPool) {
@@ -93,9 +172,9 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn race_creates_one_account(pool: PgPool) {
-        let provider = provider(&pool).await;
+        provider(&pool).await;
         let mut transaction = pool.begin().await.unwrap();
-        let first = find_or_create(&mut transaction, &provider, &person("etudiant1"))
+        let first = find_or_create(&mut transaction, &key("etudiant1"))
             .await
             .unwrap();
         let (second, ()) = tokio::join!(account(&pool, "etudiant1"), async {
@@ -110,20 +189,84 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn api_role_finds_and_creates(pool: PgPool) {
-        let provider = provider(&pool).await;
+        provider(&pool).await;
         let mut transaction = pool.begin().await.unwrap();
         sqlx::query("SET LOCAL ROLE api")
             .execute(&mut *transaction)
             .await
             .unwrap();
-        let person = person("etudiant1");
-        let created = find_or_create(&mut transaction, &provider, &person)
+        let created = find_or_create(&mut transaction, &key("etudiant1"))
             .await
             .unwrap();
-        let found = find_or_create(&mut transaction, &provider, &person)
+        let found = find_or_create(&mut transaction, &key("etudiant1"))
             .await
             .unwrap();
         assert_eq!(found, created);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn api_role_signs_in_again(pool: PgPool) {
+        provider(&pool).await;
+        let mut transaction = pool.begin().await.unwrap();
+        sqlx::query("SET LOCAL ROLE api")
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        let identity = verified(key("etudiant1"), Some("Céline Dion"), None);
+        let created = sign_in(&mut transaction, &identity).await.unwrap();
+        let again = sign_in(&mut transaction, &identity).await.unwrap();
+        assert_eq!(again, created);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn sign_in_finds_designated_account(pool: PgPool) {
+        let designated = account(&pool, "etudiant1").await;
+        let identity = verified(key("etudiant1"), None, None);
+        let mut connection = pool.acquire().await.unwrap();
+        assert_eq!(
+            sign_in(&mut connection, &identity).await.unwrap(),
+            designated
+        );
+        assert_eq!(accounts(&pool).await, 1);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn sign_in_refreshes_profile(pool: PgPool) {
+        provider(&pool).await;
+        let mut connection = pool.acquire().await.unwrap();
+        let first = verified(key("etudiant1"), Some("Céline"), Some("C@pals.ca"));
+        sign_in(&mut connection, &first).await.unwrap();
+        assert_eq!(
+            profile(&pool, "etudiant1").await,
+            (Some("Céline".into()), Some("c@pals.ca".into()))
+        );
+
+        let renamed = verified(key("etudiant1"), Some("Céline Dion"), None);
+        sign_in(&mut connection, &renamed).await.unwrap();
+        assert_eq!(
+            profile(&pool, "etudiant1").await,
+            (Some("Céline Dion".into()), None)
+        );
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn oidc_subjects_keep_case(pool: PgPool) {
+        sqlx::query("INSERT INTO identity_providers VALUES ('dex', 'oidc', 'https://dex.invalid')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let oidc = |sub: &str| IdentityKey {
+            provider: "dex".parse().unwrap(),
+            subject: Subject::Oidc(sub.parse().unwrap()),
+        };
+        let mut connection = pool.acquire().await.unwrap();
+        let upper = sign_in(&mut connection, &verified(oidc("AbC"), None, None)).await;
+        let lower = sign_in(&mut connection, &verified(oidc("abc"), None, None)).await;
+        assert_ne!(upper.unwrap(), lower.unwrap());
     }
 
     async fn constraint(pool: &PgPool, provider: &str, subject: &str) -> Option<String> {

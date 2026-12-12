@@ -221,7 +221,7 @@
         );
 
     async function signedIn(identity: Identity) {
-        status = t("signIn.greeting", { name: identity.name ?? identity.id });
+        status = t("signIn.greeting", { name: identity.name ?? identity.email ?? identity.subject });
         await openCourse();
     }
 

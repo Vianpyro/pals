@@ -60,7 +60,7 @@ export function createServer(
     let signedOut = () => {};
 
     function signedIn<T>(answer: (student: string) => Api.Outcome<T>): Api.Outcome<T> {
-        const student = records.read<Identity>("session")?.id;
+        const student = records.read<Identity>("session")?.subject;
         if (student !== undefined) return answer(student);
         // Not at once: `resultsFile` is asked while the page renders, when Svelte lets nothing change
         queueMicrotask(() => signedOut());
@@ -97,7 +97,7 @@ export function createServer(
     const api: typeof Api = {
         async signIn({ id, password }) {
             if (password !== PASSWORD) return refused(401);
-            const identity: Identity = { id, name: null, email: null };
+            const identity: Identity = { provider: "demo", subject: id, name: null, email: null };
             records.write("session", identity);
             return ok(identity);
         },

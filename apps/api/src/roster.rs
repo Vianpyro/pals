@@ -6,15 +6,15 @@ use std::{
     fmt,
 };
 
-use contracts::{DirectoryId, Id, ProviderSlug};
+use contracts::{Id, LdapSubject, ProviderSlug, Subject};
 use sqlx::PgPool;
 
-use super::accounts;
+use super::accounts::{self, IdentityKey};
 
 const HEADER: &str = "account,role";
 
 /// One role per person: a map cannot list someone twice
-pub(super) type Roster = BTreeMap<DirectoryId, Id>;
+pub(super) type Roster = BTreeMap<LdapSubject, Id>;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum RosterError {
@@ -63,7 +63,7 @@ pub(super) fn parse(csv: &str) -> Result<Roster, RosterError> {
     Ok(roster)
 }
 
-fn enrollment(line: &str) -> Option<(DirectoryId, Id)> {
+fn enrollment(line: &str) -> Option<(LdapSubject, Id)> {
     let (account, role) = line.split_once(',')?;
     Some((account.parse().ok()?, role.parse().ok()?))
 }
@@ -97,7 +97,11 @@ pub(super) async fn replace(
     .await?;
 
     for (person, role) in roster {
-        let account = accounts::find_or_create(&mut transaction, provider, person).await?;
+        let key = IdentityKey {
+            provider: provider.clone(),
+            subject: Subject::Ldap(person.clone()),
+        };
+        let account = accounts::find_or_create(&mut transaction, &key).await?;
         sqlx::query!(
             "INSERT INTO member_roles (space, account, role) VALUES ($1::text, $2, $3::text)",
             space.as_str(),

@@ -2,10 +2,14 @@
 
 use std::{env, path::Path};
 
-use contracts::{AccountId, ProviderSlug};
+use contracts::{AccountId, ProviderSlug, Subject};
 use sqlx::PgPool;
 
-use super::{accounts, directory::Directory, providers::Providers};
+use super::{
+    accounts::{self, IdentityKey},
+    directory::Directory,
+    providers::Providers,
+};
 
 // The dev container's directory, as identity.toml pins it
 pub(super) const PROVIDER: &str = "dev";
@@ -23,10 +27,17 @@ pub(super) async fn provider(pool: &PgPool) -> ProviderSlug {
     PROVIDER.parse().unwrap()
 }
 
+pub(super) fn key(id: &str) -> IdentityKey {
+    IdentityKey {
+        provider: PROVIDER.parse().unwrap(),
+        subject: Subject::Ldap(id.parse().unwrap()),
+    }
+}
+
 pub(super) async fn account(pool: &PgPool, id: &str) -> AccountId {
-    let provider = provider(pool).await;
+    provider(pool).await;
     let mut connection = pool.acquire().await.unwrap();
-    accounts::find_or_create(&mut connection, &provider, &id.parse().unwrap())
+    accounts::find_or_create(&mut connection, &key(id))
         .await
         .unwrap()
 }

@@ -18,7 +18,8 @@
             "name": "identity_protocol",
             "kind": {
               "Enum": [
-                "ldap"
+                "ldap",
+                "oidc"
               ]
             }
           }

@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH linked AS (\n                INSERT INTO identities (provider, protocol, subject, account)\n                VALUES ($1, $2, $3, uuidv7())\n                ON CONFLICT (provider, subject) DO NOTHING\n                RETURNING account\n            )\n            INSERT INTO accounts (id) SELECT account FROM linked\n            RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "identifier",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "identity_protocol",
+            "kind": {
+              "Enum": [
+                "ldap",
+                "oidc"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "882e5bec6734d77e94aae11dc7265e5249abb44e2ce98ff9e81d9c32333e4e2d"
+}

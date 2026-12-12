@@ -11,7 +11,7 @@ CREATE DOMAIN identifier AS text CHECK (value ~ '^[a-z0-9-]+$');
 
 -- The host names its providers; a slug stays pinned to what it designates (ADR-0057)
 
-CREATE TYPE identity_protocol AS ENUM ('ldap');
+CREATE TYPE identity_protocol AS ENUM ('ldap', 'oidc');
 
 CREATE TABLE identity_providers (
     slug identifier PRIMARY KEY,
@@ -25,8 +25,12 @@ CREATE TABLE identity_providers (
 CREATE TABLE identities (
     provider identifier NOT NULL,
     protocol identity_protocol NOT NULL,
-    subject text NOT NULL CHECK (subject <> ''),
+    -- 255 bytes: the most an OpenID provider may send as its sub claim
+    subject text NOT NULL CHECK (subject <> '' AND octet_length(subject) <= 255),
     account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
+    -- The profile, as the provider last told it: refreshed at each sign-in
+    name text,
+    email text CHECK (email = lower(email)),
 
     PRIMARY KEY (provider, subject),
     FOREIGN KEY (provider, protocol) REFERENCES identity_providers (slug, protocol),

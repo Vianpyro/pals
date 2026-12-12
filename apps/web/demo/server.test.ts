@@ -82,7 +82,8 @@ test("signs in with the demo's password only, and out again", async () => {
     const { api } = server();
     assert.deepEqual(await api.signIn({ id: "etudiant1", password: "wrong" }), refused(401));
     assert.deepEqual(value(await api.signIn({ id: "etudiant1", password: PASSWORD })), {
-        id: "etudiant1",
+        provider: "demo",
+        subject: "etudiant1",
         name: null,
         email: null,
     });

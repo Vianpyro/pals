@@ -3,7 +3,7 @@
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::{DirectoryId, Id};
+use crate::{Id, LdapSubject};
 
 #[derive(Debug, PartialEq, Serialize, TS)]
 #[serde(tag = "status", content = "grade", rename_all = "kebab-case")]
@@ -24,7 +24,7 @@ pub enum Grade {
 #[ts(export)]
 pub struct StudentGrade {
     #[ts(as = "String")]
-    pub account: DirectoryId,
+    pub account: LdapSubject,
     pub group: Option<Id>,
     #[serde(flatten)]
     pub grade: Grade,

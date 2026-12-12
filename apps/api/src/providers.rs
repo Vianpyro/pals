@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use contracts::ProviderSlug;
+use contracts::{ProviderSlug, Subject};
 use serde::Deserialize;
 use sqlx::PgPool;
 
@@ -84,8 +84,18 @@ fn read(path: &Path) -> Result<String, ConfigError> {
 
 #[derive(Clone, Copy, sqlx::Type)]
 #[sqlx(type_name = "identity_protocol", rename_all = "lowercase")]
-enum Protocol {
+pub(super) enum Protocol {
     Ldap,
+    Oidc,
+}
+
+impl From<&Subject> for Protocol {
+    fn from(subject: &Subject) -> Self {
+        match subject {
+            Subject::Ldap(_) => Self::Ldap,
+            Subject::Oidc(_) => Self::Oidc,
+        }
+    }
 }
 
 #[derive(Debug)]

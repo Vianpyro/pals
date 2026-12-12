@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH linked AS (\n                INSERT INTO identities (provider, protocol, subject, account, name, email)\n                VALUES ($1, $2, $3, uuidv7(), $4, $5)\n                ON CONFLICT (provider, subject) DO UPDATE SET name = excluded.name, email = excluded.email\n                RETURNING account\n            ), opened AS (\n                INSERT INTO accounts (id) SELECT account FROM linked ON CONFLICT DO NOTHING\n            )\n            SELECT account AS \"account!\" FROM linked\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identities",
+            "name": "account"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "identifier",
+            "kind": {
+              "Domain": "Text"
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "identity_protocol",
+            "kind": {
+              "Enum": [
+                "ldap",
+                "oidc"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c595de4376d567d3b3b2bdac7e6e5e3ce716a3cc4e5f7ccb4067355d3f0a6a4b"
+}

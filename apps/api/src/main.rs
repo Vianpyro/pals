@@ -8,6 +8,7 @@ use std::{
     sync::Arc,
 };
 
+use accounts::VerifiedIdentity;
 use axum::{
     Json, Router,
     extract::{FromRef, Path, State},
@@ -16,8 +17,8 @@ use axum::{
     routing::{get, post, put},
 };
 use contracts::{
-    AccountId, Credentials, DirectoryId, ExerciseEntry, Id, Identity, ProviderSlug, RunKind,
-    Submission, Submitted, Work,
+    AccountId, Credentials, ExerciseEntry, Id, Identity, ProviderSlug, RunKind, Submission,
+    Submitted, Work,
 };
 use directory::{Directory, SignInError};
 use gate::{ActivityKey, ExerciseKey};
@@ -244,26 +245,23 @@ async fn sign_in(
             SignInError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         })?;
 
-    let (token, theme) = open_session(&pool, directory.slug(), &identity.id)
-        .await
-        .map_err(|error| {
-            eprintln!("api: sign-in: {error}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    let (token, theme) = open_session(&pool, &identity).await.map_err(|error| {
+        eprintln!("api: sign-in: {error}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
 
     let cookies = [
         (header::SET_COOKIE, session::cookie(&token)),
         (header::SET_COOKIE, preferences::cookie(theme)),
     ];
-    Ok((AppendHeaders(cookies), Json(identity)))
+    Ok((AppendHeaders(cookies), Json(identity.into())))
 }
 
 async fn open_session(
     pool: &PgPool,
-    provider: &ProviderSlug,
-    person: &DirectoryId,
+    identity: &VerifiedIdentity,
 ) -> Result<(String, preferences::Theme), Box<dyn Error>> {
-    let account = accounts::find_or_create(&mut *pool.acquire().await?, provider, person).await?;
+    let account = accounts::sign_in(&mut *pool.acquire().await?, identity).await?;
     let theme = preferences::theme(pool, account).await?;
     Ok((session::open(pool, account).await?, theme))
 }
@@ -1601,7 +1599,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             body,
-            r#"{"id":"etudiant1","name":"Céline Dion","email":"etudiant1@pals.ca"}"#
+            r#"{"provider":"dev","subject":"etudiant1","name":"Céline Dion","email":"etudiant1@pals.ca"}"#
         );
     }
 

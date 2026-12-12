@@ -13,7 +13,7 @@ use axum::{
     http::{HeaderName, StatusCode, header},
 };
 use content::{Activity, Final, Release, Revision};
-use contracts::{AccountId, DirectoryId, Id, StudentGrade};
+use contracts::{AccountId, Id, LdapSubject, StudentGrade};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -30,7 +30,7 @@ use super::{
 /// A member the activity grades, if their schedule seats them
 struct Member {
     account: AccountId,
-    id: DirectoryId,
+    id: LdapSubject,
     group: Option<Id>,
 }
 

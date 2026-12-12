@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use contracts::{Identity, ProviderSlug};
+use contracts::{ProviderSlug, Subject};
 use ldap3::{
     Ldap, LdapConnAsync, LdapConnSettings, LdapError, ResultEntry, Scope, SearchEntry, ldap_escape,
 };
@@ -17,7 +17,10 @@ use rustls::{
 use serde::Deserialize;
 use tokio::time;
 
-use super::providers::{ConfigError, read_secret};
+use super::{
+    accounts::{IdentityKey, Profile, VerifiedIdentity},
+    providers::{ConfigError, read_secret},
+};
 
 // For the whole sign-in: a directory that does not answer refuses it instead of holding the request
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -103,7 +106,11 @@ impl Directory {
         }
     }
 
-    pub(super) async fn sign_in(&self, id: &str, password: &str) -> Result<Identity, SignInError> {
+    pub(super) async fn sign_in(
+        &self,
+        id: &str,
+        password: &str,
+    ) -> Result<VerifiedIdentity, SignInError> {
         // An empty password makes an anonymous bind, which succeeds (RFC 4513, section 5.1.2)
         if id.is_empty() || password.is_empty() {
             return Err(SignInError::Refused);
@@ -114,7 +121,11 @@ impl Directory {
             .unwrap_or(Err(SignInError::Unavailable))
     }
 
-    async fn authenticate(&self, id: &str, password: &str) -> Result<Identity, SignInError> {
+    async fn authenticate(
+        &self,
+        id: &str,
+        password: &str,
+    ) -> Result<VerifiedIdentity, SignInError> {
         let settings = LdapConnSettings::new().set_config(Arc::clone(&self.tls));
         let (connection, mut ldap) = LdapConnAsync::with_settings(settings, &self.url).await?;
         ldap3::drive!(connection);
@@ -126,13 +137,19 @@ impl Directory {
         password_verdict(ldap.simple_bind(&account.dn, password).await?.rc)?;
 
         // The directory's identifier, never the one typed
-        let id = take_first(&mut account, &self.user_attribute)
+        let subject = take_first(&mut account, &self.user_attribute)
             .and_then(|id| id.parse().ok())
             .ok_or(SignInError::Unavailable)?;
-        Ok(Identity {
-            id,
-            name: take_first(&mut account, NAME),
-            email: take_first(&mut account, EMAIL),
+        Ok(VerifiedIdentity {
+            key: IdentityKey {
+                provider: self.slug.clone(),
+                subject: Subject::Ldap(subject),
+            },
+            // The directory's data, trusted as it is; an address the platform cannot compare is left out
+            profile: Profile {
+                name: take_first(&mut account, NAME),
+                email: take_first(&mut account, EMAIL).and_then(|email| email.parse().ok()),
+            },
         })
     }
 
@@ -282,10 +299,12 @@ mod tests {
     async fn right_password_gives_the_identity() {
         assert_eq!(
             local().sign_in("etudiant1", PASSWORD).await,
-            Ok(Identity {
-                id: "etudiant1".parse().unwrap(),
-                name: Some("Céline Dion".to_string()),
-                email: Some("etudiant1@pals.ca".to_string()),
+            Ok(VerifiedIdentity {
+                key: fixtures::key("etudiant1"),
+                profile: Profile {
+                    name: Some("Céline Dion".to_string()),
+                    email: Some("etudiant1@pals.ca".parse().unwrap()),
+                },
             })
         );
     }
@@ -294,7 +313,7 @@ mod tests {
     #[ignore = "needs LDAP"]
     async fn typed_case_is_ignored() {
         let identity = local().sign_in("ETUDIANT1", PASSWORD).await.unwrap();
-        assert_eq!(identity.id.as_str(), "etudiant1");
+        assert_eq!(identity.key, fixtures::key("etudiant1"));
     }
 
     #[tokio::test]
