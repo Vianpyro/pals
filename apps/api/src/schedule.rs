@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use content::{Accommodation, GroupWindow, Schedule, Window};
+use content::{Accommodation, Schedule, ScheduleRow, Window};
 use contracts::{AccountId, Id};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -62,7 +62,7 @@ pub(super) async fn windows(
         r#"
             SELECT
                 student AS "student!",
-                extension AS "extension!",
+                scope::text AS "scope!",
                 group_id,
                 opens_at AS "opens_at!",
                 closes_at
@@ -77,21 +77,16 @@ pub(super) async fn windows(
     .await?;
 
     for row in rows {
-        let schedule = schedules.entry(row.student.into()).or_default();
         let window = Window {
             opens_at: row.opens_at.into(),
             closes_at: row.closes_at.map(Into::into),
         };
-        match (row.extension, row.group_id) {
-            (true, _) => schedule.extension = Some(window),
-            (false, Some(id)) => {
-                let id = id
-                    .parse()
-                    .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
-                schedule.group = Some(GroupWindow { id, window });
-            }
-            (false, None) => schedule.space = Some(window),
-        }
+        let scheduled = ScheduleRow::from_columns(&row.scope, row.group_id.as_deref(), window)
+            .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+        schedules
+            .entry(row.student.into())
+            .or_default()
+            .add(scheduled);
     }
 
     Ok(schedules)
@@ -131,6 +126,27 @@ mod tests {
                 .execute(pool)
                 .await
                 .unwrap();
+        }
+    }
+
+    // alice moves to g01-a and bob to g01-b, the labs of g01
+    async fn subgroups(pool: &PgPool) {
+        groups(pool).await;
+        sqlx::query(
+            "INSERT INTO groups VALUES ('log200', 'g01-a', 'g01'), ('log200', 'g01-b', 'g01')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        for (student, subgroup) in [("alice", "g01-a"), ("bob", "g01-b")] {
+            sqlx::query(
+                "UPDATE group_members SET group_id = $2 WHERE space = 'log200' AND account = $1",
+            )
+            .bind(fixtures::account(pool, student).await.uuid())
+            .bind(subgroup)
+            .execute(pool)
+            .await
+            .unwrap();
         }
     }
 
@@ -250,6 +266,96 @@ mod tests {
         groups(&pool).await;
         schedule(&pool, Some("g01"), None, true).await;
         assert!(!is_open(&pool, "dave").await);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn subgroup_row_wins(pool: PgPool) {
+        subgroups(&pool).await;
+        schedule(&pool, Some("g01"), None, false).await;
+        schedule(&pool, Some("g01-a"), None, true).await;
+        assert!(is_open(&pool, "alice").await);
+        assert!(!is_open(&pool, "bob").await);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn subgroup_uses_group_row(pool: PgPool) {
+        subgroups(&pool).await;
+        schedule(&pool, Some("g01"), None, true).await;
+        assert!(is_open(&pool, "alice").await);
+        assert!(is_open(&pool, "bob").await);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn subgroup_row_seats_subgroup(pool: PgPool) {
+        subgroups(&pool).await;
+        schedule(&pool, Some("g01"), None, true).await;
+        schedule(&pool, Some("g01-a"), None, true).await;
+        let alice = fixtures::account(&pool, "alice").await;
+        let bob = fixtures::account(&pool, "bob").await;
+        let schedules = windows(
+            &pool,
+            &"log200".parse().unwrap(),
+            &"sum".parse().unwrap(),
+            &[alice, bob],
+        )
+        .await
+        .unwrap();
+        assert_matches!(schedules[&alice].sitting(alice), Some(Sitting::Group(id)) if id.as_str() == "g01-a");
+        assert_matches!(schedules[&bob].sitting(bob), Some(Sitting::Group(id)) if id.as_str() == "g01");
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn windows_name_their_scope(pool: PgPool) {
+        subgroups(&pool).await;
+        schedule(&pool, None, None, true).await;
+        schedule(&pool, Some("g01"), None, true).await;
+        schedule(&pool, Some("g01-a"), None, true).await;
+        schedule(&pool, Some("g01-b"), None, true).await;
+        schedule(&pool, None, Some("alice"), true).await;
+        let scopes: Vec<(String, Option<String>)> = sqlx::query_as(
+            "SELECT w.scope::text, w.group_id FROM schedule_windows('log200', 'sum', $1) AS w ORDER BY w.scope",
+        )
+        .bind(fixtures::account(&pool, "alice").await.uuid())
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let expected = [
+            ("extension", None),
+            ("subgroup", Some("g01-a")),
+            ("group", Some("g01")),
+            ("space", None),
+        ]
+        .map(|(scope, group)| (scope.to_owned(), group.map(str::to_owned)));
+        assert_eq!(scopes, expected);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn subgroup_cannot_nest(pool: PgPool) {
+        subgroups(&pool).await;
+        let nested = sqlx::query("INSERT INTO groups VALUES ('log200', 'g01-a-1', 'g01-a')")
+            .execute(&pool)
+            .await;
+        assert_matches!(nested, Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation());
     }
 
     #[sqlx::test(

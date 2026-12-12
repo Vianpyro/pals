@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use content::{Accommodation, GroupWindow, Schedule, Window};
+use content::{Accommodation, Schedule, ScheduleRow, Window};
 use contracts::AccountId;
 use sqlx::{PgConnection, types::Uuid};
 
@@ -34,7 +34,7 @@ pub(crate) async fn read_schedules(
         r#"
             SELECT
                 author AS "author!",
-                extension AS "extension!",
+                scope::text AS "scope!",
                 group_id,
                 opens_at AS "opens_at!",
                 closes_at
@@ -49,21 +49,16 @@ pub(crate) async fn read_schedules(
     .await?;
 
     for row in rows {
-        let schedule = schedules.entry(row.author.into()).or_default();
         let window = Window {
             opens_at: row.opens_at.into(),
             closes_at: row.closes_at.map(Into::into),
         };
-        match (row.extension, row.group_id) {
-            (true, _) => schedule.extension = Some(window),
-            (false, Some(id)) => {
-                let id = id
-                    .parse()
-                    .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
-                schedule.group = Some(GroupWindow { id, window });
-            }
-            (false, None) => schedule.space = Some(window),
-        }
+        let scheduled = ScheduleRow::from_columns(&row.scope, row.group_id.as_deref(), window)
+            .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+        schedules
+            .entry(row.author.into())
+            .or_default()
+            .add(scheduled);
     }
 
     let accommodations = sqlx::query!(
@@ -176,6 +171,31 @@ mod tests {
         windows(&pool).await;
         assert!(is_open(&pool, "sum", "erin").await);
         assert!(!is_open(&pool, "sum", "frank").await);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn judge_reads_subgroup_window(pool: PgPool) {
+        windows(&pool).await;
+        sqlx::query("INSERT INTO groups VALUES ('log200', 'g01-a', 'g01')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE group_members SET group_id = 'g01-a' WHERE account = $1")
+            .bind(account(&pool, "alice").await.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO schedules (space, activity, group_id, opens_at) VALUES ('log200', 'sum', 'g01-a', now() + interval '1 hour')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(!is_open(&pool, "sum", "alice").await);
     }
 
     #[sqlx::test(
