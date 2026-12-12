@@ -44,7 +44,7 @@ impl FromStr for Id {
     }
 }
 
-fn is_valid(value: &str) -> bool {
+pub(crate) fn is_valid(value: &str) -> bool {
     !value.is_empty()
         && value
             .bytes()

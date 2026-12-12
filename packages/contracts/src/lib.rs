@@ -13,6 +13,7 @@ mod file;
 mod grade;
 mod id;
 mod preferences;
+mod provider;
 mod run;
 mod session;
 mod submission;
@@ -28,6 +29,7 @@ pub use file::{File, FilePath, Files, InvalidFiles, InvalidPath, MAX_FILES, MAX_
 pub use grade::{Grade, StudentGrade};
 pub use id::{Id, InvalidId};
 pub use preferences::{Preferences, ThemePreference};
+pub use provider::{InvalidProviderSlug, ProviderSlug};
 pub use run::{Run, RunStatus};
 pub use session::{Credentials, DirectoryId, Identity, InvalidDirectoryId};
 pub use submission::{RunKind, Submission, Submitted};
