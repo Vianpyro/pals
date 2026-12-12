@@ -2,6 +2,8 @@
 import { server } from "./instance.ts";
 
 export const {
+    signInOptions,
+    openIdStart,
     signIn,
     signOut,
     preferences,

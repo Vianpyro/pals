@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use contracts::{ProviderSlug, Subject};
+use contracts::{ProviderLabel, ProviderSlug, SignInFailure, SignInProvider, Subject};
 use openidconnect::{
     AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, PkceCodeChallenge,
     PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
@@ -34,6 +34,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 #[serde(deny_unknown_fields)]
 pub(super) struct OidcConfig {
     slug: ProviderSlug,
+    label: ProviderLabel,
     // Exactly as the provider's discovery document names itself
     issuer: String,
     client_id: String,
@@ -46,6 +47,7 @@ pub(super) struct OidcConfig {
 
 pub(super) struct OidcProvider {
     slug: ProviderSlug,
+    label: ProviderLabel,
     issuer: IssuerUrl,
     client_id: ClientId,
     client_secret: ClientSecret,
@@ -72,11 +74,11 @@ pub(super) enum OidcError {
 }
 
 impl OidcError {
-    pub(super) fn reason(self) -> &'static str {
+    pub(super) fn failure(self) -> SignInFailure {
         match self {
-            Self::Refused => "refused",
-            Self::Expired => "expired",
-            Self::Unavailable => "unavailable",
+            Self::Refused => SignInFailure::Refused,
+            Self::Expired => SignInFailure::Expired,
+            Self::Unavailable => SignInFailure::Unavailable,
         }
     }
 }
@@ -158,6 +160,7 @@ impl OidcProvider {
             client_secret: ClientSecret::new(read_secret(&config.client_secret_file)?),
             http: http(config.ca_file)?,
             slug: config.slug,
+            label: config.label,
             issuer,
             client_id: ClientId::new(config.client_id),
             redirect,
@@ -167,6 +170,14 @@ impl OidcProvider {
 
     pub(super) fn slug(&self) -> &ProviderSlug {
         &self.slug
+    }
+
+    /// How the sign-in page offers it
+    pub(super) fn offered(&self) -> SignInProvider {
+        SignInProvider {
+            slug: self.slug.clone(),
+            label: self.label.clone(),
+        }
     }
 
     /// What the slug designates: the issuer, as the provider names itself

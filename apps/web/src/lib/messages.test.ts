@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Translate } from "./i18n.ts";
-import { availability, buildText, caseText, failureText, gradeText, isTransient, runLabel, runText, saveText } from "./messages.ts";
+import { availability, buildText, caseText, failureText, gradeText, isTransient, runLabel, runText, saveText, signInFailure } from "./messages.ts";
 
 // Shows which key and values were asked for, so the tests check the decision, not the wording
 const t: Translate = (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key);
@@ -107,4 +107,13 @@ test("a graded student shows the grade, the others their status", () => {
 test("a grade status the API added after this page shows the fallback text", () => {
     const newer = { account: "etudiant1", group: null, status: "excused" } as unknown as Parameters<typeof gradeText>[1];
     assert.equal(gradeText(t, newer), "results.unknown");
+});
+
+test("an OpenID sign-in that came back refused says so", () => {
+    assert.equal(signInFailure("?space=log200-a26&sign-in=refused"), "signIn.providerRefused");
+});
+
+test("an unknown sign-in reason says nothing", () => {
+    assert.equal(signInFailure("?sign-in=toString"), undefined);
+    assert.equal(signInFailure("?space=log200-a26"), undefined);
 });

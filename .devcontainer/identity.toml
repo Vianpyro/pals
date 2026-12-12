@@ -1,6 +1,7 @@
 # The identity providers of the dev container, in the format Ansible renders for the API (ADR-0057)
 [ldap]
 slug = "dev"
+label = "PALS"
 url = "ldaps://ldap:6360"
 ca_file = "/tls/ldap-ca.crt"
 base_dn = "dc=pals,dc=local"
@@ -15,6 +16,7 @@ lockout_window_minutes = 30
 # Dex, as a host declares Rauthy or another OpenID provider; its CA is the dev one, pinned as a host may
 [[oidc]]
 slug = "dex"
+label = "Dex"
 issuer = "https://dex:5556/dex"
 client_id = "pals"
 client_secret_file = "/workspaces/PALS/.devcontainer/dex-client-secret"

@@ -32,9 +32,9 @@ pub use file::{File, FilePath, Files, InvalidFiles, InvalidPath, MAX_FILES, MAX_
 pub use grade::{Grade, StudentGrade};
 pub use id::{Id, InvalidId};
 pub use preferences::{Preferences, ThemePreference};
-pub use provider::{InvalidProviderSlug, ProviderSlug};
+pub use provider::{InvalidProviderLabel, InvalidProviderSlug, ProviderLabel, ProviderSlug};
 pub use run::{Run, RunStatus};
-pub use session::{Credentials, Identity};
+pub use session::{Credentials, Identity, SignInFailure, SignInOptions, SignInProvider};
 pub use subject::{InvalidSubject, LdapSubject, OidcSubject, Subject};
 pub use submission::{RunKind, Submission, Submitted};
 pub use work::Work;

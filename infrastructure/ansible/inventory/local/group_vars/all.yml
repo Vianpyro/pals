@@ -23,6 +23,7 @@ nginx_sign_in_burst: 2
 api_identity:
   ldap:
     slug: local
+    label: Local
     url: ldaps://ldap.invalid:636
     base_dn: dc=pals,dc=ca
     user_attribute: uid

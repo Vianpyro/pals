@@ -1,4 +1,5 @@
-//! Name a host gives an identity provider, shown in rosters and exports (ADR-0057)
+//! Name a host gives an identity provider, shown in rosters and exports, and the label its sign-in
+//! button shows (ADR-0057)
 
 use std::{error::Error, fmt, str::FromStr};
 
@@ -57,9 +58,97 @@ impl fmt::Display for InvalidProviderSlug {
 
 impl Error for InvalidProviderSlug {}
 
+/// As the host wrote it, never translated: "ÉTS", "VHome"
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ProviderLabel(String);
+
+impl ProviderLabel {
+    pub const MAX_CHARS: usize = 64;
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for ProviderLabel {
+    type Error = InvalidProviderLabel;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        let fits = !value.is_empty()
+            && value.trim() == value
+            && value.chars().count() <= Self::MAX_CHARS
+            && !value.chars().any(char::is_control);
+        if fits {
+            Ok(Self(value))
+        } else {
+            Err(InvalidProviderLabel(value))
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ProviderLabel {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer)?
+            .try_into()
+            .map_err(de::Error::custom)
+    }
+}
+
+impl FromStr for ProviderLabel {
+    type Err = InvalidProviderLabel;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        value.to_owned().try_into()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidProviderLabel(String);
+
+impl fmt::Display for InvalidProviderLabel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "invalid provider label {:?}: expected 1 to {} characters, no control character, no space at either end",
+            self.0,
+            ProviderLabel::MAX_CHARS
+        )
+    }
+}
+
+impl Error for InvalidProviderLabel {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accented_label_is_kept() {
+        assert_eq!("ÉTS".parse::<ProviderLabel>().unwrap().as_str(), "ÉTS");
+    }
+
+    #[test]
+    fn blank_label_is_refused() {
+        assert!("".parse::<ProviderLabel>().is_err());
+        assert!(" ".parse::<ProviderLabel>().is_err());
+    }
+
+    #[test]
+    fn padded_label_is_refused() {
+        assert!(" VHome".parse::<ProviderLabel>().is_err());
+    }
+
+    #[test]
+    fn label_holds_64_chars() {
+        assert!("é".repeat(64).parse::<ProviderLabel>().is_ok());
+        assert!("é".repeat(65).parse::<ProviderLabel>().is_err());
+    }
+
+    #[test]
+    fn newline_label_is_refused() {
+        assert!("VH\nome".parse::<ProviderLabel>().is_err());
+    }
 
     #[test]
     fn slug_is_kept() {

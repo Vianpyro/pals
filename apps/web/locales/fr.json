@@ -7,6 +7,11 @@
   "signIn.refused": "Identifiant ou mot de passe refusé.",
   "signIn.directoryDown": "L'annuaire ne répond pas, réessayez plus tard.",
   "signIn.tooMany": "Trop de tentatives de connexion. Réessayez dans quelques minutes.",
+  "signIn.with": "Se connecter avec {label}",
+  "signIn.or": "ou",
+  "signIn.providerRefused": "La connexion a été refusée.",
+  "signIn.expired": "La connexion a pris trop de temps ou a été ouverte ailleurs. Réessayez.",
+  "signIn.providerDown": "Le service de connexion ne répond pas, réessayez plus tard.",
   "signIn.greeting": "Bonjour, {name}.",
   "signOut": "Se déconnecter",
 

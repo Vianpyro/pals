@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { Identity } from "@pals/contracts/Identity";
-    import { signIn } from "@pals/ui/api";
+    import type { SignInOptions } from "@pals/contracts/SignInOptions";
+    import { openIdStart, signIn } from "@pals/ui/api";
     import { untrack } from "svelte";
     import Alert from "./lib/Alert.svelte";
     import Button from "./lib/Button.svelte";
@@ -9,7 +10,15 @@
     import { failureText } from "./lib/messages.ts";
 
     // `notice`: why the person is asked to sign in again
-    let { t, notice, onSignedIn }: { t: Translate; notice?: string; onSignedIn: (identity: Identity) => void } = $props();
+    let {
+        t,
+        options,
+        notice,
+        onSignedIn,
+    }: { t: Translate; options: SignInOptions; notice?: string; onSignedIn: (identity: Identity) => void } = $props();
+
+    // Back to this very screen once the provider vouches for them
+    const here = location.pathname + location.search;
 
     // Past this, the wait is shown; before it, showing it would only flash (Doherty threshold)
     const SHOWN_AFTER_MS = 400;
@@ -53,23 +62,41 @@
 
 <section class="sign-in" aria-labelledby="sign-in-title">
     <h1 id="sign-in-title">{t("signIn.title")}</h1>
-    <form onsubmit={submit} aria-busy={pending}>
-        <TextField label={t("signIn.id")} name="id" autocomplete="username" required bind:value={id} problem={refused} />
-        <TextField
-            label={t("signIn.password")}
-            name="password"
-            type="password"
-            autocomplete="current-password"
-            required
-            bind:value={password}
-            bind:input={passwordInput}
-            problem={refused}
-        />
-        {#if problem}
-            <Alert id="sign-in-problem" text={problem.kind === "refused" ? t("signIn.refused") : problem.text} />
+    {#if options.directory}
+        <form onsubmit={submit} aria-busy={pending}>
+            <TextField label={t("signIn.id")} name="id" autocomplete="username" required bind:value={id} problem={refused} />
+            <TextField
+                label={t("signIn.password")}
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required
+                bind:value={password}
+                bind:input={passwordInput}
+                problem={refused}
+            />
+            {#if problem}
+                <Alert id="sign-in-problem" text={problem.kind === "refused" ? t("signIn.refused") : problem.text} />
+            {/if}
+            <Button variant="primary" type="submit">{slow ? t("signIn.pending") : t("signIn.submit")}</Button>
+        </form>
+    {/if}
+    {#if options.openid.length > 0}
+        {#if options.directory}
+            <p class="or">{t("signIn.or")}</p>
         {/if}
-        <Button variant="primary" type="submit">{slow ? t("signIn.pending") : t("signIn.submit")}</Button>
-    </form>
+        <div class="providers">
+            {#if !options.directory && problem?.kind === "failed"}
+                <Alert id="sign-in-problem" text={problem.text} />
+            {/if}
+            {#each options.openid as provider, index (provider.slug)}
+                <!-- One primary per view: the form's button, else the first provider's -->
+                <Button variant={options.directory || index > 0 ? "secondary" : "primary"} href={openIdStart(provider.slug, here)}>
+                    {t("signIn.with", { label: provider.label })}
+                </Button>
+            {/each}
+        </div>
+    {/if}
 </section>
 
 <style>
@@ -91,5 +118,30 @@
     form :global(.button) {
         justify-content: center;
         margin-top: var(--space-1);
+    }
+
+    .or {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        margin: var(--space-4) 0 var(--space-3);
+        color: var(--text-2);
+    }
+
+    .or::before,
+    .or::after {
+        content: "";
+        flex: 1;
+        border-top: var(--border-width) solid var(--border);
+    }
+
+    .providers {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+    }
+
+    .providers :global(.button) {
+        justify-content: center;
     }
 </style>

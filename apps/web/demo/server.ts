@@ -95,6 +95,10 @@ export function createServer(
     }
 
     const api: typeof Api = {
+        // Its own accounts only: no OpenID provider answers a page with no server
+        signInOptions: async () => ok({ directory: { slug: "demo", label: "Démo" }, openid: [] }),
+        openIdStart: () => "#",
+
         async signIn({ id, password }) {
             if (password !== PASSWORD) return refused(401);
             const identity: Identity = { provider: "demo", subject: id, name: null, email: null };

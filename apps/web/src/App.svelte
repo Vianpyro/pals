@@ -3,6 +3,7 @@
     import type { ExerciseEntry } from "@pals/contracts/ExerciseEntry";
     import type { Identity } from "@pals/contracts/Identity";
     import type { Run } from "@pals/contracts/Run";
+    import type { SignInOptions } from "@pals/contracts/SignInOptions";
     import type { StudentGrade } from "@pals/contracts/StudentGrade";
     import type { ThemePreference } from "@pals/contracts/ThemePreference";
     import {
@@ -12,6 +13,7 @@
         exercises,
         preferences,
         results,
+        signInOptions,
         signOut,
         statement,
         type Failure,
@@ -31,7 +33,7 @@
     import type { IconName } from "./lib/icons.ts";
     import { withBuild, withCase, withRun, type Builds, type Cases } from "./lib/cases.ts";
     import type { Key, Translate } from "./lib/i18n.ts";
-    import { failureText, isSignedOut, isTransient } from "./lib/messages.ts";
+    import { failureText, isSignedOut, isTransient, signInFailure } from "./lib/messages.ts";
     import { nextTheme, showTheme, shownTheme, themeSaver } from "./lib/theme.ts";
 
     let { t }: { t: Translate } = $props();
@@ -52,7 +54,7 @@
     type View =
         | { kind: "loading" }
         // `notice`: why they are asked again, when a session ended under them
-        | { kind: "sign-in"; notice?: string }
+        | { kind: "sign-in"; options: SignInOptions; notice?: string }
         // The course could not be read: refused (not enrolled, unknown) or a failure that may pass
         | { kind: "unavailable"; failure: Failure }
         | { kind: "course"; entries: CatalogEntry[]; readsResults: boolean; screen: Screen };
@@ -64,7 +66,27 @@
     let shown: { flush(): Promise<void> | undefined } | undefined = $state();
     // What concerns no screen in particular; anything else is told where it happened (spec D36)
     let status = $state("");
-    const expired = () => (view = { kind: "sign-in", notice: t("submission.sessionExpired") });
+    const expired = () => void askSignIn(t("submission.sessionExpired"));
+
+    // Asked with the course, so a student who is signed out waits for one answer, not two
+    let offered: Promise<Outcome<SignInOptions>> = signInOptions();
+    async function askSignIn(notice?: string) {
+        const outcome = await offered;
+        if (outcome.ok) {
+            view = { kind: "sign-in", options: outcome.value, notice };
+        } else {
+            offered = signInOptions();
+            view = { kind: "unavailable", failure: outcome.failure };
+        }
+    }
+
+    // Why an OpenID sign-in came back with no session: said once, then gone from the address
+    let returned = signInFailure(location.search);
+    if (new URLSearchParams(location.search).has("sign-in")) {
+        const address = new URL(location.href);
+        address.searchParams.delete("sign-in");
+        history.replaceState(history.state, "", address);
+    }
 
     // Past this, an empty frame of the next screen shows that it is coming; before it, it would only flash
     const SHOWN_AFTER_MS = 150;
@@ -133,7 +155,13 @@
         view = { kind: "loading" };
         const outcome = await catalog(space);
         if (!outcome.ok) {
-            view = isSignedOut(outcome.failure) ? { kind: "sign-in" } : { kind: "unavailable", failure: outcome.failure };
+            if (!isSignedOut(outcome.failure)) {
+                view = { kind: "unavailable", failure: outcome.failure };
+                return;
+            }
+            const notice = returned && t(returned);
+            returned = undefined;
+            await askSignIn(notice);
             return;
         }
         // The API refuses the others anyway: the button only spares them a dead end (ADR-0049)
@@ -235,7 +263,7 @@
         status = "";
         problem = "";
         asked++;
-        view = { kind: "sign-in" };
+        await askSignIn();
     }
 
     onMount(openCourse);
@@ -273,7 +301,7 @@
 
     <main class="work">
         {#if view.kind === "sign-in"}
-            <SignIn {t} notice={view.notice} onSignedIn={signedIn} />
+            <SignIn {t} options={view.options} notice={view.notice} onSignedIn={signedIn} />
         {:else if view.kind === "loading"}
             <div class="late"><Skeleton label={t("nav.loading")} layout="rows" /></div>
         {:else if view.kind === "unavailable"}

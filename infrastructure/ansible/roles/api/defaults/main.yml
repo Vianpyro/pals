@@ -4,6 +4,7 @@
 # api_identity:
 #   ldap:
 #     slug: ets
+#     label: ÉTS                # what the sign-in page names it, 64 characters at most
 #     url: ldaps://...          # no path: the anchor is {url}/{base_dn}
 #     base_dn: ...
 #     user_attribute: uid       # the attribute a student types as their identifier

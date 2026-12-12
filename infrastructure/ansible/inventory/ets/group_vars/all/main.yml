@@ -21,6 +21,7 @@ nginx_tls_source: files
 api_identity:
   ldap:
     slug: ets
+    label: ÉTS
     url: ""
     base_dn: ""
     user_attribute: uid

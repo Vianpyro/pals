@@ -4,6 +4,7 @@
 
 [ldap]
 slug = {{ ldap.slug | to_json }}
+label = {{ ldap.label | to_json }}
 url = {{ ldap.url | to_json }}
 ca_file = {{ (pals_config ~ '/ldap-ca.pem') | to_json }}
 base_dn = {{ ldap.base_dn | to_json }}

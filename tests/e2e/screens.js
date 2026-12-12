@@ -6,6 +6,9 @@ export const CATALOG = "**/api/spaces/log200-a26/activities";
 export const EXERCISE = `${CATALOG}/sum/exercises/sum`;
 export const DRAFT = `${EXERCISE}/draft`;
 const RESULTS = `${CATALOG}/sum/results`;
+const PROVIDERS = "**/api/sessions/providers";
+const ETS = { slug: "ets", label: "ÉTS" };
+const VHOME = { slug: "vhome", label: "VHome" };
 
 // As long as a real one: it has to fit the header and the catalog of a phone
 const TITLE = "Laboratoire 3 : somme de deux entiers relatifs";
@@ -54,6 +57,7 @@ const never = (page, url) => page.route(url, () => {});
 /** A signed-in student whose course holds the sum exercise; a route added after this one wins over it */
 async function fakeApi(page) {
     await refuse(page, "**/api/**", 401);
+    await answer(page, PROVIDERS, { directory: ETS, openid: [] });
     await answer(page, CATALOG, [SUM]);
     await answer(page, `${CATALOG}/sum`, [{ id: "sum", title: NAME }]);
     await page.route(`${EXERCISE}/statement`, (route) => route.fulfill({ body: "Lire deux entiers." }));
@@ -152,8 +156,23 @@ const GRADES = [
 export const SCREENS = {
     "sign-in": async (page) => {
         await refuse(page, "**/api/**", 401);
+        await answer(page, PROVIDERS, { directory: ETS, openid: [] });
         await page.goto("/");
         await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+    },
+    "sign-in-both": async (page) => {
+        await refuse(page, "**/api/**", 401);
+        await answer(page, PROVIDERS, { directory: ETS, openid: [VHOME] });
+        await page.goto("/?sign-in=expired");
+        await expect(page.getByRole("link", { name: "Se connecter avec VHome" })).toBeVisible();
+        await expect(page.getByRole("alert")).toBeVisible();
+    },
+    "sign-in-openid": async (page) => {
+        await refuse(page, "**/api/**", 401);
+        await answer(page, PROVIDERS, { directory: null, openid: [VHOME, ETS] });
+        await page.goto("/?sign-in=unavailable");
+        await expect(page.getByRole("link", { name: "Se connecter avec ÉTS" })).toBeVisible();
+        await expect(page.getByRole("alert")).toBeVisible();
     },
     "sign-in-refused": async (page) => {
         await SCREENS["sign-in"](page);

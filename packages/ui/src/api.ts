@@ -11,8 +11,10 @@ import type { ExerciseEntry } from "@pals/contracts/ExerciseEntry";
 import type { Id } from "@pals/contracts/Id";
 import type { Identity } from "@pals/contracts/Identity";
 import type { Preferences } from "@pals/contracts/Preferences";
+import type { ProviderSlug } from "@pals/contracts/ProviderSlug";
 import type { Run } from "@pals/contracts/Run";
 import type { RunStatus } from "@pals/contracts/RunStatus";
+import type { SignInOptions } from "@pals/contracts/SignInOptions";
 import type { StudentGrade } from "@pals/contracts/StudentGrade";
 import type { Submission } from "@pals/contracts/Submission";
 import type { Submitted } from "@pals/contracts/Submitted";
@@ -62,7 +64,12 @@ const activity = (space: Id, id: Id) => `/spaces/${encodeURIComponent(space)}/ac
 // Every exercise is reached through an activity (ADR-0044)
 const exercise = (space: Id, from: Id, id: Id) => `${activity(space, from)}/exercises/${encodeURIComponent(id)}`;
 
+/** How this host signs people in: its directory's form, and one button per OpenID provider (ADR-0057) */
+export const signInOptions = () => call("GET", "/sessions/providers", json<SignInOptions>);
 export const signIn = (credentials: Credentials) => call("POST", "/sessions", json<Identity>, credentials);
+/** Where an OpenID sign-in starts: the browser leaves for it, and comes back to `returnTo` */
+export const openIdStart = (slug: ProviderSlug, returnTo: string) =>
+    `${BASE}/sessions/oidc/${encodeURIComponent(slug)}?return_to=${encodeURIComponent(returnTo)}`;
 export const signOut = () => call("DELETE", "/sessions", nothing);
 
 /** What the account chose for the interface. The answer also sets the theme cookie theme.js reads (ADR-0055). */

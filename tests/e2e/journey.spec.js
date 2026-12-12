@@ -43,6 +43,26 @@ test("an account without a role in the space is told so", async ({ page }) => {
     await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
 });
 
+test("an OpenID provider signs the student in, back where they were", async ({ page }) => {
+    await page.goto("/?space=log200-a26");
+    await expectAccessible(page);
+    await page.getByRole("link", { name: "Se connecter avec Dex" }).click();
+    await page.locator("#login").fill("etudiant3@pals.local");
+    await page.locator("#password").fill("pals-dev");
+    await page.locator("#submit-login").click();
+    await expect(page).toHaveURL(/^https:\/\/localhost\/\?space=log200-a26$/);
+    await expect(page.getByRole("alert")).toHaveText("Vous n'êtes pas inscrit à ce cours.");
+});
+
+test("an OpenID sign-in that came back expired says so once", async ({ page }) => {
+    await page.goto("/?sign-in=expired");
+    await expect(page.getByRole("alert")).toHaveText("La connexion a pris trop de temps ou a été ouverte ailleurs. Réessayez.");
+    await expect(page).toHaveURL(/^https:\/\/localhost\/$/);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a correct program passes and is listed first in the history", async ({ page, student }) => {
     test.slow(); // the judge runs every case in a sandbox
     // The verdict comes over the event stream, through nginx: nothing polls the run

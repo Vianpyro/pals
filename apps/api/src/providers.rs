@@ -302,6 +302,7 @@ mod tests {
             r#"
                 [ldap]
                 slug = "{slug}"
+                label = "Test"
                 url = "{url}"
                 ca_file = "{}"
                 base_dn = "dc=pals,dc=local"
@@ -322,6 +323,7 @@ mod tests {
             r#"
                 [[oidc]]
                 slug = "{slug}"
+                label = "Test"
                 issuer = "{issuer}"
                 client_id = "pals"
                 client_secret_file = "{}"
@@ -353,6 +355,13 @@ mod tests {
         let providers = parsed(&dex("dex")).unwrap();
         assert!(providers.ldap.is_none());
         assert_eq!(providers.oidc[0].anchor(), "https://dex.example/dex");
+    }
+
+    #[test]
+    fn blank_label_is_refused() {
+        let text = dex("dex").replace(r#"label = "Test""#, r#"label = """#);
+        let error = parsed(&text).err().unwrap().to_string();
+        assert!(error.contains("invalid provider label"), "{error}");
     }
 
     #[test]

@@ -21,7 +21,7 @@ use axum::{
 use budget::{Budget, Reservation};
 use contracts::{
     AccountId, Credentials, ExerciseEntry, Id, Identity, LdapSubject, ProviderSlug, RunKind,
-    Submission, Submitted, Work,
+    SignInOptions, Submission, Submitted, Work,
 };
 use directory::{Directory, SignInError};
 use gate::{ActivityKey, ExerciseKey};
@@ -222,6 +222,7 @@ fn app(
         .route("/preferences", get(preferences::preferences))
         .route("/preferences/theme", put(preferences::choose_theme))
         .route("/sessions", post(sign_in).delete(sign_out))
+        .route("/sessions/providers", get(providers_offered))
         .route("/sessions/oidc/{slug}", get(oidc_start))
         .route("/sessions/oidc/{slug}/callback", get(oidc_callback))
         .route("/spaces/{space}/activities/{activity}", get(activity))
@@ -354,6 +355,17 @@ async fn purge(pool: PgPool, budget: Option<Budget>) {
     }
 }
 
+/// The ways this host signs people in, for its sign-in page; public, as the page is
+async fn providers_offered(
+    State(directory): State<Option<Arc<Directory>>>,
+    State(oidc): State<Arc<[OidcProvider]>>,
+) -> Json<SignInOptions> {
+    Json(SignInOptions {
+        directory: directory.map(|directory| directory.offered()),
+        openid: oidc.iter().map(OidcProvider::offered).collect(),
+    })
+}
+
 #[derive(Deserialize)]
 struct Start {
     return_to: Option<String>,
@@ -436,7 +448,10 @@ async fn oidc_callback(
 // The page reads the reason and says it; nothing about the provider's answer is kept
 fn back_to_sign_in(error: OidcError) -> Response {
     let headers = [
-        (header::LOCATION, format!("/?sign-in={}", error.reason())),
+        (
+            header::LOCATION,
+            format!("/?sign-in={}", error.failure().code()),
+        ),
         (header::SET_COOKIE, oidc::cleared()),
     ];
     (StatusCode::SEE_OTHER, AppendHeaders(headers)).into_response()
@@ -1086,6 +1101,27 @@ mod tests {
     async fn unknown_provider_is_not_found(pool: PgPool) {
         let response = get_with(with_dex(&pool).await, "/sessions/oidc/nowhere", None).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the dev container's identity.toml"]
+    async fn providers_are_offered() {
+        let pool = PgPool::connect_lazy("postgres://unused").unwrap();
+        let router = super::app(
+            pool,
+            fixtures::providers(),
+            PathBuf::new(),
+            notify::channel(),
+        );
+        let response = get_with(router, "/sessions/providers", None).await;
+        assert_eq!(
+            read(response).await,
+            (
+                StatusCode::OK,
+                r#"{"directory":{"slug":"dev","label":"PALS"},"openid":[{"slug":"dex","label":"Dex"}]}"#
+                    .to_owned()
+            )
+        );
     }
 
     #[tokio::test]

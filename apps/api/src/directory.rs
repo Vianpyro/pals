@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use contracts::{LdapSubject, ProviderSlug, Subject};
+use contracts::{LdapSubject, ProviderLabel, ProviderSlug, SignInProvider, Subject};
 use ldap3::{
     Ldap, LdapConnAsync, LdapConnSettings, LdapError, ResultEntry, Scope, SearchEntry, ldap_escape,
 };
@@ -37,6 +37,7 @@ const EMAIL: &str = "mail";
 #[serde(deny_unknown_fields)]
 pub(super) struct LdapConfig {
     slug: ProviderSlug,
+    label: ProviderLabel,
     url: String,
     ca_file: PathBuf,
     base_dn: String,
@@ -51,6 +52,7 @@ pub(super) struct LdapConfig {
 // No Debug: it holds the service account's password
 pub(super) struct Directory {
     slug: ProviderSlug,
+    label: ProviderLabel,
     url: String,
     // Trusts the directory's own CA only, never the system's (ADR-0017)
     tls: Arc<ClientConfig>,
@@ -81,6 +83,7 @@ impl Directory {
             tls: pinned(&config.ca_file)?,
             bind_password: read_secret(&config.bind_password_file)?,
             slug: config.slug,
+            label: config.label,
             base_dn: config.base_dn,
             user_attribute: config.user_attribute,
             bind_dn: config.bind_dn,
@@ -96,6 +99,14 @@ impl Directory {
         &self.slug
     }
 
+    /// How the sign-in page offers it
+    pub(super) fn offered(&self) -> SignInProvider {
+        SignInProvider {
+            slug: self.slug.clone(),
+            label: self.label.clone(),
+        }
+    }
+
     /// What the slug designates: this directory's tree, in the RFC 4516 form
     pub(super) fn anchor(&self) -> String {
         format!("{}/{}", self.url, self.base_dn)
@@ -108,6 +119,7 @@ impl Directory {
             .with_no_client_auth();
         Directory {
             slug: "dev".parse().unwrap(),
+            label: "Dev".parse().unwrap(),
             url: "ldaps://127.0.0.1:1".to_string(),
             tls: Arc::new(tls),
             base_dn: String::new(),

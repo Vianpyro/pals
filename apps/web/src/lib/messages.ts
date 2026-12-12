@@ -3,6 +3,7 @@ import type { BuildResult } from "@pals/contracts/BuildResult";
 import type { CaseResult } from "@pals/contracts/CaseResult";
 import type { CatalogEntry } from "@pals/contracts/CatalogEntry";
 import type { RunStatus } from "@pals/contracts/RunStatus";
+import type { SignInFailure } from "@pals/contracts/SignInFailure";
 import type { StudentGrade } from "@pals/contracts/StudentGrade";
 import type { Failure } from "@pals/ui/api";
 import type { SaveState } from "./draft.ts";
@@ -14,6 +15,18 @@ export function failureText(t: Translate, failure: Failure, known: Partial<Recor
     // 502: nginx answers for an API that is starting, as after an update
     const key = known[failure.status] ?? (failure.status === 502 ? "server.starting" : undefined);
     return key ? t(key) : t("server.error", { status: failure.status });
+}
+
+const SIGN_IN_FAILURES = {
+    refused: "signIn.providerRefused",
+    expired: "signIn.expired",
+    unavailable: "signIn.providerDown",
+} as const satisfies Record<SignInFailure, Key>;
+
+/** Why an OpenID sign-in came back with no session: the API's `?sign-in=`, if this page knows it */
+export function signInFailure(search: string): Key | undefined {
+    const reason = new URLSearchParams(search).get("sign-in");
+    return reason !== null && Object.hasOwn(SIGN_IN_FAILURES, reason) ? SIGN_IN_FAILURES[reason as SignInFailure] : undefined;
 }
 
 export const isSignedOut = (failure: Failure) => failure.kind === "status" && failure.status === 401;
