@@ -41,6 +41,7 @@ check "postgres" 30 pg_isready -h postgres -U pals
 # which itself needs the schema to compile.
 check "postgres: migrations" 1 sqlx migrate run --source db/migrations
 check "ldap: test accounts" 60 ldap_finds_student
+check "dex: discovery" 30 curl -sf --cacert /tls/ldap-ca.crt -o /dev/null https://dex:5556/dex/.well-known/openid-configuration
 check "docker: inner daemon" 30 docker info
 check "docker: runsc registered" 5 runsc_registered
 check "gvisor: hello-world" 1 docker run --rm --runtime=runsc hello-world

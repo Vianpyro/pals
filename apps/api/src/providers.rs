@@ -10,17 +10,23 @@ use contracts::{ProviderSlug, Subject};
 use serde::Deserialize;
 use sqlx::PgPool;
 
-use super::directory::{Directory, LdapConfig};
+use super::{
+    directory::{Directory, LdapConfig},
+    oidc::{OidcConfig, OidcProvider},
+};
 
 /// What the host declares: at least one provider
 pub(super) struct Providers {
     pub(super) ldap: Option<Directory>,
+    pub(super) oidc: Vec<OidcProvider>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
     ldap: Option<LdapConfig>,
+    #[serde(default)]
+    oidc: Vec<OidcConfig>,
 }
 
 #[derive(Debug)]
@@ -32,6 +38,10 @@ pub(super) enum ConfigError {
     UrlPath(String),
     EmptySecret(PathBuf),
     Certificate { path: PathBuf, error: String },
+    NotHttps(String),
+    Redirect { url: String, expected: String },
+    Http(String),
+    DuplicateSlug(ProviderSlug),
 }
 
 impl fmt::Display for ConfigError {
@@ -44,6 +54,15 @@ impl fmt::Display for ConfigError {
             Self::UrlPath(url) => write!(f, "the LDAP url must hold no path: {url}"),
             Self::EmptySecret(path) => write!(f, "{}: empty", path.display()),
             Self::Certificate { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::NotHttps(url) => write!(f, "an OpenID url must start with `https://`, not {url}"),
+            Self::Redirect { url, expected } => {
+                write!(
+                    f,
+                    "the redirect url {url} must be https and end with {expected}"
+                )
+            }
+            Self::Http(error) => write!(f, "OpenID client: {error}"),
+            Self::DuplicateSlug(slug) => write!(f, "two providers are named {}", slug.as_str()),
         }
     }
 }
@@ -58,10 +77,22 @@ impl Providers {
     pub(super) fn parse(text: &str) -> Result<Self, ConfigError> {
         let file: File = toml::from_str(text).map_err(ConfigError::Syntax)?;
         let ldap = file.ldap.map(Directory::new).transpose()?;
-        if ldap.is_none() {
+        let oidc = file
+            .oidc
+            .into_iter()
+            .map(OidcProvider::new)
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut slugs: Vec<&ProviderSlug> = ldap.iter().map(Directory::slug).collect();
+        slugs.extend(oidc.iter().map(OidcProvider::slug));
+        if slugs.is_empty() {
             return Err(ConfigError::NoProvider);
         }
-        Ok(Self { ldap })
+        for (index, slug) in slugs.iter().enumerate() {
+            if slugs[..index].contains(slug) {
+                return Err(ConfigError::DuplicateSlug((*slug).clone()));
+            }
+        }
+        Ok(Self { ldap, oidc })
     }
 }
 
@@ -170,6 +201,9 @@ impl Error for RepointError {}
 pub(super) async fn pin(pool: &PgPool, providers: &Providers) -> Result<(), PinError> {
     if let Some(directory) = &providers.ldap {
         pin_one(pool, directory.slug(), Protocol::Ldap, &directory.anchor()).await?;
+    }
+    for provider in &providers.oidc {
+        pin_one(pool, provider.slug(), Protocol::Oidc, &provider.anchor()).await?;
     }
     Ok(())
 }
@@ -283,6 +317,27 @@ mod tests {
         )
     }
 
+    fn oidc(slug: &str, issuer: &str, redirect: &str) -> String {
+        format!(
+            r#"
+                [[oidc]]
+                slug = "{slug}"
+                issuer = "{issuer}"
+                client_id = "pals"
+                client_secret_file = "{}"
+                redirect_url = "{redirect}"
+                ca_file = "{}"
+            "#,
+            fixture("bind-password"),
+            fixture("unrelated-ca.pem"),
+        )
+    }
+
+    fn dex(slug: &str) -> String {
+        let redirect = format!("https://pals.example/api/sessions/oidc/{slug}/callback");
+        oidc(slug, "https://dex.example/dex", &redirect)
+    }
+
     fn parsed(text: &str) -> Result<Providers, ConfigError> {
         Providers::parse(text)
     }
@@ -291,6 +346,43 @@ mod tests {
     fn ldap_file_parses() {
         let providers = parsed(&ldap("dev", "ldaps://ldap:6360", "")).unwrap();
         assert_eq!(providers.ldap.unwrap().slug().as_str(), "dev");
+    }
+
+    #[test]
+    fn oidc_only_parses() {
+        let providers = parsed(&dex("dex")).unwrap();
+        assert!(providers.ldap.is_none());
+        assert_eq!(providers.oidc[0].anchor(), "https://dex.example/dex");
+    }
+
+    #[test]
+    fn duplicate_slug_is_refused() {
+        let text = ldap("dev", "ldaps://ldap:6360", "") + &dex("dev");
+        assert!(matches!(parsed(&text), Err(ConfigError::DuplicateSlug(_))));
+    }
+
+    #[test]
+    fn http_issuer_is_refused() {
+        let text = oidc(
+            "dex",
+            "http://dex.example/dex",
+            "https://pals.example/api/sessions/oidc/dex/callback",
+        );
+        assert!(matches!(parsed(&text), Err(ConfigError::NotHttps(_))));
+    }
+
+    #[test]
+    fn foreign_redirect_is_refused() {
+        for redirect in [
+            "https://pals.example/api/sessions/oidc/other/callback",
+            "http://pals.example/api/sessions/oidc/dex/callback",
+        ] {
+            let text = oidc("dex", "https://dex.example/dex", redirect);
+            assert!(
+                matches!(parsed(&text), Err(ConfigError::Redirect { .. })),
+                "{redirect}"
+            );
+        }
     }
 
     #[test]

@@ -25,3 +25,17 @@ CREATE INDEX sign_in_failures_identifier ON sign_in_failures (identifier, at);
 
 -- API: counts, takes and forgets attempts
 GRANT SELECT, INSERT, DELETE ON sign_in_failures TO api;
+
+-- OpenID sign-ins under way (ADR-0057): single use, taken back by the state's hash before any call
+-- to the provider, so a replayed callback finds nothing
+CREATE TABLE sign_in_attempts (
+    state_hash bytea PRIMARY KEY CHECK (octet_length(state_hash) = 32),
+    provider identifier NOT NULL REFERENCES identity_providers,
+    pkce_verifier text NOT NULL,
+    nonce text NOT NULL,
+    return_to text NOT NULL,
+    expires_at timestamptz NOT NULL DEFAULT now() + interval '10 minutes'
+);
+
+-- API: starts, finishes and forgets attempts
+GRANT SELECT, INSERT, DELETE ON sign_in_attempts TO api;

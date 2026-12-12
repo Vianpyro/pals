@@ -1,6 +1,8 @@
 //! Test fixtures shared by the API's modules
 
-use std::{env, path::Path};
+use std::{env, fs, path::Path};
+
+use reqwest::{header, redirect::Policy};
 
 use contracts::{AccountId, ProviderSlug, Subject};
 use sqlx::PgPool;
@@ -42,10 +44,14 @@ pub(super) async fn account(pool: &PgPool, id: &str) -> AccountId {
         .unwrap()
 }
 
-// The dev container's directory, from the identity.toml its environment names
-pub(super) fn directory() -> Directory {
+// The dev container's providers, from the identity.toml its environment names
+pub(super) fn providers() -> Providers {
     let config = env::var("IDENTITY_CONFIG").unwrap();
-    Providers::load(Path::new(&config)).unwrap().ldap.unwrap()
+    Providers::load(Path::new(&config)).unwrap()
+}
+
+pub(super) fn directory() -> Directory {
+    providers().ldap.unwrap()
 }
 
 // Tests connect as a superuser: a pool with the API's privileges instead
@@ -56,4 +62,46 @@ pub(super) async fn as_api(pool: &PgPool) -> PgPool {
         .clone()
         .options([("role", "api")]);
     PgPool::connect_with(options).await.unwrap()
+}
+
+pub(super) fn ldap_only(directory: Option<Directory>) -> Providers {
+    Providers {
+        ldap: directory,
+        oidc: Vec::new(),
+    }
+}
+
+// What a student's browser does at the dev container's Dex: its login form, then back with a code
+pub(super) async fn signed_in_at_dex(authorize: &str) -> (String, String) {
+    let ca = reqwest::Certificate::from_pem(&fs::read("/tls/ldap-ca.crt").unwrap()).unwrap();
+    let browser = reqwest::Client::builder()
+        .add_root_certificate(ca)
+        .redirect(Policy::custom(|attempt| {
+            if attempt.url().host_str() == Some("localhost") {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
+        }))
+        .build()
+        .unwrap();
+    let form = browser.get(authorize).send().await.unwrap();
+    let back = browser
+        .post(form.url().clone())
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body("login=etudiant3%40pals.local&password=pals-dev")
+        .send()
+        .await
+        .unwrap();
+    let location = back.headers()[header::LOCATION].to_str().unwrap();
+    let callback = reqwest::Url::parse(location).unwrap();
+    let query = |name: &str| {
+        callback
+            .query_pairs()
+            .find(|(key, _)| key == name)
+            .unwrap()
+            .1
+            .into_owned()
+    };
+    (query("code"), query("state"))
 }

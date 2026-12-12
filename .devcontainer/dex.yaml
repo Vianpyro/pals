@@ -1,0 +1,27 @@
+# The OpenID provider of the dev container and CI (ADR-0057): static accounts, every value a development one
+issuer: https://dex:5556/dex
+storage:
+  type: memory
+web:
+  https: 0.0.0.0:5556
+  tlsCert: /tls/dex.crt
+  tlsKey: /tls/dex.key
+oauth2:
+  skipApprovalScreen: true
+enablePasswordDB: true
+staticClients:
+  - id: pals
+    name: PALS
+    secret: dev-only-oidc-secret
+    redirectURIs:
+      - https://localhost/api/sessions/oidc/dex/callback
+# Password pals-dev for each, as in ldap/
+staticPasswords:
+  - email: etudiant3@pals.local
+    username: etudiant3
+    userID: 0c7d2f4e-3b1a-4e5f-9a6b-7c8d9e0f1a23
+    hash: "$2a$10$WWRnEOUewaKFGeaLzZEezut.wsmn2Epde16UKUO.8qno24BxZFL26"
+  - email: etudiant4@pals.local
+    username: etudiant4
+    userID: 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b
+    hash: "$2a$10$WWRnEOUewaKFGeaLzZEezut.wsmn2Epde16UKUO.8qno24BxZFL26"

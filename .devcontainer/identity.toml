@@ -11,3 +11,12 @@ bind_password_file = "/workspaces/PALS/.devcontainer/ldap-bind-password"
 # LLDAP never locks an account: values as a host whose directory locks at 5 failures in 30 minutes
 lockout_budget = 4
 lockout_window_minutes = 30
+
+# Dex, as a host declares Rauthy or another OpenID provider; its CA is the dev one, pinned as a host may
+[[oidc]]
+slug = "dex"
+issuer = "https://dex:5556/dex"
+client_id = "pals"
+client_secret_file = "/workspaces/PALS/.devcontainer/dex-client-secret"
+redirect_url = "https://localhost/api/sessions/oidc/dex/callback"
+ca_file = "/tls/ldap-ca.crt"

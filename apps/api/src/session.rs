@@ -54,12 +54,16 @@ pub(super) async fn purge(pool: &PgPool) -> sqlx::Result<u64> {
 }
 
 pub(super) fn token(headers: &HeaderMap) -> Option<&str> {
+    read_cookie(headers, COOKIE)
+}
+
+pub(super) fn read_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|cookies| cookies.split("; "))
-        .find_map(|cookie| cookie.strip_prefix(COOKIE)?.strip_prefix('='))
+        .find_map(|cookie| cookie.strip_prefix(name)?.strip_prefix('='))
 }
 
 pub(super) async fn account(pool: &PgPool, token: &str) -> sqlx::Result<Option<AccountId>> {

@@ -13,7 +13,7 @@ use std::{
 use accounts::VerifiedIdentity;
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, FromRef, Path, State},
+    extract::{ConnectInfo, FromRef, Path, Query, State},
     http::{HeaderMap, HeaderName, StatusCode, header},
     response::{AppendHeaders, IntoResponse, Response},
     routing::{get, post, put},
@@ -27,7 +27,9 @@ use directory::{Directory, SignInError};
 use gate::{ActivityKey, ExerciseKey};
 use kind::JobKind;
 use notify::Changed;
+use oidc::{OidcError, OidcProvider, ReturnPath};
 use providers::{Providers, pin, repoint};
+use serde::Deserialize;
 use session::Session;
 use spaces::{Creation, Offering};
 use sqlx::{PgPool, migrate::Migrator};
@@ -48,6 +50,7 @@ mod fixtures;
 mod gate;
 mod kind;
 mod notify;
+mod oidc;
 mod preferences;
 mod providers;
 mod results;
@@ -70,16 +73,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     match env::args().nth(1).as_deref() {
         None => {
-            let directory = providers(&pool).await?.ldap;
+            let providers = providers(&pool).await?;
             let courses = env::var_os("COURSES").ok_or("COURSES is not set")?;
             let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
             let runs = notify::channel();
             tokio::spawn(notify::forward(pool.clone(), runs.clone()));
             tokio::spawn(purge(
                 pool.clone(),
-                directory.as_ref().map(Directory::budget),
+                providers.ldap.as_ref().map(Directory::budget),
             ));
-            let app = app(pool, directory, courses.into(), runs);
+            let app = app(pool, providers, courses.into(), runs);
             axum::serve(
                 listener,
                 app.into_make_service_with_connect_info::<SocketAddr>(),
@@ -165,6 +168,7 @@ async fn directory(pool: &PgPool) -> Result<Directory, Box<dyn Error>> {
 struct AppState {
     pool: PgPool,
     directory: Option<Arc<Directory>>,
+    oidc: Arc<[OidcProvider]>,
     courses: Arc<path::Path>,
     runs: broadcast::Sender<Changed>,
 }
@@ -178,6 +182,12 @@ impl FromRef<AppState> for PgPool {
 impl FromRef<AppState> for Option<Arc<Directory>> {
     fn from_ref(state: &AppState) -> Self {
         state.directory.clone()
+    }
+}
+
+impl FromRef<AppState> for Arc<[OidcProvider]> {
+    fn from_ref(state: &AppState) -> Self {
+        Arc::clone(&state.oidc)
     }
 }
 
@@ -195,13 +205,14 @@ impl FromRef<AppState> for broadcast::Sender<Changed> {
 
 fn app(
     pool: PgPool,
-    directory: Option<Directory>,
+    providers: Providers,
     courses: PathBuf,
     runs: broadcast::Sender<Changed>,
 ) -> Router {
     let state = AppState {
         pool,
-        directory: directory.map(Arc::new),
+        directory: providers.ldap.map(Arc::new),
+        oidc: providers.oidc.into(),
         courses: Arc::from(courses),
         runs,
     };
@@ -211,6 +222,8 @@ fn app(
         .route("/preferences", get(preferences::preferences))
         .route("/preferences/theme", put(preferences::choose_theme))
         .route("/sessions", post(sign_in).delete(sign_out))
+        .route("/sessions/oidc/{slug}", get(oidc_start))
+        .route("/sessions/oidc/{slug}/callback", get(oidc_callback))
         .route("/spaces/{space}/activities/{activity}", get(activity))
         .route(
             "/spaces/{space}/activities/{activity}/exercises/{exercise}/cases",
@@ -335,7 +348,98 @@ async fn purge(pool: PgPool, budget: Option<Budget>) {
         {
             eprintln!("api: purging sign-in failures: {error}");
         }
+        if let Err(error) = oidc::purge(&pool).await {
+            eprintln!("api: purging OpenID sign-ins: {error}");
+        }
     }
+}
+
+#[derive(Deserialize)]
+struct Start {
+    return_to: Option<String>,
+}
+
+/// Sends the browser to the provider, its state kept in a cookie for the way back
+async fn oidc_start(
+    State(pool): State<PgPool>,
+    State(oidc): State<Arc<[OidcProvider]>>,
+    Path(slug): Path<String>,
+    Query(start): Query<Start>,
+) -> Response {
+    let Some(provider) = oidc
+        .iter()
+        .find(|provider| provider.slug().as_str() == slug)
+    else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match provider
+        .start(&pool, &ReturnPath::new(start.return_to.as_deref()))
+        .await
+    {
+        Ok(started) => {
+            let headers = [
+                (header::LOCATION, started.authorize),
+                (header::SET_COOKIE, oidc::cookie(&started.state)),
+            ];
+            (StatusCode::SEE_OTHER, AppendHeaders(headers)).into_response()
+        }
+        Err(error) => back_to_sign_in(error),
+    }
+}
+
+// The provider's `error` and anything else are ignored: no code is a refusal
+#[derive(Deserialize)]
+struct Callback {
+    code: Option<String>,
+    state: Option<String>,
+}
+
+/// Opens a session for whom the provider vouches, then goes back where the student was
+async fn oidc_callback(
+    State(pool): State<PgPool>,
+    State(oidc): State<Arc<[OidcProvider]>>,
+    Path(slug): Path<String>,
+    headers: HeaderMap,
+    Query(callback): Query<Callback>,
+) -> Response {
+    let Some(provider) = oidc
+        .iter()
+        .find(|provider| provider.slug().as_str() == slug)
+    else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let (Some(code), Some(state)) = (callback.code, callback.state) else {
+        return back_to_sign_in(OidcError::Refused);
+    };
+    let cookie = session::read_cookie(&headers, oidc::COOKIE);
+    let (identity, return_to) = match provider.finish(&pool, &state, cookie, &code).await {
+        Ok(finished) => finished,
+        Err(error) => return back_to_sign_in(error),
+    };
+    match open_session(&pool, &identity).await {
+        Ok((token, theme)) => {
+            let headers = [
+                (header::LOCATION, return_to.as_str().to_owned()),
+                (header::SET_COOKIE, session::cookie(&token)),
+                (header::SET_COOKIE, preferences::cookie(theme)),
+                (header::SET_COOKIE, oidc::cleared()),
+            ];
+            (StatusCode::SEE_OTHER, AppendHeaders(headers)).into_response()
+        }
+        Err(error) => {
+            eprintln!("api: OpenID sign-in: {error}");
+            back_to_sign_in(OidcError::Unavailable)
+        }
+    }
+}
+
+// The page reads the reason and says it; nothing about the provider's answer is kept
+fn back_to_sign_in(error: OidcError) -> Response {
+    let headers = [
+        (header::LOCATION, format!("/?sign-in={}", error.reason())),
+        (header::SET_COOKIE, oidc::cleared()),
+    ];
+    (StatusCode::SEE_OTHER, AppendHeaders(headers)).into_response()
 }
 
 async fn open_session(
@@ -502,7 +606,13 @@ mod tests {
     // A router without the queue's notifications. Tests build one per request, and each listener
     // would hold one of the test pool's 5 connections until the test ends (sqlx::test)
     fn app(pool: PgPool, directory: Directory, courses: PathBuf) -> Router {
-        super::app(pool, Some(directory), courses, notify::channel()).layer(nginx())
+        super::app(
+            pool,
+            fixtures::ldap_only(Some(directory)),
+            courses,
+            notify::channel(),
+        )
+        .layer(nginx())
     }
 
     // Tests send no connection: requests come from nginx, on the same host
@@ -525,7 +635,7 @@ mod tests {
             tokio::spawn(notify::forward(pool.clone(), runs.clone()));
             let response = super::app(
                 pool.clone(),
-                Some(Directory::unreachable()),
+                fixtures::ldap_only(Some(Directory::unreachable())),
                 PathBuf::new(),
                 runs,
             )
@@ -895,6 +1005,89 @@ mod tests {
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
 
+    async fn get_with(router: Router, uri: &str, cookie: Option<&str>) -> Response {
+        let mut request = Request::get(uri);
+        if let Some(cookie) = cookie {
+            request = request.header(header::COOKIE, cookie);
+        }
+        router
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+    }
+
+    fn cookies(response: &Response) -> Vec<String> {
+        response
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .map(|cookie| cookie.to_str().unwrap().to_owned())
+            .collect()
+    }
+
+    fn location(response: &Response) -> &str {
+        response.headers()[header::LOCATION].to_str().unwrap()
+    }
+
+    async fn with_dex(pool: &PgPool) -> Router {
+        let providers = fixtures::providers();
+        pin(pool, &providers).await.unwrap();
+        super::app(pool.clone(), providers, PathBuf::new(), notify::channel()).layer(nginx())
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL and Dex"]
+    async fn dex_sign_in_opens_session(pool: PgPool) {
+        let start = get_with(
+            with_dex(&pool).await,
+            "/sessions/oidc/dex?return_to=/spaces",
+            None,
+        )
+        .await;
+        assert_eq!(start.status(), StatusCode::SEE_OTHER);
+        let attempt = cookies(&start).remove(0);
+        assert!(
+            attempt.ends_with("; Max-Age=600; Path=/; Secure; HttpOnly; SameSite=Lax"),
+            "{attempt}"
+        );
+        let cookie = attempt.split(';').next().unwrap().to_owned();
+
+        let (code, state) = fixtures::signed_in_at_dex(location(&start)).await;
+        let callback = format!("/sessions/oidc/dex/callback?code={code}&state={state}");
+        let back = get_with(with_dex(&pool).await, &callback, Some(&cookie)).await;
+        assert_eq!(back.status(), StatusCode::SEE_OTHER);
+        assert_eq!(location(&back), "/spaces");
+        let set = cookies(&back);
+        assert!(
+            set.iter()
+                .any(|cookie| cookie.starts_with("__Host-session=")),
+            "{set:?}"
+        );
+        assert!(
+            set.iter()
+                .any(|cookie| cookie.starts_with("__Host-oidc=; Max-Age=0")),
+            "{set:?}"
+        );
+        assert_eq!(sessions(&pool).await, 1);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL and Dex"]
+    async fn refused_callback_goes_back(pool: PgPool) {
+        let denied = "/sessions/oidc/dex/callback?error=access_denied&state=anything";
+        let back = get_with(with_dex(&pool).await, denied, None).await;
+        assert_eq!(back.status(), StatusCode::SEE_OTHER);
+        assert_eq!(location(&back), "/?sign-in=refused");
+        assert_eq!(sessions(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL and Dex"]
+    async fn unknown_provider_is_not_found(pool: PgPool) {
+        let response = get_with(with_dex(&pool).await, "/sessions/oidc/nowhere", None).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
     #[tokio::test]
     async fn sign_in_needs_directory() {
         let pool = PgPool::connect_lazy("postgres://unused").unwrap();
@@ -902,11 +1095,16 @@ mod tests {
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(RIGHT_PASSWORD))
             .unwrap();
-        let response = super::app(pool, None, PathBuf::new(), notify::channel())
-            .layer(nginx())
-            .oneshot(request)
-            .await
-            .unwrap();
+        let response = super::app(
+            pool,
+            fixtures::ldap_only(None),
+            PathBuf::new(),
+            notify::channel(),
+        )
+        .layer(nginx())
+        .oneshot(request)
+        .await
+        .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 

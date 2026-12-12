@@ -72,7 +72,7 @@ mod tests {
             .unwrap();
         let router = crate::app(
             pool.clone(),
-            Some(Directory::unreachable()),
+            crate::fixtures::ldap_only(Some(Directory::unreachable())),
             PathBuf::new(),
             notify::channel(),
         );

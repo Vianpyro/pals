@@ -8,6 +8,8 @@ map $request_method $sign_in_address {
     default "";
 }
 limit_req_zone $sign_in_address zone=sign_in:10m rate={{ nginx_sign_in_rate }};
+# Each OpenID sign-in is two requests here, the start and the way back
+limit_req_zone $binary_remote_addr zone=oidc:10m rate={{ nginx_sign_in_rate }};
 
 server {
     listen 80;
@@ -46,6 +48,12 @@ server {
             limit_req zone=sign_in burst={{ nginx_sign_in_burst }} nodelay;
             limit_req_status 429;
             proxy_pass http://127.0.0.1:8080/sessions;
+        }
+
+        location /api/sessions/oidc/ {
+            limit_req zone=oidc burst={{ nginx_sign_in_burst }} nodelay;
+            limit_req_status 429;
+            proxy_pass http://127.0.0.1:8080/sessions/oidc/;
         }
     }
 }
