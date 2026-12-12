@@ -64,6 +64,9 @@
   [#adr("0052", body: "0052")], [Leaderboards], [Proposed],
   [#adr("0053", body: "0053")], [Teams], [Proposed],
   [#adr("0054", body: "0054")], [Game activities: matches, ladders and tournaments], [Proposed],
+  [#adr("0055", body: "0055")], [Design system and motion], [Proposed],
+  [#adr("0056", body: "0056")], [Problem reports on exercises], [Proposed],
+  [#adr("0057", body: "0057")], [Identity providers], [Proposed],
 )
 
 Relations declared in the status of each ADR: a solid arrow refines, a thick arrow supersedes, a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown. One graph exceeds the diagram renderer's layout ceiling, so each graph holds the relations declared by a range of ADRs; a new ADR goes into the last one.
@@ -181,6 +184,7 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0052[0052 Leaderboards]
     A0053[0053 Teams]
     A0054[0054 Game activities]
+    A0057[0057 Identity providers]
 
     A0030 --> A0001
     A0030 -.->|extends| A0008
@@ -269,6 +273,9 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
     A0054 -.->|applies| A0021
     A0054 -.->|applies| A0022
     A0054 -.->|applies| A0053
+    A0057 --> A0012
+    A0057 --> A0017
+    A0057 --> A0049
   ",
   document-context: true,
   width: 100%,
@@ -332,3 +339,4 @@ Relations declared in the status of each ADR: a solid arrow refines, a thick arr
 #include "0054-game-activities.typ"
 #include "0055-design-system.typ"
 #include "0056-problem-reports.typ"
+#include "0057-identity-providers.typ"

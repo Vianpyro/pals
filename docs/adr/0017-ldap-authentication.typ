@@ -2,7 +2,7 @@
 
 == ADR-0017 — Authentication against the ÉTS directory over LDAP <adr-0017>
 
-*Status:* proposed; to validate with the ÉTS IT service. Refined by #adr("0049"). \
+*Status:* proposed; to validate with the ÉTS IT service. Refined by #adr("0049") and #adr("0057"). \
 *See also:* #arch("purpose-of-the-document")[architecture], sections #arch("cache")[Cache] and #arch("safe-exam-browser")[Safe Exam Browser]; #adr("0009"), #adr("0012").
 
 === Context
@@ -54,7 +54,7 @@ The session is a random identifier in an `HttpOnly`, `Secure`, `SameSite=Lax` co
   width: 100%,
 )
 
-There is a single identity implementation, so no identity-provider extension point (#adr("0014")): all LDAP code lives in one module.
+There is a single identity implementation here, so no identity-provider extension point (#adr("0014")): all LDAP code lives in one module. #adr("0057") adds OpenID Connect beside it as a closed set of protocols that each host configures, still not an extension point.
 
 === Consequences
 

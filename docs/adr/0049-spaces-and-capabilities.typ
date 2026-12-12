@@ -2,7 +2,7 @@
 
 == ADR-0049 — Spaces, capabilities and membership <adr-0049>
 
-*Status:* proposed. Refines #adr("0012") and #adr("0017"). Refined by #adr("0050"), #adr("0051") and #adr("0052"). \
+*Status:* proposed. Refines #adr("0012") and #adr("0017"). Refined by #adr("0050"), #adr("0051"), #adr("0052") and #adr("0057"). \
 *See also:* #adr("0014"), #adr("0020"), #adr("0021"), #adr("0022"), #adr("0023"), #adr("0038"), #adr("0044").
 
 === Context
@@ -32,7 +32,7 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
 - `community { admission }`: created by any account; permanent; membership by admission.
 - `commons`: the single platform-wide catalog of #adr("0050").
 
-*An account is not an identity.* `accounts` hold a stable identifier, a unique `handle` and a display name; `identities (provider, subject)` point to an account. The only provider is the ÉTS directory (#adr("0017")); another one is a new provider value, never a migration. An account is created the first time the platform meets an identity, at sign-in or at enrollment, and the directory, which ignores case, gives its subjects in lowercase. Communities and the commons show handles; real names are shown only inside offering spaces.
+*An account is not an identity.* `accounts` hold a stable identifier, a unique `handle` and a display name; `identities (provider, subject)` point to an account. Providers are declared by each host (#adr("0057")); another one is a new provider row, never a migration. An account is created the first time the platform meets an identity, at sign-in or at enrollment, and an LDAP directory, which ignores case, gives its subjects in lowercase. Communities and the commons show handles; real names are shown only inside offering spaces.
 
 *Capabilities are a closed set; roles are sets of capabilities.* The catalog is an enumeration in Rust and SQL, extended only by a reviewed change to the platform: `run`, `view_results`, `view_private_content`, `manage_sources`, `manage_schedules`, `manage_members`, `manage_invitations`, `manage_roles`, `rejudge`, `view_accommodations`, `manage_accommodations`, `all_groups`, `moderate`. Without `all_groups`, the other capabilities reach only the groups of their holder (#adr("0020")). A role is a named set of capabilities with a rank inside its space; a member holds one or more roles and their capabilities add up. Every access check reads "this capability in this space".
 
@@ -68,7 +68,7 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
       string owner
     }
     IDENTITY {
-      string provider \"ets_ldap only, for now\"
+      string provider \"a name pinned by the host (ADR-0057)\"
       string subject
     }
     ROLE {
