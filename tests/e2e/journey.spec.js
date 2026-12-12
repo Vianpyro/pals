@@ -41,6 +41,8 @@ test("an account without a role in the space is told so", async ({ page }) => {
     await page.getByRole("button", { name: "Se connecter" }).click();
     await expect(page.getByRole("alert")).toHaveText("Vous n'êtes pas inscrit à ce cours.");
     await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(page.getByLabel("Identifiant")).toBeVisible();
 });
 
 test("an OpenID provider signs the student in, back where they were", async ({ page }) => {
@@ -52,6 +54,8 @@ test("an OpenID provider signs the student in, back where they were", async ({ p
     await page.locator("#submit-login").click();
     await expect(page).toHaveURL(/^https:\/\/localhost\/\?space=log200-a26$/);
     await expect(page.getByRole("alert")).toHaveText("Vous n'êtes pas inscrit à ce cours.");
+    await page.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(page.getByRole("link", { name: "Se connecter avec Dex" })).toBeVisible();
 });
 
 test("an OpenID sign-in that came back expired says so once", async ({ page }) => {

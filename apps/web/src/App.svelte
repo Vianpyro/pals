@@ -296,6 +296,11 @@
                 <Button variant="ghost" icon={THEME_ICONS[theme]} onclick={cycleTheme}>{t(`theme.${theme}`)}</Button>
                 <Button variant="ghost" icon="log-out" onclick={leave}>{t("signOut")}</Button>
             </div>
+        {:else if view.kind === "unavailable" && !isTransient(view.failure) && !isSignedOut(view.failure)}
+            <!-- Refused, so signed in: another account may be the one this course knows -->
+            <div class="actions">
+                <Button variant="ghost" icon="log-out" onclick={leave}>{t("signOut")}</Button>
+            </div>
         {/if}
     </header>
 
