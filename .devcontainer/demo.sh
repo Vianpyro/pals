@@ -42,5 +42,5 @@ printf 'account,role\netudiant1,student\netudiant2,student\nenseignant1,instruct
 trap 'trap - EXIT INT TERM HUP; kill 0' EXIT INT TERM HUP
 COURSES="$demo/courses" "$bin/api" &
 PACKS="$PWD/packs/languages" CONTENT="$demo/content" COURSES="$demo/courses" "$bin/judge" &
-echo "Démo prête : onglet Ports → 80 (etudiant1 / log791-dev)"
+echo "Démo prête : onglet Ports → 80 (etudiant1 / pals-dev)"
 wait -n

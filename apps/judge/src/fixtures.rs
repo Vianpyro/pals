@@ -39,9 +39,13 @@ pub(crate) fn courses() -> &'static Path {
 pub(crate) async fn account(pool: &PgPool, id: &str) -> AccountId {
     let account: Uuid = sqlx::query_scalar(
         r#"
-            WITH linked AS (
-                INSERT INTO identities (provider, subject, account)
-                VALUES ('ets-ldap', $1, uuidv7())
+            WITH pinned AS (
+                INSERT INTO identity_providers (slug, protocol, anchor)
+                VALUES ('dev', 'ldap', 'ldaps://ldap:6360/dc=pals,dc=local')
+                ON CONFLICT DO NOTHING
+            ), linked AS (
+                INSERT INTO identities (provider, protocol, subject, account)
+                VALUES ('dev', 'ldap', $1, uuidv7())
                 ON CONFLICT (provider, subject) DO NOTHING
                 RETURNING account
             ), created AS (

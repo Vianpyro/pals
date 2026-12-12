@@ -72,7 +72,7 @@ export async function expectBaseline(page, name) {
 export async function signIn(page, student) {
     await page.goto("/");
     await page.getByLabel("Identifiant").fill(student);
-    await page.getByLabel("Mot de passe").fill("log791-dev");
+    await page.getByLabel("Mot de passe").fill("pals-dev");
     await page.getByRole("button", { name: "Se connecter" }).click();
     await expect(page.getByRole("contentinfo").getByRole("status")).toHaveText(/^Bonjour, /);
 }

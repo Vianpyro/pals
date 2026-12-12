@@ -1,6 +1,6 @@
 // A program's verdict on an exercise's cases, by the rules of the judge (apps/judge/src/stdio.rs),
 // and what the student is told of each visible case as it ends (apps/judge/src/report.rs).
-import type { CaseVerdict } from "@log791/contracts/CaseVerdict";
+import type { CaseVerdict } from "@pals/contracts/CaseVerdict";
 
 export type Case = { input: string; expected: string; visible: boolean };
 

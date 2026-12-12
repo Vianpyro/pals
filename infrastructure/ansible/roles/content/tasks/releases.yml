@@ -3,6 +3,6 @@
 - name: Copy the releases of {{ content_course.key }}
   ansible.builtin.copy:
     src: "{{ content_course.value.published }}/releases/"
-    dest: "{{ log791_courses_dir }}/{{ content_course.key }}/releases/"
+    dest: "{{ pals_courses_dir }}/{{ content_course.key }}/releases/"
     mode: "0644"
     directory_mode: "0755"

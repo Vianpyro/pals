@@ -2,9 +2,9 @@
 // snapshot, the latest run on each exercise with the build and visible cases it reported so far,
 // then each change. The browser reconnects by itself when the network drops or the server ends the
 // stream, as it does every few minutes; the next snapshot fills in whatever changed meanwhile.
-import type { BuildResult } from "@log791/contracts/BuildResult";
-import type { CaseResult } from "@log791/contracts/CaseResult";
-import type { Run } from "@log791/contracts/Run";
+import type { BuildResult } from "@pals/contracts/BuildResult";
+import type { CaseResult } from "@pals/contracts/CaseResult";
+import type { Run } from "@pals/contracts/Run";
 
 /** The part of EventSource used here, so a test can stand in for it. */
 export type Source = {

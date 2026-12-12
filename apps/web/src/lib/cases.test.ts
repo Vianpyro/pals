@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { BuildResult } from "@log791/contracts/BuildResult";
-import type { CaseResult } from "@log791/contracts/CaseResult";
-import type { CaseVerdict } from "@log791/contracts/CaseVerdict";
-import type { Run } from "@log791/contracts/Run";
+import type { BuildResult } from "@pals/contracts/BuildResult";
+import type { CaseResult } from "@pals/contracts/CaseResult";
+import type { CaseVerdict } from "@pals/contracts/CaseVerdict";
+import type { Run } from "@pals/contracts/Run";
 import { withBuild, withCase, withRun } from "./cases.ts";
 
 const result = (position: number, verdict: CaseVerdict = "passed", run = "a"): CaseResult => ({

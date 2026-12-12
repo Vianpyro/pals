@@ -11,7 +11,7 @@
 
 - name: Create the archives directory
   ansible.builtin.file:
-    path: "{{ log791_artifacts }}/archives"
+    path: "{{ pals_artifacts }}/archives"
     state: directory
     mode: "0755"
 

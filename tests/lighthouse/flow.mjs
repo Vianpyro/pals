@@ -29,7 +29,7 @@ if (!Number.isInteger(runs) || runs < 1) fail(`LH_RUNS must be a positive intege
 if (!env.CHROME_PATH) fail("CHROME_PATH must name a Chrome or Chromium");
 
 // The demo's own accounts, printed on the page itself (apps/web/vite.demo.config.js)
-const PASSWORD = "log791-dev";
+const PASSWORD = "pals-dev";
 const SOLUTION = "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n";
 // Pyodide comes from its CDN, then starts on a slowed processor
 const VERDICT_MS = 120_000;
@@ -86,7 +86,7 @@ async function journey(url) {
     });
     try {
         const page = await browser.newPage();
-        const flow = await startFlow(page, { name: `LOG791 demo, ${name}`, config: formFactor === "desktop" ? desktopConfig : undefined, flags: settings });
+        const flow = await startFlow(page, { name: `PALS demo, ${name}`, config: formFactor === "desktop" ? desktopConfig : undefined, flags: settings });
 
         await flow.navigate(url, { ...whole, name: "Sign-in page" });
 

@@ -1,6 +1,6 @@
-import type { BuildResult } from "@log791/contracts/BuildResult";
-import type { CaseResult } from "@log791/contracts/CaseResult";
-import type { RunStatus } from "@log791/contracts/RunStatus";
+import type { BuildResult } from "@pals/contracts/BuildResult";
+import type { CaseResult } from "@pals/contracts/CaseResult";
+import type { RunStatus } from "@pals/contracts/RunStatus";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { firstFailure, pipeline, visibleCount } from "./pipeline.ts";

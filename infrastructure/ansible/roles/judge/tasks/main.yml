@@ -4,7 +4,7 @@
 # Docker can start a container as root: the judge is the only process allowed to (ADR-0025)
 - name: Create the judge's user
   ansible.builtin.user:
-    name: log791-judge
+    name: pals-judge
     system: true
     shell: /usr/sbin/nologin
     create_home: false
@@ -13,16 +13,16 @@
 
 - name: Install the judge
   ansible.builtin.copy:
-    src: "{{ log791_artifact_dirs.judge }}/judge"
-    dest: "{{ log791_bin }}/judge"
+    src: "{{ pals_artifact_dirs.judge }}/judge"
+    dest: "{{ pals_bin }}/judge"
     mode: "0755"
   notify: Restart the judges
 
 # The packs the judge was built and tested with, from its own image
 - name: Install the language packs
   ansible.builtin.copy:
-    src: "{{ log791_artifact_dirs.judge }}/packs/"
-    dest: "{{ log791_packs_dir }}/"
+    src: "{{ pals_artifact_dirs.judge }}/packs/"
+    dest: "{{ pals_packs_dir }}/"
     mode: "0644"
     directory_mode: "0755"
   notify: Restart the judges
@@ -30,7 +30,7 @@
 # From the packs just installed, on the VM: the images the judge runs. Not a fileglob on the
 # operator's machine, which globs file names only and found no pack in packs/*/.
 - name: Read the language pack images
-  ansible.builtin.shell: set -o pipefail && sed -n 's/^image = "\(.*\)"$/\1/p' {{ log791_packs_dir }}/*/pack.toml | sort -u
+  ansible.builtin.shell: set -o pipefail && sed -n 's/^image = "\(.*\)"$/\1/p' {{ pals_packs_dir }}/*/pack.toml | sort -u
   args:
     executable: /bin/bash
   register: judge_pack_images
@@ -48,23 +48,23 @@
 - name: Configure the judge
   ansible.builtin.template:
     src: judge.env.j2
-    dest: "{{ log791_config }}/judge.env"
+    dest: "{{ pals_config }}/judge.env"
     owner: root
-    group: log791-judge
+    group: pals-judge
     mode: "0640"
   no_log: true
   notify: Restart the judges
 
 - name: Install the judges' service
   ansible.builtin.template:
-    src: log791-judge@.service.j2
-    dest: /etc/systemd/system/log791-judge@.service
+    src: pals-judge@.service.j2
+    dest: /etc/systemd/system/pals-judge@.service
     mode: "0644"
   notify: Restart the judges
 
 - name: Start the judges at boot
   ansible.builtin.systemd_service:
-    name: log791-judge@{{ item }}
+    name: pals-judge@{{ item }}
     state: started
     enabled: true
     daemon_reload: true

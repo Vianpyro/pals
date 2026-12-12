@@ -1,23 +1,25 @@
 //! The account behind each directory identity, created the first time the platform meets it (ADR-0049)
 
-use contracts::{AccountId, DirectoryId};
+use contracts::{AccountId, DirectoryId, ProviderSlug};
 use sqlx::PgConnection;
 
 pub(super) async fn find_or_create(
     connection: &mut PgConnection,
+    provider: &ProviderSlug,
     person: &DirectoryId,
 ) -> sqlx::Result<AccountId> {
     let created = sqlx::query_scalar!(
         r#"
             WITH linked AS (
-                INSERT INTO identities (provider, subject, account)
-                VALUES ('ets-ldap', $1, uuidv7())
+                INSERT INTO identities (provider, protocol, subject, account)
+                VALUES ($1, 'ldap', $2, uuidv7())
                 ON CONFLICT (provider, subject) DO NOTHING
                 RETURNING account
             )
             INSERT INTO accounts (id) SELECT account FROM linked
             RETURNING id
         "#,
+        provider.as_str(),
         person.as_str()
     )
     .fetch_optional(&mut *connection)
@@ -27,7 +29,8 @@ pub(super) async fn find_or_create(
         Some(account) => account,
         None => {
             sqlx::query_scalar!(
-                "SELECT account FROM identities WHERE provider = 'ets-ldap' AND subject = $1",
+                "SELECT account FROM identities WHERE provider = $1 AND subject = $2",
+                provider.as_str(),
                 person.as_str()
             )
             .fetch_one(connection)
@@ -40,7 +43,7 @@ pub(super) async fn find_or_create(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::account;
+    use crate::fixtures::{account, provider};
     use sqlx::PgPool;
     use std::time::Duration;
 
@@ -90,8 +93,9 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn race_creates_one_account(pool: PgPool) {
+        let provider = provider(&pool).await;
         let mut transaction = pool.begin().await.unwrap();
-        let first = find_or_create(&mut transaction, &person("etudiant1"))
+        let first = find_or_create(&mut transaction, &provider, &person("etudiant1"))
             .await
             .unwrap();
         let (second, ()) = tokio::join!(account(&pool, "etudiant1"), async {
@@ -106,32 +110,53 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn api_role_finds_and_creates(pool: PgPool) {
+        let provider = provider(&pool).await;
         let mut transaction = pool.begin().await.unwrap();
         sqlx::query("SET LOCAL ROLE api")
             .execute(&mut *transaction)
             .await
             .unwrap();
         let person = person("etudiant1");
-        let created = find_or_create(&mut transaction, &person).await.unwrap();
-        let found = find_or_create(&mut transaction, &person).await.unwrap();
+        let created = find_or_create(&mut transaction, &provider, &person)
+            .await
+            .unwrap();
+        let found = find_or_create(&mut transaction, &provider, &person)
+            .await
+            .unwrap();
         assert_eq!(found, created);
+    }
+
+    async fn constraint(pool: &PgPool, provider: &str, subject: &str) -> Option<String> {
+        let error = sqlx::query(
+            r#"
+                WITH account AS (INSERT INTO accounts (id) VALUES (uuidv7()) RETURNING id)
+                INSERT INTO identities (provider, protocol, subject, account) SELECT $1, 'ldap', $2, id FROM account
+            "#,
+        )
+        .bind(provider)
+        .bind(subject)
+        .execute(pool)
+        .await
+        .unwrap_err();
+        let error = error.as_database_error().unwrap();
+        error.constraint().map(str::to_owned)
     }
 
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn uppercase_subject_is_refused(pool: PgPool) {
-        let error = sqlx::query(
-            r#"
-                WITH account AS (INSERT INTO accounts (id) VALUES (uuidv7()) RETURNING id)
-                INSERT INTO identities (provider, subject, account) SELECT 'ets-ldap', 'ETUDIANT1', id FROM account
-            "#,
-        )
-        .execute(&pool)
-        .await
-        .unwrap_err();
-        let constraint = error
-            .as_database_error()
-            .and_then(|error| error.constraint());
-        assert_eq!(constraint, Some("identities_ldap_lowercase"));
+        provider(&pool).await;
+        let constraint = constraint(&pool, "dev", "ETUDIANT1").await;
+        assert_eq!(constraint.as_deref(), Some("identities_ldap_lowercase"));
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn unknown_provider_is_refused(pool: PgPool) {
+        let constraint = constraint(&pool, "nowhere", "etudiant1").await;
+        assert_eq!(
+            constraint.as_deref(),
+            Some("identities_provider_protocol_fkey")
+        );
     }
 }

@@ -1,7 +1,7 @@
 // A student's drafts, with the revisions of ADR-0038: a write based on an older revision is refused.
-import type { Draft } from "@log791/contracts/Draft";
-import type { DraftWrite } from "@log791/contracts/DraftWrite";
-import type { DraftSave } from "@log791/ui/api";
+import type { Draft } from "@pals/contracts/Draft";
+import type { DraftWrite } from "@pals/contracts/DraftWrite";
+import type { DraftSave } from "@pals/ui/api";
 import type { Records } from "./records.ts";
 
 const NEVER_WRITTEN: Draft = { revision: 0, work: null };

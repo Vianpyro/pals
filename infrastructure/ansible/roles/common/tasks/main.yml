@@ -26,9 +26,9 @@
     group: root
     mode: "0755"
   loop:
-    - "{{ log791_bin }}"
-    - "{{ log791_config }}"
-    - /srv/log791
+    - "{{ pals_bin }}"
+    - "{{ pals_config }}"
+    - /srv/pals
 
 # SSH before the default policy: enabling the firewall must not cut the operator's connection
 - name: Let the operator in over SSH

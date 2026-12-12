@@ -1,4 +1,4 @@
-import "@log791/ui/base.css";
+import "@pals/ui/base.css";
 import "./lib/motion.css";
 import { mount } from "svelte";
 import App from "./App.svelte";

@@ -109,7 +109,7 @@
       "label": "ldap: find user",
       "detail": "Search the local directory with the service account, as the API will",
       "type": "shell",
-      "command": "ldapsearch -x -H \"$LDAP_URL\" -D \"$LDAP_BIND_DN\" -w \"$LDAP_BIND_PASSWORD\" -b \"$LDAP_BASE_DN\" \"($LDAP_USER_ATTRIBUTE=${input:ldapUser})\"",
+      "command": "bash .devcontainer/ldap-search.sh \"${input:ldapUser}\"",
       "problemMatcher": []
     },
     {

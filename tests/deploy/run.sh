@@ -9,10 +9,10 @@ cd "$(dirname "$0")/../.."
 root=$PWD
 
 ubuntu=${1:-26.04}
-network=log791-test
-hosts=(log791-test-web log791-test-judge log791-test-db)
+network=pals-test
+hosts=(pals-test-web pals-test-judge pals-test-db)
 # Not /tmp: a file the containers' root leaves there would block the next run (dev container)
-work=$(mktemp -d "$HOME/log791-deploy.XXXXXX")
+work=$(mktemp -d "$HOME/pals-deploy.XXXXXX")
 
 cleanup() {
   docker rm --force --volumes "${hosts[@]}" >/dev/null 2>&1 || true
@@ -26,7 +26,7 @@ echo "Building the images, as images.yml does"
 for app in api judge publisher web; do
   docker build -q -f "apps/$app/Dockerfile" -t "log795-$app:test" . >/dev/null
 done
-docker build -q --build-arg "UBUNTU=$ubuntu" -t "log791-test-vm:$ubuntu" tests/deploy >/dev/null
+docker build -q --build-arg "UBUNTU=$ubuntu" -t "pals-test-vm:$ubuntu" tests/deploy >/dev/null
 
 echo "Starting the VMs: Ubuntu $ubuntu"
 docker network create "$network" >/dev/null
@@ -34,7 +34,7 @@ for host in "${hosts[@]}"; do
   # The judge's own Docker keeps its images in volumes: overlayfs cannot stack on the container's
   docker run -d --name "$host" --hostname "$host" --network "$network" \
     --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock \
-    -v /var/lib/docker -v /var/lib/containerd "log791-test-vm:$ubuntu" >/dev/null
+    -v /var/lib/docker -v /var/lib/containerd "pals-test-vm:$ubuntu" >/dev/null
 done
 
 echo "Making the course's content repository"
@@ -42,7 +42,7 @@ git init -q -b main "$work/content"
 cp -r examples/content/. "$work/content"
 git -C "$work/content" add --all
 git -C "$work/content" -c user.name=test -c user.email=test@example.invalid commit -q -m "LOG200 content"
-export LOG791_TEST_CONTENT=$work/content
+export PALS_TEST_CONTENT=$work/content
 
 cd infrastructure/ansible
 ansible-galaxy collection install -r requirements.yml >/dev/null
@@ -63,12 +63,12 @@ for _ in 1 2; do
 done
 printf 'account,role\netudiant1,student\n' > "$work/roster.csv"
 ansible-playbook -i inventory/local enroll.yml -e space=log200-a26 -e "roster=$work/roster.csv"
-docker exec log791-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 log791 -c "
+docker exec pals-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 pals -c "
   INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL);
   INSERT INTO sessions (token_hash, account) SELECT sha256('deploy-test'::bytea), account FROM identities WHERE subject = 'etudiant1';"
 
 echo "Submitting through nginx"
-api() { docker exec log791-test-web curl -sfk -H 'cookie: __Host-session=deploy-test' "$@"; }
+api() { docker exec pals-test-web curl -sfk -H 'cookie: __Host-session=deploy-test' "$@"; }
 solution=$(<"$root/packs/languages/python/conformance/passed/sum.py")
 submission=$(python3 -c 'import json, sys; print(json.dumps({"space": "log200-a26", "activity": "sum", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": sys.argv[1]}]}}))' "$solution")
 id=$(api -H 'content-type: application/json' -d "$submission" https://localhost/api/submissions | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
@@ -82,22 +82,22 @@ case "$run" in
   *'"passed":true'*) echo "ok    deployed on Ubuntu $ubuntu: idempotent, and a submission was judged" ;;
   *)
     echo "FAIL  the submission was not judged as passed; the judge's log:" >&2
-    docker exec log791-test-judge journalctl --unit 'log791-judge@*' --no-pager --lines 50 >&2 || true
+    docker exec pals-test-judge journalctl --unit 'pals-judge@*' --no-pager --lines 50 >&2 || true
     exit 1
     ;;
 esac
 
 # A backup nobody restored is not a backup: tonight's dump, restored apart, holds the same rows
 echo "Restoring the nightly backup into a scratch database"
-docker exec log791-test-db systemctl start log791-backup.service
+docker exec pals-test-db systemctl start pals-backup.service
 counts='SELECT (SELECT count(*) FROM jobs) || '"'"' '"'"' || (SELECT count(*) FROM job_cases) || '"'"' '"'"' || (SELECT count(*) FROM member_roles)'
-docker exec log791-test-db sudo -u postgres sh -euc '
-  dump=$(ls -t /var/backups/log791/*.dump | head -1)
-  dropdb --if-exists log791_restore
-  createdb log791_restore
-  pg_restore --exit-on-error --dbname=log791_restore "$dump"' >/dev/null
-live=$(docker exec log791-test-db sudo -u postgres psql -Atc "$counts" log791)
-restored=$(docker exec log791-test-db sudo -u postgres psql -Atc "$counts" log791_restore)
+docker exec pals-test-db sudo -u postgres sh -euc '
+  dump=$(ls -t /var/backups/pals/*.dump | head -1)
+  dropdb --if-exists pals_restore
+  createdb pals_restore
+  pg_restore --exit-on-error --dbname=pals_restore "$dump"' >/dev/null
+live=$(docker exec pals-test-db sudo -u postgres psql -Atc "$counts" pals)
+restored=$(docker exec pals-test-db sudo -u postgres psql -Atc "$counts" pals_restore)
 if [ "$live" != "$restored" ] || [ "${live%% *}" = 0 ]; then
   echo "FAIL  the restored backup holds '$restored' (jobs, cases, roles), the database '$live'" >&2
   exit 1
@@ -116,8 +116,8 @@ security() {
     exit 1
   fi
 }
-security log791-test-web log791-api.service 1.7
-security log791-test-judge log791-judge@1.service 1.8
+security pals-test-web pals-api.service 1.7
+security pals-test-judge pals-judge@1.service 1.8
 
 cd "$root/infrastructure/ansible"
 echo "Checking for drift, as an operator would before an exam"
@@ -125,7 +125,7 @@ bash drift.sh inventory/local
 
 echo "Preparing an exam period, then ending it"
 # is-enabled exits non-zero for a masked unit: its answer is what counts
-upgrades() { docker exec log791-test-judge systemctl is-enabled apt-daily-upgrade.timer || true; }
+upgrades() { docker exec pals-test-judge systemctl is-enabled apt-daily-upgrade.timer || true; }
 ansible-playbook -i inventory/local pre-exam.yml
 [ "$(upgrades)" = masked ] || { echo "FAIL  pre-exam.yml left the automatic upgrades on" >&2; exit 1; }
 ansible-playbook -i inventory/local post-exam.yml

@@ -1,5 +1,5 @@
-import type { Grade } from "@log791/contracts/Grade";
-import type { StudentGrade } from "@log791/contracts/StudentGrade";
+import type { Grade } from "@pals/contracts/Grade";
+import type { StudentGrade } from "@pals/contracts/StudentGrade";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { changedRows, reorder, sortGrades, type Order } from "./results.ts";

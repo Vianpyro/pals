@@ -138,7 +138,7 @@ async fn members(pool: &PgPool, space: &Id, holder: AccountId) -> sqlx::Result<V
         r#"
             SELECT members.account AS "account!", identities.subject AS "id!", group_members.group_id::text AS "group"
             FROM (SELECT DISTINCT account FROM member_roles WHERE space = $1::text) AS members
-            JOIN identities ON identities.account = members.account AND identities.provider = 'ets-ldap'
+            JOIN identities ON identities.account = members.account AND identities.protocol = 'ldap'
             LEFT JOIN group_members ON group_members.space = $1::text AND group_members.account = members.account
             LEFT JOIN groups ON groups.space = $1::text AND groups.id = group_members.group_id
             WHERE holds($1, members.account, 'run') AND NOT holds($1, members.account, 'view_results')
@@ -382,7 +382,7 @@ mod tests {
             .unwrap();
         let router = crate::app(
             pool.clone(),
-            Directory::unreachable(),
+            Some(Directory::unreachable()),
             courses,
             notify::channel(),
         );

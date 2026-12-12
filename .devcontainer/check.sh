@@ -29,16 +29,14 @@ check() {
 
 # LDAPS only, as the API (ADR-0017): ldapsearch trusts only the pinned CA too
 ldap_finds_student() {
-  LDAPTLS_CACERT="$LDAP_CA_FILE" ldapsearch -x -H "$LDAP_URL" -D "$LDAP_BIND_DN" -w "$LDAP_BIND_PASSWORD" \
-    -b "$LDAP_BASE_DN" "($LDAP_USER_ATTRIBUTE=etudiant1)" "$LDAP_USER_ATTRIBUTE" \
-    | grep -q "^$LDAP_USER_ATTRIBUTE: etudiant1"
+  bash /workspaces/PALS/.devcontainer/ldap-search.sh etudiant1 | grep -q "^uid: etudiant1"
 }
 
 runsc_registered() {
   docker info --format '{{json .Runtimes}}' | grep -q runsc
 }
 
-check "postgres" 30 pg_isready -h postgres -U log791
+check "postgres" 30 pg_isready -h postgres -U pals
 # Not only a check: query! macros compile against this schema. Idempotent; not `api migrate`,
 # which itself needs the schema to compile.
 check "postgres: migrations" 1 sqlx migrate run --source db/migrations

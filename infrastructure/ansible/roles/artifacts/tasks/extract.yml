@@ -4,7 +4,7 @@
   changed_when: false
   # Reads only: also in check mode (drift.sh), where the tasks below need the digest
   check_mode: false
-  when: log791_verify_attestation
+  when: pals_verify_attestation
 
 - name: Read the image of {{ artifacts_app }}
   ansible.builtin.command: docker image inspect {{ artifacts_image }}
@@ -18,7 +18,7 @@
     artifacts_id: "{{ artifacts_image_facts.Id.split(':') | last }}"
     artifacts_digest: >-
       {{ artifacts_image_facts.RepoDigests
-         | select('match', (log791_image_prefix ~ '-' ~ artifacts_app ~ '@') | regex_escape)
+         | select('match', (pals_image_prefix ~ '-' ~ artifacts_app ~ '@') | regex_escape)
          | first | default('') }}
   vars:
     artifacts_image_facts: "{{ (artifacts_inspected.stdout | from_json) | first }}"
@@ -32,14 +32,14 @@
       - attestation
       - verify
       - oci://{{ artifacts_digest }}
-      - --repo={{ log791_repository }}
-      - --signer-workflow={{ log791_repository }}/.github/workflows/images.yml
-      - --source-ref=refs/tags/v{{ log791_version }}
+      - --repo={{ pals_repository }}
+      - --signer-workflow={{ pals_repository }}/.github/workflows/images.yml
+      - --source-ref=refs/tags/v{{ pals_version }}
       - --deny-self-hosted-runners
   changed_when: false
   # Reads only: also in check mode (drift.sh), where the tasks below need the digest
   check_mode: false
-  when: log791_verify_attestation
+  when: pals_verify_attestation
 
 # Into a partial directory first: a run stopped halfway leaves nothing a later run would trust
 - name: Extract the files of {{ artifacts_app }}
@@ -56,7 +56,7 @@
     creates: "{{ artifacts_dir }}"
   vars:
     # What was verified is what is extracted
-    artifacts_reference: "{{ artifacts_digest if log791_verify_attestation else artifacts_image }}"
+    artifacts_reference: "{{ artifacts_digest if pals_verify_attestation else artifacts_image }}"
 
 - name: Remember the extracted files of {{ artifacts_app }}
   ansible.builtin.set_fact:

@@ -23,8 +23,8 @@ export default mergeConfig(
         plugins: [banner],
         resolve: {
             alias: {
-                "@log791/ui/api": demo("api.ts"),
-                "@log791/ui/events": demo("events.ts"),
+                "@pals/ui/api": demo("api.ts"),
+                "@pals/ui/events": demo("events.ts"),
             },
         },
         build: { outDir: "../dist-demo", manifest: false },

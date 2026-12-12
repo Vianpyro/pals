@@ -1,6 +1,6 @@
 <script lang="ts">
-    import type { Identity } from "@log791/contracts/Identity";
-    import { signIn } from "@log791/ui/api";
+    import type { Identity } from "@pals/contracts/Identity";
+    import { signIn } from "@pals/ui/api";
     import { untrack } from "svelte";
     import Alert from "./lib/Alert.svelte";
     import Button from "./lib/Button.svelte";

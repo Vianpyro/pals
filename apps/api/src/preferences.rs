@@ -133,7 +133,7 @@ mod tests {
         }
         let router = crate::app(
             pool.clone(),
-            Directory::unreachable(),
+            Some(Directory::unreachable()),
             PathBuf::new(),
             notify::channel(),
         );

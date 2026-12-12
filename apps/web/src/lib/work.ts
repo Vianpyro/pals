@@ -1,6 +1,6 @@
 // The code a student writes, as the work a draft or a submission holds (ADR-0041)
-import type { File } from "@log791/contracts/File";
-import type { Work } from "@log791/contracts/Work";
+import type { File } from "@pals/contracts/File";
+import type { Work } from "@pals/contracts/Work";
 
 // shortcut: one Python file per exercise, until exercises declare their files and languages (ADR-0041)
 const PACK = "python";

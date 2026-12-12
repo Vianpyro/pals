@@ -1,7 +1,7 @@
 // The translations the project maintains (ADR-0011): French has exactly English's keys, and every
 // message parses and expects the same arguments as its English source. A contributed language
 // added here may lack keys, which show in English, but never misuse one.
-import { argumentsOf } from "@log791/ui/i18n";
+import { argumentsOf } from "@pals/ui/i18n";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";

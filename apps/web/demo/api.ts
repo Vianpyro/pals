@@ -1,4 +1,4 @@
-// Stands in for @log791/ui/api in the demo's build (vite.demo.config.js)
+// Stands in for @pals/ui/api in the demo's build (vite.demo.config.js)
 import { server } from "./instance.ts";
 
 export const {

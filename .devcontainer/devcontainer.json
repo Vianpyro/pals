@@ -1,9 +1,9 @@
 {
-  "name": "LOG791",
+  "name": "P.A.L.S.",
   "dockerComposeFile": "compose.yml",
   "service": "dev",
   "runServices": ["dev", "postgres", "ldap", "ldap-seed", "tls", "web"],
-  "workspaceFolder": "/workspaces/LOG791",
+  "workspaceFolder": "/workspaces/PALS",
   "features": {
     // dockerd for runsc (see Dockerfile); Docker CE, as Moby has no trixie package
     "ghcr.io/devcontainers/features/docker-in-docker:4": { "moby": false },

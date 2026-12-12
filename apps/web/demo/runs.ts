@@ -1,7 +1,7 @@
 // The students' runs: kept with no source, judged one at a time, and told to whoever follows them.
-import type { Run } from "@log791/contracts/Run";
-import type { RunStatus } from "@log791/contracts/RunStatus";
-import type { Listeners } from "@log791/ui/events";
+import type { Run } from "@pals/contracts/Run";
+import type { RunStatus } from "@pals/contracts/RunStatus";
+import type { Listeners } from "@pals/ui/events";
 import { judgeCases, type Case, type Outcome, type Report } from "./judging.ts";
 import type { Records } from "./records.ts";
 

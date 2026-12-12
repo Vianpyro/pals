@@ -1,5 +1,5 @@
-import type { ThemePreference } from "@log791/contracts/ThemePreference";
-import type { Failure, Outcome } from "@log791/ui/api";
+import type { ThemePreference } from "@pals/contracts/ThemePreference";
+import type { Failure, Outcome } from "@pals/ui/api";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nextTheme, showTheme, shownTheme, themeSaver } from "./theme.ts";

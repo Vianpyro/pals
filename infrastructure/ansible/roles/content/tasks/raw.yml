@@ -6,11 +6,11 @@
     path: "{{ item }}"
     state: directory
     owner: root
-    group: log791-judge
+    group: pals-judge
     mode: "0750"
   loop:
-    - "{{ log791_content_dir }}"
-    - "{{ log791_content_dir }}/{{ content_course.key }}"
+    - "{{ pals_content_dir }}"
+    - "{{ pals_content_dir }}/{{ content_course.key }}"
     - "{{ content_release_dir }}"
 
 - name: Unpack the content of the release for {{ content_course.key }}

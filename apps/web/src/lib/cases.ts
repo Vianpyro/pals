@@ -1,7 +1,7 @@
 // The build and visible cases of each run, as the event stream reports them (ADR-0030).
-import type { BuildResult } from "@log791/contracts/BuildResult";
-import type { CaseResult } from "@log791/contracts/CaseResult";
-import type { Run } from "@log791/contracts/Run";
+import type { BuildResult } from "@pals/contracts/BuildResult";
+import type { CaseResult } from "@pals/contracts/CaseResult";
+import type { Run } from "@pals/contracts/Run";
 
 /** By run id */
 export type Builds = Record<string, BuildResult>;

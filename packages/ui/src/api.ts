@@ -1,23 +1,23 @@
 // The API's routes, typed by the Rust contracts (packages/contracts, written by ts-rs).
 // Nothing here throws: each call returns what happened, so the page decides what the student sees
 // for every failure instead of letting one escape as an unhandled rejection.
-import type { Capability } from "@log791/contracts/Capability";
-import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
-import type { Credentials } from "@log791/contracts/Credentials";
-import type { Draft } from "@log791/contracts/Draft";
-import type { DraftSaved } from "@log791/contracts/DraftSaved";
-import type { DraftWrite } from "@log791/contracts/DraftWrite";
-import type { ExerciseEntry } from "@log791/contracts/ExerciseEntry";
-import type { Id } from "@log791/contracts/Id";
-import type { Identity } from "@log791/contracts/Identity";
-import type { Preferences } from "@log791/contracts/Preferences";
-import type { Run } from "@log791/contracts/Run";
-import type { RunStatus } from "@log791/contracts/RunStatus";
-import type { StudentGrade } from "@log791/contracts/StudentGrade";
-import type { Submission } from "@log791/contracts/Submission";
-import type { Submitted } from "@log791/contracts/Submitted";
-import type { ThemePreference } from "@log791/contracts/ThemePreference";
-import type { VisibleCase } from "@log791/contracts/VisibleCase";
+import type { Capability } from "@pals/contracts/Capability";
+import type { CatalogEntry } from "@pals/contracts/CatalogEntry";
+import type { Credentials } from "@pals/contracts/Credentials";
+import type { Draft } from "@pals/contracts/Draft";
+import type { DraftSaved } from "@pals/contracts/DraftSaved";
+import type { DraftWrite } from "@pals/contracts/DraftWrite";
+import type { ExerciseEntry } from "@pals/contracts/ExerciseEntry";
+import type { Id } from "@pals/contracts/Id";
+import type { Identity } from "@pals/contracts/Identity";
+import type { Preferences } from "@pals/contracts/Preferences";
+import type { Run } from "@pals/contracts/Run";
+import type { RunStatus } from "@pals/contracts/RunStatus";
+import type { StudentGrade } from "@pals/contracts/StudentGrade";
+import type { Submission } from "@pals/contracts/Submission";
+import type { Submitted } from "@pals/contracts/Submitted";
+import type { ThemePreference } from "@pals/contracts/ThemePreference";
+import type { VisibleCase } from "@pals/contracts/VisibleCase";
 
 // Same origin as the page: nginx sends /api/ to the API, so the session cookie goes with every call
 const BASE = "/api";

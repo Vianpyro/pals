@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE identity_providers AS pinned SET anchor = $2\n            FROM (SELECT slug, anchor FROM identity_providers WHERE slug = $1 FOR UPDATE) AS former\n            WHERE pinned.slug = former.slug\n            RETURNING former.anchor\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "anchor",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity_providers",
+            "name": "anchor"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5631ddbc6d4218a80fe92de897cdfe3930f2df4ba711f1c1db66bc48735c48b3"
+}

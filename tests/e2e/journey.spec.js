@@ -37,7 +37,7 @@ test("an account without a role in the space is told so", async ({ page }) => {
     await page.goto("/");
     // Signs in, but demo.sh leaves it off the space's roster
     await page.getByLabel("Identifiant").fill("admin1");
-    await page.getByLabel("Mot de passe").fill("log791-dev");
+    await page.getByLabel("Mot de passe").fill("pals-dev");
     await page.getByRole("button", { name: "Se connecter" }).click();
     await expect(page.getByRole("alert")).toHaveText("Vous n'êtes pas inscrit à ce cours.");
     await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);

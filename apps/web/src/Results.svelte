@@ -1,6 +1,6 @@
 <script lang="ts">
-    import type { StudentGrade } from "@log791/contracts/StudentGrade";
-    import { results, resultsFile, type Failure } from "@log791/ui/api";
+    import type { StudentGrade } from "@pals/contracts/StudentGrade";
+    import { results, resultsFile, type Failure } from "@pals/ui/api";
     import { onMount } from "svelte";
     import Alert from "./lib/Alert.svelte";
     import Badge from "./lib/Badge.svelte";

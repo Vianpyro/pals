@@ -24,7 +24,7 @@
 
 - name: Listen on the network, where pg_hba.conf and the firewall decide who gets in
   ansible.builtin.copy:
-    dest: /etc/postgresql/{{ postgresql_version }}/main/conf.d/log791.conf
+    dest: /etc/postgresql/{{ postgresql_version }}/main/conf.d/pals.conf
     content: |
       listen_addresses = '*'
     mode: "0644"
@@ -57,9 +57,9 @@
     # The owner runs the migrations, which create the api and judge roles
     role_attr_flags: "{{ item.flags }}"
   loop:
-    - { name: "{{ log791_database_owner }}", password: "{{ vault_database_owner_password }}", flags: CREATEROLE }
-    - { name: "{{ log791_database_api_user }}", password: "{{ vault_database_api_password }}", flags: "" }
-    - { name: "{{ log791_database_judge_user }}", password: "{{ vault_database_judge_password }}", flags: "" }
+    - { name: "{{ pals_database_owner }}", password: "{{ vault_database_owner_password }}", flags: CREATEROLE }
+    - { name: "{{ pals_database_api_user }}", password: "{{ vault_database_api_password }}", flags: "" }
+    - { name: "{{ pals_database_judge_user }}", password: "{{ vault_database_judge_password }}", flags: "" }
   loop_control:
     label: "{{ item.name }}"
   no_log: true
@@ -68,8 +68,8 @@
   become: true
   become_user: postgres
   community.postgresql.postgresql_db:
-    name: "{{ log791_database_name }}"
-    owner: "{{ log791_database_owner }}"
+    name: "{{ pals_database_name }}"
+    owner: "{{ pals_database_owner }}"
 
 # Created here too, so they can be granted before the first migration; the migration skips them
 - name: Create the roles the migrations grant to
@@ -85,8 +85,8 @@
   become_user: postgres
   community.postgresql.postgresql_membership:
     memberships:
-      - { groups: [api], target_roles: ["{{ log791_database_api_user }}"] }
-      - { groups: [judge], target_roles: ["{{ log791_database_judge_user }}"] }
+      - { groups: [api], target_roles: ["{{ pals_database_api_user }}"] }
+      - { groups: [judge], target_roles: ["{{ pals_database_judge_user }}"] }
 
 - name: Open PostgreSQL to the web and judge VMs only
   community.general.ufw:
@@ -98,7 +98,7 @@
 
 - name: Create the backup directory
   ansible.builtin.file:
-    path: /var/backups/log791
+    path: /var/backups/pals
     state: directory
     owner: postgres
     group: postgres
@@ -109,7 +109,7 @@
     src: "{{ item }}.j2"
     dest: /etc/systemd/system/{{ item }}
     mode: "0644"
-  loop: [log791-backup.service, log791-backup.timer]
+  loop: [pals-backup.service, pals-backup.timer]
   notify: Reload systemd
 
 - name: Make systemd read the new units
@@ -117,6 +117,6 @@
 
 - name: Run the backup every night
   ansible.builtin.systemd_service:
-    name: log791-backup.timer
+    name: pals-backup.timer
     state: started
     enabled: true

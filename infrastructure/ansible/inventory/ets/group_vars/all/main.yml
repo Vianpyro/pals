@@ -2,13 +2,13 @@
 # Production. The secrets go in vault.yml next to this file, encrypted (README).
 
 # Which release to deploy: a tag images.yml pushed, e.g. 0.1.46
-log791_version: ""
-log791_image_prefix: ghcr.io/vianpyro/pals
-log791_verify_attestation: true
-log791_repository: Vianpyro/pals
+pals_version: ""
+pals_image_prefix: ghcr.io/vianpyro/pals
+pals_verify_attestation: true
+pals_repository: Vianpyro/pals
 
 # Each course's content repository, at a tag or commit: never a branch, so a rerun deploys the same
-log791_courses: []
+pals_courses: []
 #  - id: log200
 #    repository: git@github.com:<owner>/<log200-content>.git
 #    version: <tag or commit>
@@ -17,13 +17,16 @@ log791_courses: []
 nginx_server_name: ""
 nginx_tls_source: files
 
-# From the ÉTS directory (ADR-0017)
-api_ldap_url: ""
-api_ldap_base_dn: ""
-api_ldap_bind_dn: ""
-api_ldap_user_attribute: uid
-# The CA that signs the directory's certificate (PEM), from the ÉTS: the only one the API trusts
-api_ldap_ca_certificate: ""
+# From the ÉTS directory (ADR-0017). The slug names it in the database and in rosters (ADR-0057)
+api_identity:
+  ldap:
+    slug: ets
+    url: ""
+    base_dn: ""
+    user_attribute: uid
+    bind_dn: ""
+    # The CA that signs the directory's certificate (PEM), from the ÉTS: the only one the API trusts
+    ca_certificate: ""
 
 # From the sizing report (ADR-0039)
 judge_instances: 1

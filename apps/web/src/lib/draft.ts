@@ -2,10 +2,10 @@
 // revision after revision. One write at a time, so each write names the revision the previous one
 // became; a write that names an older one comes back as a conflict, and nothing is saved until the
 // student chooses a version.
-import type { Draft } from "@log791/contracts/Draft";
-import type { DraftWrite } from "@log791/contracts/DraftWrite";
-import type { Work } from "@log791/contracts/Work";
-import type { DraftSave, Failure, Outcome } from "@log791/ui/api";
+import type { Draft } from "@pals/contracts/Draft";
+import type { DraftWrite } from "@pals/contracts/DraftWrite";
+import type { Work } from "@pals/contracts/Work";
+import type { DraftSave, Failure, Outcome } from "@pals/ui/api";
 import { sameWork } from "./work.ts";
 
 /** A write goes 2 s after the last keystroke, and at the latest 10 s after the first unsent one (ADR-0038). */

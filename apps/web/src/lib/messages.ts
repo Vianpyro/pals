@@ -1,10 +1,10 @@
 // What the student reads for each outcome: the decisions of the page, apart from its markup.
-import type { BuildResult } from "@log791/contracts/BuildResult";
-import type { CaseResult } from "@log791/contracts/CaseResult";
-import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
-import type { RunStatus } from "@log791/contracts/RunStatus";
-import type { StudentGrade } from "@log791/contracts/StudentGrade";
-import type { Failure } from "@log791/ui/api";
+import type { BuildResult } from "@pals/contracts/BuildResult";
+import type { CaseResult } from "@pals/contracts/CaseResult";
+import type { CatalogEntry } from "@pals/contracts/CatalogEntry";
+import type { RunStatus } from "@pals/contracts/RunStatus";
+import type { StudentGrade } from "@pals/contracts/StudentGrade";
+import type { Failure } from "@pals/ui/api";
 import type { SaveState } from "./draft.ts";
 import type { Key, Translate } from "./i18n.ts";
 

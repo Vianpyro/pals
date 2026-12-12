@@ -1,7 +1,7 @@
 // A made-up class, for the staff's side of the demo: who may sign in, and a closed quiz with its grades.
-import type { Capability } from "@log791/contracts/Capability";
-import type { Grade } from "@log791/contracts/Grade";
-import type { StudentGrade } from "@log791/contracts/StudentGrade";
+import type { Capability } from "@pals/contracts/Capability";
+import type { Grade } from "@pals/contracts/Grade";
+import type { StudentGrade } from "@pals/contracts/StudentGrade";
 
 // Lowest rank first, each with what it adds to the one below, as an offering starts (apps/api/src/spaces.rs)
 const PRESETS = [

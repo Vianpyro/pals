@@ -1,8 +1,12 @@
 //! Sign-in by an LDAP bind against the institution's directory over LDAPS only (ADR-0017)
 
-use std::{env, error::Error, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
-use contracts::Identity;
+use contracts::{Identity, ProviderSlug};
 use ldap3::{
     Ldap, LdapConnAsync, LdapConnSettings, LdapError, ResultEntry, Scope, SearchEntry, ldap_escape,
 };
@@ -10,7 +14,10 @@ use rustls::{
     ClientConfig, RootCertStore,
     pki_types::{CertificateDer, pem::PemObject},
 };
+use serde::Deserialize;
 use tokio::time;
+
+use super::providers::{ConfigError, read_secret};
 
 // For the whole sign-in: a directory that does not answer refuses it instead of holding the request
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -20,8 +27,22 @@ const INVALID_CREDENTIALS: u32 = 49;
 const NAME: &str = "displayName";
 const EMAIL: &str = "mail";
 
+/// The [ldap] table of identity.toml
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LdapConfig {
+    slug: ProviderSlug,
+    url: String,
+    ca_file: PathBuf,
+    base_dn: String,
+    user_attribute: String,
+    bind_dn: String,
+    bind_password_file: PathBuf,
+}
+
 // No Debug: it holds the service account's password
 pub(super) struct Directory {
+    slug: ProviderSlug,
     url: String,
     // Trusts the directory's own CA only, never the system's (ADR-0017)
     tls: Arc<ClientConfig>,
@@ -45,15 +66,25 @@ impl From<LdapError> for SignInError {
 }
 
 impl Directory {
-    pub(super) fn from_env() -> Result<Self, Box<dyn Error>> {
+    pub(super) fn new(config: LdapConfig) -> Result<Self, ConfigError> {
         Ok(Self {
-            url: ldaps(env::var("LDAP_URL")?)?,
-            tls: pinned(&env::var("LDAP_CA_FILE")?)?,
-            base_dn: env::var("LDAP_BASE_DN")?,
-            user_attribute: env::var("LDAP_USER_ATTRIBUTE")?,
-            bind_dn: env::var("LDAP_BIND_DN")?,
-            bind_password: env::var("LDAP_BIND_PASSWORD")?,
+            url: ldaps(config.url)?,
+            tls: pinned(&config.ca_file)?,
+            bind_password: read_secret(&config.bind_password_file)?,
+            slug: config.slug,
+            base_dn: config.base_dn,
+            user_attribute: config.user_attribute,
+            bind_dn: config.bind_dn,
         })
+    }
+
+    pub(super) fn slug(&self) -> &ProviderSlug {
+        &self.slug
+    }
+
+    /// What the slug designates: this directory's tree, in the RFC 4516 form
+    pub(super) fn anchor(&self) -> String {
+        format!("{}/{}", self.url, self.base_dn)
     }
 
     #[cfg(test)]
@@ -62,6 +93,7 @@ impl Directory {
             .with_root_certificates(RootCertStore::empty())
             .with_no_client_auth();
         Directory {
+            slug: "dev".parse().unwrap(),
             url: "ldaps://127.0.0.1:1".to_string(),
             tls: Arc::new(tls),
             base_dn: String::new(),
@@ -118,23 +150,33 @@ impl Directory {
 }
 
 // A password must never cross the network in clear (ADR-0017)
-fn ldaps(url: String) -> Result<String, String> {
-    if url.starts_with("ldaps://") {
-        Ok(url)
-    } else {
-        Err(format!("LDAP_URL must start with `ldaps://`, not {url}"))
+fn ldaps(url: String) -> Result<String, ConfigError> {
+    let Some(authority) = url.strip_prefix("ldaps://") else {
+        return Err(ConfigError::NotLdaps(url));
+    };
+    // The anchor a provider is pinned to appends the base DN: a path would make two spellings of one directory
+    if authority.contains('/') {
+        return Err(ConfigError::UrlPath(url));
     }
+    Ok(url)
 }
 
-fn pinned(ca_file: &str) -> Result<Arc<ClientConfig>, Box<dyn Error>> {
+fn pinned(ca_file: &Path) -> Result<Arc<ClientConfig>, ConfigError> {
+    let refused = |error: String| ConfigError::Certificate {
+        path: ca_file.to_owned(),
+        error,
+    };
     let mut roots = RootCertStore::empty();
     let certificates =
-        CertificateDer::pem_file_iter(ca_file).map_err(|error| format!("{ca_file}: {error}"))?;
+        CertificateDer::pem_file_iter(ca_file).map_err(|error| refused(error.to_string()))?;
     for certificate in certificates {
-        roots.add(certificate?)?;
+        let certificate = certificate.map_err(|error| refused(error.to_string()))?;
+        roots
+            .add(certificate)
+            .map_err(|error| refused(error.to_string()))?;
     }
     if roots.is_empty() {
-        return Err(format!("{ca_file}: no certificate").into());
+        return Err(refused("no certificate".to_string()));
     }
 
     let config = ClientConfig::builder()
@@ -160,11 +202,12 @@ fn take_first(entry: &mut SearchEntry, attribute: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures;
 
-    const PASSWORD: &str = "log791-dev";
+    const PASSWORD: &str = "pals-dev";
 
     fn local() -> Directory {
-        Directory::from_env().unwrap()
+        fixtures::directory()
     }
 
     // A CA that signed nothing the tests reach
@@ -197,28 +240,23 @@ mod tests {
     #[test]
     fn ldaps_url_is_kept() {
         let url = "ldaps://ldap:6360".to_string();
-        assert_eq!(ldaps(url.clone()), Ok(url));
-    }
-
-    #[test]
-    fn ldap_url_is_refused() {
-        assert!(ldaps("ldap://ldap:3890".to_string()).is_err());
+        assert_eq!(ldaps(url.clone()).unwrap(), url);
     }
 
     #[test]
     fn ca_file_is_read() {
-        assert!(pinned(&unrelated_ca()).is_ok());
+        assert!(pinned(Path::new(&unrelated_ca())).is_ok());
     }
 
     #[test]
     fn file_without_ca_is_refused() {
         let manifest = format!("{}/Cargo.toml", env!("CARGO_MANIFEST_DIR"));
-        assert!(pinned(&manifest).is_err());
+        assert!(pinned(Path::new(&manifest)).is_err());
     }
 
     #[test]
     fn missing_ca_file_is_refused() {
-        assert!(pinned("/nonexistent/ca.pem").is_err());
+        assert!(pinned(Path::new("/nonexistent/ca.pem")).is_err());
     }
 
     #[tokio::test]
@@ -247,7 +285,7 @@ mod tests {
             Ok(Identity {
                 id: "etudiant1".parse().unwrap(),
                 name: Some("Céline Dion".to_string()),
-                email: Some("etudiant1@log791.ca".to_string()),
+                email: Some("etudiant1@pals.ca".to_string()),
             })
         );
     }
@@ -290,7 +328,7 @@ mod tests {
     #[ignore = "needs LDAP"]
     async fn other_ca_is_unavailable() {
         let directory = Directory {
-            tls: pinned(&unrelated_ca()).unwrap(),
+            tls: pinned(Path::new(&unrelated_ca())).unwrap(),
             ..local()
         };
         assert_eq!(

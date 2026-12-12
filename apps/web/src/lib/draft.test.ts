@@ -1,8 +1,8 @@
-import type { Draft } from "@log791/contracts/Draft";
-import type { DraftSave, Outcome } from "@log791/ui/api";
+import type { Draft } from "@pals/contracts/Draft";
+import type { DraftSave, Outcome } from "@pals/ui/api";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import type { DraftWrite } from "@log791/contracts/DraftWrite";
+import type { DraftWrite } from "@pals/contracts/DraftWrite";
 import { Autosave, IDLE_MS, MAX_MS, type SaveState } from "./draft.ts";
 import { codeWork as code } from "./work.ts";
 

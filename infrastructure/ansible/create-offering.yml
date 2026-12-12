@@ -3,7 +3,7 @@
 # again changes nothing. The database owner's password stays in the vault.
 #   ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=<identifier>
 
-- name: The database host tells its address, unless the inventory sets log791_address
+- name: The database host tells its address, unless the inventory sets pals_address
   hosts: db
   gather_facts: true
   tasks: []
@@ -23,9 +23,10 @@
 
     - name: Create the offering
       ansible.builtin.command:
-        argv: ["{{ log791_bin }}/api", create-offering, "{{ space }}", "{{ course }}", "{{ term }}", "{{ owner }}"]
+        argv: ["{{ pals_bin }}/api", create-offering, "{{ space }}", "{{ course }}", "{{ term }}", "{{ owner }}"]
       environment:
-        DATABASE_URL: "{{ log791_database_owner_url }}"
+        DATABASE_URL: "{{ pals_database_owner_url }}"
+        IDENTITY_CONFIG: "{{ pals_identity_config }}"
       register: create_result
       changed_when: "'created' in create_result.stdout"
 

@@ -1,4 +1,4 @@
-import type { Work } from "@log791/contracts/Work";
+import type { Work } from "@pals/contracts/Work";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { codeWork, sameWork, sourceOf } from "./work.ts";

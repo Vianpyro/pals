@@ -1,8 +1,8 @@
 // How each verdict and state looks: a family and an icon, beside its label (DESIGN.md, Semantic layer).
 // A value added to the API after this page is a warning (spec D22).
-import type { CaseResult } from "@log791/contracts/CaseResult";
-import type { Run } from "@log791/contracts/Run";
-import type { RunStatus } from "@log791/contracts/RunStatus";
+import type { CaseResult } from "@pals/contracts/CaseResult";
+import type { Run } from "@pals/contracts/Run";
+import type { RunStatus } from "@pals/contracts/RunStatus";
 import type { IconName } from "./icons.ts";
 
 export type Family = "success" | "danger" | "warning" | "info";

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
+    import type { CatalogEntry } from "@pals/contracts/CatalogEntry";
     import Badge from "./lib/Badge.svelte";
     import Button from "./lib/Button.svelte";
     import RowList from "./lib/RowList.svelte";

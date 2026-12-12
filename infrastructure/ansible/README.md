@@ -10,15 +10,15 @@ ansible-playbook -i inventory/ets site.yml
 
 | Group | Roles | Holds |
 |---|---|---|
-| `db` | common, postgresql | PostgreSQL 18 (PGDG repository), a nightly dump in `/var/backups/log791` kept for 14 days |
+| `db` | common, postgresql | PostgreSQL 18 (PGDG repository), a nightly dump in `/var/backups/pals` kept for 14 days |
 | `web` | common, nginx, content, api | nginx on 443 (HTTPS only), the page, the releases, the API on 127.0.0.1:8080 |
-| `judge` | common, docker, gvisor, content, judge | Docker with runsc, the releases and the raw content with its hidden tests, `log791-judge@N` |
+| `judge` | common, docker, gvisor, content, judge | Docker with runsc, the releases and the raw content with its hidden tests, `pals-judge@N` |
 
 For the MVP, a single VM can belong to every group.
 
 On the operator's machine, the `artifacts` role does two things:
 - It verifies the build provenance of each image that `images.yml` pushed, then extracts the files the image holds. The VMs receive only these files: nothing on them pulls from GitHub.
-- It publishes each course's content at the revision named in the inventory. Releases (statements only) go to the web and judge VMs. The raw content, hidden tests included, goes to the judges only, one copy per release, readable by `log791-judge` alone.
+- It publishes each course's content at the revision named in the inventory. Releases (statements only) go to the web and judge VMs. The raw content, hidden tests included, goes to the judges only, one copy per release, readable by `pals-judge` alone.
 
 ## The operator's machine
 
@@ -32,10 +32,10 @@ The dev container works. Otherwise, a Linux machine with:
 
 1. In `inventory/ets/hosts.yml`, list the VMs the ÉTS provides.
 2. In `inventory/ets/group_vars/all/main.yml`, set:
-   - `log791_version`, an image tag such as `0.1.46`;
+   - `pals_version`, an image tag such as `0.1.46`;
    - the courses, each at a tag or commit of its content repository;
    - the server name;
-   - the directory settings: an `ldaps://` URL only, and the CA that signs the directory's certificate, which is the only one the API trusts (ADR-0017).
+   - the directory, under `api_identity.ldap`: an `ldaps://` URL without a path, and the CA that signs the directory's certificate, which is the only one the API trusts (ADR-0017). Its `slug` (`ets`) names it in the database: the first start pins it to `{url}/{base_dn}`, and a later run that changes either is refused (ADR-0057).
 3. Create the vault. Use passwords without URL characters, for example from `openssl rand -hex 32`:
 
    ```
@@ -63,10 +63,11 @@ The dev container works. Otherwise, a Linux machine with:
 
 | To | Run |
 |---|---|
-| Deploy a new version | Change `log791_version`, then run `site.yml` |
+| Deploy a new version | Change `pals_version`, then run `site.yml` |
 | Publish a course's new content | Change the course's `version`, then run `site.yml`. Nothing restarts. |
 | Create a course's space for a term | `ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=<identifier>` (the owner holds every capability; running it again changes nothing) |
 | Replace a space's roster | `ansible-playbook -i inventory/ets enroll.yml -e space=log200-a26 -e roster=roster.csv` (CSV `account,role`; whoever is missing loses their role; the space must exist) |
+| Move the directory to a new address | `ansible-playbook -i inventory/ets repoint-provider.yml -e provider=ets -e anchor=ldaps://<host>/<base-dn>`, then change `api_identity.ldap` and run `site.yml` (the same directory only: its accounts stay; another directory takes a new slug) |
 | Check what would change | `ansible-playbook -i inventory/ets site.yml --check --diff` |
 | Check that nothing drifted | `bash drift.sh`: the same check, which fails if any VM differs from `site.yml` |
 | Before an exam period | `ansible-playbook -i inventory/ets pre-exam.yml`: stops the automatic upgrades, pulls every pack image, then checks disk space, the judges, last night's backup and the API |

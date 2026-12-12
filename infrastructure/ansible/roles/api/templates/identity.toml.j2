@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# The identity providers the API trusts, each named by a slug pinned in the database (ADR-0057)
+{% set ldap = api_identity.ldap %}
+
+[ldap]
+slug = {{ ldap.slug | to_json }}
+url = {{ ldap.url | to_json }}
+ca_file = {{ (pals_config ~ '/ldap-ca.pem') | to_json }}
+base_dn = {{ ldap.base_dn | to_json }}
+user_attribute = {{ ldap.user_attribute | to_json }}
+bind_dn = {{ ldap.bind_dn | to_json }}
+bind_password_file = {{ (pals_config ~ '/secrets/ldap-bind-password') | to_json }}

@@ -1,14 +1,14 @@
 {
-  "id": "svc-log791",
-  "email": "svc-log791@log791.ca",
-  "password": "log791-svc",
-  "displayName": "LOG791 service account",
+  "id": "svc-pals",
+  "email": "svc-pals@pals.ca",
+  "password": "pals-svc",
+  "displayName": "PALS service account",
   "groups": ["lldap_strict_readonly"]
 }
 {
   "id": "etudiant1",
-  "email": "etudiant1@log791.ca",
-  "password": "log791-dev",
+  "email": "etudiant1@pals.ca",
+  "password": "pals-dev",
   "displayName": "Céline Dion",
   "firstName": "Céline",
   "lastName": "Dion",
@@ -16,8 +16,8 @@
 }
 {
   "id": "etudiant2",
-  "email": "etudiant2@log791.ca",
-  "password": "log791-dev",
+  "email": "etudiant2@pals.ca",
+  "password": "pals-dev",
   "displayName": "François Pérusse",
   "firstName": "François",
   "lastName": "Pérusse",
@@ -25,8 +25,8 @@
 }
 {
   "id": "enseignant1",
-  "email": "enseignant1@log791.ca",
-  "password": "log791-dev",
+  "email": "enseignant1@pals.ca",
+  "password": "pals-dev",
   "displayName": "Jean-René Dufort",
   "firstName": "Jean-René",
   "lastName": "Dufort",
@@ -34,8 +34,8 @@
 }
 {
   "id": "admin1",
-  "email": "admin1@log791.ca",
-  "password": "log791-dev",
+  "email": "admin1@pals.ca",
+  "password": "pals-dev",
   "displayName": "Guylaine Gagnon",
   "firstName": "Guylaine",
   "lastName": "Gagnon",

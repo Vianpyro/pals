@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { ExerciseEntry } from "@log791/contracts/ExerciseEntry";
+    import type { ExerciseEntry } from "@pals/contracts/ExerciseEntry";
     import RowList from "./lib/RowList.svelte";
 
     // The exercises a student drew in an open activity, in their own order (ADR-0044)
@@ -19,4 +19,3 @@
         {/snippet}
     </RowList>
 </section>
-

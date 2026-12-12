@@ -75,7 +75,7 @@
   {
     // Searches the selected text, otherwise etudiant1
     "label": "ldap: find user",
-    "command": "ldapsearch -x -H \"$LDAP_URL\" -D \"$LDAP_BIND_DN\" -w \"$LDAP_BIND_PASSWORD\" -b \"$LDAP_BASE_DN\" \"($LDAP_USER_ATTRIBUTE=${ZED_SELECTED_TEXT:etudiant1})\""
+    "command": "bash .devcontainer/ldap-search.sh \"${ZED_SELECTED_TEXT:etudiant1}\""
   },
   {
     "label": "gvisor: sandbox shell",

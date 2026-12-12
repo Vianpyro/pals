@@ -1,5 +1,5 @@
 // The staff's table of grades: how it sorts, and what changed between two reads.
-import type { StudentGrade } from "@log791/contracts/StudentGrade";
+import type { StudentGrade } from "@pals/contracts/StudentGrade";
 
 export type Column = "account" | "group" | "grade";
 export type Order = { column: Column; direction: "ascending" | "descending" };

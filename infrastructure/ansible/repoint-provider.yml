@@ -1,0 +1,33 @@
+---
+# Moves a pinned provider's slug to what it now answers at, keeping its accounts (ADR-0057). Only
+# for the same provider at a new address: a different one takes a new slug. Change the inventory
+# too, then deploy. The database owner's password stays in the vault.
+#   ansible-playbook -i inventory/ets repoint-provider.yml -e provider=ets -e anchor=ldaps://<host>/<base-dn>
+
+- name: The database host tells its address, unless the inventory sets pals_address
+  hosts: db
+  gather_facts: true
+  tasks: []
+
+- name: A web VM repoints the provider
+  hosts: web[0]
+  become: true
+  tasks:
+    - name: Check the provider and its new anchor
+      ansible.builtin.assert:
+        that:
+          - provider is defined
+          - anchor is defined
+        fail_msg: "Pass -e provider=<slug> -e anchor=<url>/<base-dn>"
+
+    - name: Repoint the provider
+      ansible.builtin.command:
+        argv: ["{{ pals_bin }}/api", providers, repoint, "{{ provider }}", "{{ anchor }}"]
+      environment:
+        DATABASE_URL: "{{ pals_database_owner_url }}"
+      register: repoint_result
+      changed_when: true
+
+    - name: Say what the provider now names
+      ansible.builtin.debug:
+        msg: "{{ repoint_result.stdout }}"

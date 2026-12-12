@@ -1,0 +1,10 @@
+# The identity providers of the dev container, in the format Ansible renders for the API (ADR-0057)
+[ldap]
+slug = "dev"
+url = "ldaps://ldap:6360"
+ca_file = "/tls/ldap-ca.crt"
+base_dn = "dc=pals,dc=local"
+# uid here; probably sAMAccountName on the ÉTS Active Directory.
+user_attribute = "uid"
+bind_dn = "uid=svc-pals,ou=people,dc=pals,dc=local"
+bind_password_file = "/workspaces/PALS/.devcontainer/ldap-bind-password"

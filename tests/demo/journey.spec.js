@@ -17,7 +17,7 @@ async function signIn(page) {
 
 async function signInHere(page) {
     await page.getByLabel("Identifiant").fill("etudiant1");
-    await page.getByLabel("Mot de passe").fill("log791-dev");
+    await page.getByLabel("Mot de passe").fill("pals-dev");
     await page.getByRole("button", { name: "Se connecter" }).click();
     await expect(page.getByRole("contentinfo").getByRole("status")).toHaveText(/^Bonjour, /);
 }
@@ -33,7 +33,7 @@ test("the page says it is a demo, gives its accounts and is accessible", async (
     await page.goto("./");
     for (const account of ["etudiant1", "auxiliaire1", "enseignant1", "coordonnateur1"])
         await expect(page.getByRole("complementary")).toContainText(`(${account})`);
-    await expect(page.getByRole("complementary")).toContainText("log791-dev");
+    await expect(page.getByRole("complementary")).toContainText("pals-dev");
     await expect(page.getByRole("complementary")).toContainText("pas sur le juge");
     await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
     await expectAccessible(page);

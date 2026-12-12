@@ -3,15 +3,17 @@
 # say where and which version.
 
 # On the VMs
-log791_bin: /opt/log791/bin
-log791_config: /etc/log791
-log791_web_dir: /srv/log791/web
+pals_bin: /opt/pals/bin
+pals_config: /etc/pals
+# What the API and its commands read their identity providers from (ADR-0057)
+pals_identity_config: /etc/pals/identity.toml
+pals_web_dir: /srv/pals/web
 # The judge's language packs, from its own image
-log791_packs_dir: /opt/log791/packs
+pals_packs_dir: /opt/pals/packs
 # Releases, named by their content's hash: statements only, never tests (ADR-0005)
-log791_courses_dir: /srv/log791/courses
+pals_courses_dir: /srv/pals/courses
 # Raw content with the hidden tests: judge VMs only, one directory per release of each course
-log791_content_dir: /srv/log791/content
+pals_content_dir: /srv/pals/content
 
 # On the operator's machine: what the images hold, extracted once per image
-log791_artifacts: "{{ playbook_dir }}/.artifacts"
+pals_artifacts: "{{ playbook_dir }}/.artifacts"

@@ -1,0 +1,464 @@
+//! The identity providers a host declares in identity.toml (ADR-0057)
+
+use std::{
+    error::Error,
+    fmt, fs, io,
+    path::{Path, PathBuf},
+};
+
+use contracts::ProviderSlug;
+use serde::Deserialize;
+use sqlx::PgPool;
+
+use super::directory::{Directory, LdapConfig};
+
+/// What the host declares: at least one provider
+pub(super) struct Providers {
+    pub(super) ldap: Option<Directory>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    ldap: Option<LdapConfig>,
+}
+
+#[derive(Debug)]
+pub(super) enum ConfigError {
+    Read { path: PathBuf, error: io::Error },
+    Syntax(toml::de::Error),
+    NoProvider,
+    NotLdaps(String),
+    UrlPath(String),
+    EmptySecret(PathBuf),
+    Certificate { path: PathBuf, error: String },
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::Syntax(error) => write!(f, "identity.toml: {error}"),
+            Self::NoProvider => write!(f, "identity.toml declares no identity provider"),
+            Self::NotLdaps(url) => write!(f, "the LDAP url must start with `ldaps://`, not {url}"),
+            Self::UrlPath(url) => write!(f, "the LDAP url must hold no path: {url}"),
+            Self::EmptySecret(path) => write!(f, "{}: empty", path.display()),
+            Self::Certificate { path, error } => write!(f, "{}: {error}", path.display()),
+        }
+    }
+}
+
+impl Error for ConfigError {}
+
+impl Providers {
+    pub(super) fn load(path: &Path) -> Result<Self, ConfigError> {
+        Self::parse(&read(path)?)
+    }
+
+    pub(super) fn parse(text: &str) -> Result<Self, ConfigError> {
+        let file: File = toml::from_str(text).map_err(ConfigError::Syntax)?;
+        let ldap = file.ldap.map(Directory::new).transpose()?;
+        if ldap.is_none() {
+            return Err(ConfigError::NoProvider);
+        }
+        Ok(Self { ldap })
+    }
+}
+
+/// A secret file, without the newline an editor or Ansible may end it with
+pub(super) fn read_secret(path: &Path) -> Result<String, ConfigError> {
+    let text = read(path)?;
+    let secret = text.strip_suffix('\n').unwrap_or(&text);
+    if secret.is_empty() {
+        return Err(ConfigError::EmptySecret(path.to_owned()));
+    }
+    Ok(secret.to_owned())
+}
+
+fn read(path: &Path) -> Result<String, ConfigError> {
+    fs::read_to_string(path).map_err(|error| ConfigError::Read {
+        path: path.to_owned(),
+        error,
+    })
+}
+
+#[derive(Clone, Copy, sqlx::Type)]
+#[sqlx(type_name = "identity_protocol", rename_all = "lowercase")]
+enum Protocol {
+    Ldap,
+}
+
+#[derive(Debug)]
+pub(super) enum PinError {
+    Repointed {
+        slug: ProviderSlug,
+        pinned: String,
+        configured: String,
+    },
+    Renamed {
+        anchor: String,
+        pinned: String,
+        configured: ProviderSlug,
+    },
+    Database(sqlx::Error),
+}
+
+impl fmt::Display for PinError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Repointed {
+                slug,
+                pinned,
+                configured,
+            } => write!(
+                f,
+                "{slug} names {pinned}, not {configured}; if the provider moved, run `api providers repoint {slug} {configured}`",
+                slug = slug.as_str()
+            ),
+            Self::Renamed {
+                anchor,
+                pinned,
+                configured,
+            } => write!(
+                f,
+                "{anchor} is named {pinned}, not {}; renaming a provider would split its accounts",
+                configured.as_str()
+            ),
+            Self::Database(error) => write!(f, "pinning the identity providers: {error}"),
+        }
+    }
+}
+
+impl Error for PinError {}
+
+impl From<sqlx::Error> for PinError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+#[derive(Debug)]
+pub(super) enum RepointError {
+    Unknown(ProviderSlug),
+    Taken(String),
+    Database(sqlx::Error),
+}
+
+impl fmt::Display for RepointError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unknown(slug) => write!(f, "no provider is named {}", slug.as_str()),
+            Self::Taken(anchor) => write!(f, "another provider already names {anchor}"),
+            Self::Database(error) => write!(f, "repointing the provider: {error}"),
+        }
+    }
+}
+
+impl Error for RepointError {}
+
+/// Records each provider's slug the first time, then refuses any other meaning for it
+pub(super) async fn pin(pool: &PgPool, providers: &Providers) -> Result<(), PinError> {
+    if let Some(directory) = &providers.ldap {
+        pin_one(pool, directory.slug(), Protocol::Ldap, &directory.anchor()).await?;
+    }
+    Ok(())
+}
+
+async fn pin_one(
+    pool: &PgPool,
+    slug: &ProviderSlug,
+    protocol: Protocol,
+    anchor: &str,
+) -> Result<(), PinError> {
+    // No conflict target: a known slug and a known anchor both fall through to the check
+    sqlx::query!(
+        "INSERT INTO identity_providers (slug, protocol, anchor) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        slug.as_str(),
+        protocol as Protocol,
+        anchor
+    )
+    .execute(pool)
+    .await?;
+
+    let pins = sqlx::query!(
+        r#"
+            SELECT slug::text AS "slug!", anchor FROM identity_providers
+            WHERE slug = $1 OR (protocol = $2 AND anchor = $3)
+        "#,
+        slug.as_str(),
+        protocol as Protocol,
+        anchor
+    )
+    .fetch_all(pool)
+    .await?;
+
+    for pin in pins {
+        if pin.slug != slug.as_str() {
+            return Err(PinError::Renamed {
+                anchor: anchor.to_owned(),
+                pinned: pin.slug,
+                configured: slug.clone(),
+            });
+        }
+        if pin.anchor != anchor {
+            return Err(PinError::Repointed {
+                slug: slug.clone(),
+                pinned: pin.anchor,
+                configured: anchor.to_owned(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Moves a slug to what its provider now answers at, keeping its accounts
+pub(super) async fn repoint(
+    pool: &PgPool,
+    slug: &ProviderSlug,
+    anchor: &str,
+) -> Result<String, RepointError> {
+    let former = sqlx::query_scalar!(
+        r#"
+            UPDATE identity_providers AS pinned SET anchor = $2
+            FROM (SELECT slug, anchor FROM identity_providers WHERE slug = $1 FOR UPDATE) AS former
+            WHERE pinned.slug = former.slug
+            RETURNING former.anchor
+        "#,
+        slug.as_str(),
+        anchor
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| {
+        match error
+            .as_database_error()
+            .and_then(|error| error.constraint())
+        {
+            Some("identity_providers_protocol_anchor_key") => {
+                RepointError::Taken(anchor.to_owned())
+            }
+            _ => RepointError::Database(error),
+        }
+    })?;
+    former.ok_or_else(|| RepointError::Unknown(slug.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::ANCHOR;
+    use sqlx::PgPool;
+
+    fn fixture(name: &str) -> String {
+        format!("{}/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    fn ldap(slug: &str, url: &str, extra: &str) -> String {
+        format!(
+            r#"
+                [ldap]
+                slug = "{slug}"
+                url = "{url}"
+                ca_file = "{}"
+                base_dn = "dc=pals,dc=local"
+                user_attribute = "uid"
+                bind_dn = "uid=svc-pals,ou=people,dc=pals,dc=local"
+                bind_password_file = "{}"
+                {extra}
+            "#,
+            fixture("unrelated-ca.pem"),
+            fixture("bind-password"),
+        )
+    }
+
+    fn parsed(text: &str) -> Result<Providers, ConfigError> {
+        Providers::parse(text)
+    }
+
+    #[test]
+    fn ldap_file_parses() {
+        let providers = parsed(&ldap("dev", "ldaps://ldap:6360", "")).unwrap();
+        assert_eq!(providers.ldap.unwrap().slug().as_str(), "dev");
+    }
+
+    #[test]
+    fn empty_file_is_refused() {
+        assert!(matches!(parsed(""), Err(ConfigError::NoProvider)));
+    }
+
+    #[test]
+    fn unknown_field_is_refused() {
+        let text = ldap("dev", "ldaps://ldap:6360", "port = 1");
+        assert!(matches!(parsed(&text), Err(ConfigError::Syntax(_))));
+    }
+
+    #[test]
+    fn bad_slug_is_refused() {
+        let text = ldap("ETS", "ldaps://ldap:6360", "");
+        assert!(matches!(parsed(&text), Err(ConfigError::Syntax(_))));
+    }
+
+    #[test]
+    fn ldap_url_is_refused() {
+        let text = ldap("dev", "ldap://ldap:3890", "");
+        assert!(matches!(parsed(&text), Err(ConfigError::NotLdaps(_))));
+    }
+
+    #[test]
+    fn url_path_is_refused() {
+        let text = ldap("dev", "ldaps://ldap:6360/", "");
+        assert!(matches!(parsed(&text), Err(ConfigError::UrlPath(_))));
+    }
+
+    #[test]
+    fn final_newline_is_dropped() {
+        let secret = read_secret(Path::new(&fixture("bind-password"))).unwrap();
+        assert_eq!(secret, "test-only");
+    }
+
+    #[test]
+    fn empty_secret_is_refused() {
+        let error = read_secret(Path::new(&fixture("empty-password"))).unwrap_err();
+        assert!(matches!(error, ConfigError::EmptySecret(_)));
+    }
+
+    #[test]
+    fn missing_file_names_it() {
+        let path = Path::new("/nonexistent/identity.toml");
+        let error = Providers::load(path).err().unwrap();
+        assert!(matches!(error, ConfigError::Read { .. }));
+        assert!(
+            error.to_string().contains("/nonexistent/identity.toml"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn bad_ca_is_refused() {
+        let text = ldap("dev", "ldaps://ldap:6360", "").replace(
+            &fixture("unrelated-ca.pem"),
+            &format!("{}/Cargo.toml", env!("CARGO_MANIFEST_DIR")),
+        );
+        assert!(matches!(
+            parsed(&text),
+            Err(ConfigError::Certificate { .. })
+        ));
+    }
+    const MOVED: &str = "ldaps://other:6360/dc=pals,dc=local";
+
+    fn declared(slug: &str, url: &str) -> Providers {
+        parsed(&ldap(slug, url, "")).unwrap()
+    }
+
+    fn dev() -> Providers {
+        declared("dev", "ldaps://ldap:6360")
+    }
+
+    fn slug(text: &str) -> ProviderSlug {
+        text.parse().unwrap()
+    }
+
+    async fn pins(pool: &PgPool) -> Vec<(String, String)> {
+        sqlx::query_as("SELECT slug::text, anchor FROM identity_providers ORDER BY slug")
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    }
+
+    #[test]
+    fn anchor_joins_url_and_base() {
+        assert_eq!(dev().ldap.unwrap().anchor(), ANCHOR);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn new_provider_is_pinned(pool: PgPool) {
+        pin(&pool, &dev()).await.unwrap();
+        assert_eq!(pins(&pool).await, [("dev".into(), ANCHOR.into())]);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn same_pin_passes_again(pool: PgPool) {
+        pin(&pool, &dev()).await.unwrap();
+        pin(&pool, &dev()).await.unwrap();
+        assert_eq!(pins(&pool).await.len(), 1);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn concurrent_pins_agree(pool: PgPool) {
+        let providers = dev();
+        let (first, second) = tokio::join!(pin(&pool, &providers), pin(&pool, &providers));
+        first.unwrap();
+        second.unwrap();
+        assert_eq!(pins(&pool).await.len(), 1);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn moved_anchor_is_refused(pool: PgPool) {
+        pin(&pool, &dev()).await.unwrap();
+        let error = pin(&pool, &declared("dev", "ldaps://other:6360"))
+            .await
+            .unwrap_err();
+        let PinError::Repointed {
+            pinned, configured, ..
+        } = &error
+        else {
+            panic!("{error}");
+        };
+        assert_eq!((pinned.as_str(), configured.as_str()), (ANCHOR, MOVED));
+        assert!(
+            error.to_string().contains("api providers repoint dev"),
+            "{error}"
+        );
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn renamed_slug_is_refused(pool: PgPool) {
+        pin(&pool, &dev()).await.unwrap();
+        let error = pin(&pool, &declared("ets", "ldaps://ldap:6360"))
+            .await
+            .unwrap_err();
+        let PinError::Renamed {
+            pinned, configured, ..
+        } = &error
+        else {
+            panic!("{error}");
+        };
+        assert_eq!((pinned.as_str(), configured.as_str()), ("dev", "ets"));
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn repoint_moves_anchor(pool: PgPool) {
+        pin(&pool, &dev()).await.unwrap();
+        let former = repoint(&pool, &slug("dev"), MOVED).await.unwrap();
+        assert_eq!(former, ANCHOR);
+        pin(&pool, &declared("dev", "ldaps://other:6360"))
+            .await
+            .unwrap();
+        let error = pin(&pool, &dev()).await.unwrap_err();
+        assert!(matches!(error, PinError::Repointed { .. }), "{error}");
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn repoint_needs_known_slug(pool: PgPool) {
+        let error = repoint(&pool, &slug("dev"), ANCHOR).await.unwrap_err();
+        assert!(matches!(error, RepointError::Unknown(_)), "{error}");
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn repoint_to_taken_anchor(pool: PgPool) {
+        pin(&pool, &dev()).await.unwrap();
+        pin(&pool, &declared("ets", "ldaps://other:6360"))
+            .await
+            .unwrap();
+        let error = repoint(&pool, &slug("ets"), ANCHOR).await.unwrap_err();
+        assert!(matches!(error, RepointError::Taken(_)), "{error}");
+    }
+}

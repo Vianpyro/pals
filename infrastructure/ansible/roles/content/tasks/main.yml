@@ -5,7 +5,7 @@
 
 - name: Copy the raw content to the judges
   ansible.builtin.include_tasks: raw.yml
-  loop: "{{ log791_publications | dict2items }}"
+  loop: "{{ pals_publications | dict2items }}"
   loop_control:
     loop_var: content_course
     label: "{{ content_course.key }}"
@@ -13,7 +13,7 @@
 
 - name: Copy the releases
   ansible.builtin.include_tasks: releases.yml
-  loop: "{{ log791_publications | dict2items }}"
+  loop: "{{ pals_publications | dict2items }}"
   loop_control:
     loop_var: content_course
     label: "{{ content_course.key }}"

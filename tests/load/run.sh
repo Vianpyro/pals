@@ -24,7 +24,7 @@ if curl -s -m 2 -o /dev/null http://localhost:8080/health; then
 fi
 
 port=55432
-database="postgresql://log791:log791@localhost:$port/log791"
+database="postgresql://pals:pals@localhost:$port/pals"
 image=$(sed -n 's/^ *image: \(postgres:[^[:space:]]*\).*/\1/p' .devcontainer/compose.yml | head -1)
 pack_image=$(sed -n 's/^image = "\(.*\)"$/\1/p' "packs/languages/$pack/pack.toml")
 bin=${CARGO_TARGET_DIR:-target}/release
@@ -61,7 +61,7 @@ docker rm --force load-postgres load-keepalive >/dev/null 2>&1 || true
 docker run -d --name load-keepalive --entrypoint sleep "$image" infinity >/dev/null
 # Outside that parent, so the sandboxes' counters do not include PostgreSQL
 docker run -d --name load-postgres --network host --cgroup-parent /load \
-  -e POSTGRES_USER=log791 -e POSTGRES_PASSWORD=log791 -e POSTGRES_DB=log791 \
+  -e POSTGRES_USER=pals -e POSTGRES_PASSWORD=pals -e POSTGRES_DB=pals \
   "$image" -c "port=$port" >/dev/null
 postgres=/sys/fs/cgroup/load/$(docker inspect -f '{{.Id}}' load-postgres)
 for _ in $(seq 60); do
@@ -95,7 +95,7 @@ api_idle=$(status_mib "$api" VmRSS)
 api_cpu_idle=$(cpu_of "$api")
 postgres_idle=$(mib "$postgres/memory.current")
 postgres_cpu_idle=$(usage "$postgres")
-database_idle=$(sql "SELECT pg_database_size('log791')")
+database_idle=$(sql "SELECT pg_database_size('pals')")
 sandboxes_cpu_idle=$(usage "$sandboxes")
 
 judge_pids=()
@@ -168,7 +168,7 @@ sql "
       'postgres', $(awk -v a="$(usage "$postgres")" -v b="$postgres_cpu_idle" 'BEGIN { print a - b }')
     ),
     'disk_mib', json_build_object(
-      'database_growth', (pg_database_size('log791') - $database_idle) / 1048576.0
+      'database_growth', (pg_database_size('pals') - $database_idle) / 1048576.0
     ),
     'duration_s', $(awk -v a="$end" -v b="$begin" 'BEGIN { printf "%.1f", a - b }')
   )" >"$output"

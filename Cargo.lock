@@ -26,6 +26,7 @@ dependencies = [
  "serde",
  "sqlx",
  "tokio",
+ "toml",
  "tower",
  "uuid",
 ]

@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn directory_id_keeps_punctuation() {
-        assert_eq!(id("c.dion@log791.ca").as_str(), "c.dion@log791.ca");
+        assert_eq!(id("c.dion@pals.ca").as_str(), "c.dion@pals.ca");
     }
 
     #[test]

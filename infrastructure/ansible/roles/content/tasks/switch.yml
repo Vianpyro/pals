@@ -4,9 +4,9 @@
 - name: Switch to the new releases
   ansible.builtin.copy:
     src: "{{ content_course.value.published }}/current"
-    dest: "{{ log791_courses_dir }}/{{ content_course.key }}/current"
+    dest: "{{ pals_courses_dir }}/{{ content_course.key }}/current"
     mode: "0644"
-  loop: "{{ log791_publications | dict2items }}"
+  loop: "{{ pals_publications | dict2items }}"
   loop_control:
     loop_var: content_course
     label: "{{ content_course.key }}"

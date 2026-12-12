@@ -1,10 +1,10 @@
 <script lang="ts">
-    import type { CatalogEntry } from "@log791/contracts/CatalogEntry";
-    import type { ExerciseEntry } from "@log791/contracts/ExerciseEntry";
-    import type { Identity } from "@log791/contracts/Identity";
-    import type { Run } from "@log791/contracts/Run";
-    import type { StudentGrade } from "@log791/contracts/StudentGrade";
-    import type { ThemePreference } from "@log791/contracts/ThemePreference";
+    import type { CatalogEntry } from "@pals/contracts/CatalogEntry";
+    import type { ExerciseEntry } from "@pals/contracts/ExerciseEntry";
+    import type { Identity } from "@pals/contracts/Identity";
+    import type { Run } from "@pals/contracts/Run";
+    import type { StudentGrade } from "@pals/contracts/StudentGrade";
+    import type { ThemePreference } from "@pals/contracts/ThemePreference";
     import {
         capabilities,
         catalog,
@@ -16,8 +16,8 @@
         statement,
         type Failure,
         type Outcome,
-    } from "@log791/ui/api";
-    import { followRuns } from "@log791/ui/events";
+    } from "@pals/ui/api";
+    import { followRuns } from "@pals/ui/events";
     import { onMount } from "svelte";
     import Activity from "./Activity.svelte";
     import Catalog from "./Catalog.svelte";

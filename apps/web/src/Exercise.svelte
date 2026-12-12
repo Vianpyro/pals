@@ -6,10 +6,10 @@
 </script>
 
 <script lang="ts">
-    import type { Draft } from "@log791/contracts/Draft";
-    import type { Run } from "@log791/contracts/Run";
-    import type { VisibleCase } from "@log791/contracts/VisibleCase";
-    import { draft, history, progress, saveDraft, submit, visibleCases, type Failure } from "@log791/ui/api";
+    import type { Draft } from "@pals/contracts/Draft";
+    import type { Run } from "@pals/contracts/Run";
+    import type { VisibleCase } from "@pals/contracts/VisibleCase";
+    import { draft, history, progress, saveDraft, submit, visibleCases, type Failure } from "@pals/ui/api";
     import { onMount } from "svelte";
     import { Spring } from "svelte/motion";
     import ResultsDrawer from "./ResultsDrawer.svelte";

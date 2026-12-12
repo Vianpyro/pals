@@ -1,8 +1,8 @@
 <script lang="ts">
-    import type { BuildResult } from "@log791/contracts/BuildResult";
-    import type { CaseResult } from "@log791/contracts/CaseResult";
-    import type { Run } from "@log791/contracts/Run";
-    import type { VisibleCase } from "@log791/contracts/VisibleCase";
+    import type { BuildResult } from "@pals/contracts/BuildResult";
+    import type { CaseResult } from "@pals/contracts/CaseResult";
+    import type { Run } from "@pals/contracts/Run";
+    import type { VisibleCase } from "@pals/contracts/VisibleCase";
     import type { Snippet } from "svelte";
     import RunPanel from "./RunPanel.svelte";
     import Alert from "./lib/Alert.svelte";

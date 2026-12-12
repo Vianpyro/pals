@@ -1,5 +1,5 @@
 # Local services for development. Every password here is a development value.
-name: log791
+name: pals
 
 services:
   dev:
@@ -7,23 +7,17 @@ services:
     entrypoint: ["/usr/local/share/docker-init.sh"]
     command: sleep infinity
     volumes:
-      - ..:/workspaces/LOG791:cached
+      - ..:/workspaces/PALS:cached
       # Thousands of small files: slow on the bind mount, like the Cargo target below
-      - node_modules:/workspaces/LOG791/node_modules
+      - node_modules:/workspaces/PALS/node_modules
       - tls:/tls:ro
     environment:
       # Outside the bind mount: many small files there are slow under Docker Desktop,
       # and builds from the host would invalidate the container's.
       CARGO_TARGET_DIR: /home/vscode/target
-      DATABASE_URL: postgresql://log791:log791@postgres:5432/log791
-      # LDAPS with the directory's CA pinned, as the API requires (ADR-0017)
-      LDAP_URL: ldaps://ldap:6360
-      LDAP_CA_FILE: /tls/ldap-ca.crt
-      LDAP_BASE_DN: dc=log791,dc=local
-      # uid here; probably sAMAccountName on the ÉTS Active Directory.
-      LDAP_USER_ATTRIBUTE: uid
-      LDAP_BIND_DN: uid=svc-log791,ou=people,dc=log791,dc=local
-      LDAP_BIND_PASSWORD: log791-svc
+      DATABASE_URL: postgresql://pals:pals@postgres:5432/pals
+      # The identity providers, as Ansible renders them for the API (ADR-0057)
+      IDENTITY_CONFIG: /workspaces/PALS/.devcontainer/identity.toml
     depends_on:
       postgres:
         condition: service_healthy
@@ -33,19 +27,19 @@ services:
   postgres:
     image: postgres:18.6
     environment:
-      POSTGRES_USER: log791
-      POSTGRES_PASSWORD: log791
-      POSTGRES_DB: log791
+      POSTGRES_USER: pals
+      POSTGRES_PASSWORD: pals
+      POSTGRES_DB: pals
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "log791"]
+      test: ["CMD", "pg_isready", "-U", "pals"]
       interval: 2s
       retries: 30
 
   ldap:
     image: lldap/lldap:v0.6.3
     environment:
-      LLDAP_LDAP_BASE_DN: dc=log791,dc=local
-      LLDAP_LDAP_USER_PASS: log791-admin
+      LLDAP_LDAP_BASE_DN: dc=pals,dc=local
+      LLDAP_LDAP_USER_PASS: pals-admin
       LLDAP_JWT_SECRET: dev-only-jwt-secret
       LLDAP_KEY_SEED: dev-only-key-seed
       LLDAP_LDAPS_OPTIONS__ENABLED: "true"
@@ -69,7 +63,7 @@ services:
     environment:
       LLDAP_URL: http://ldap:17170
       LLDAP_ADMIN_USERNAME: admin
-      LLDAP_ADMIN_PASSWORD: log791-admin
+      LLDAP_ADMIN_PASSWORD: pals-admin
     volumes:
       - ./ldap:/bootstrap:ro
     depends_on:
@@ -110,7 +104,7 @@ services:
           -keyout /tls/localhost.key -out /tls/localhost.crt
         if [ ! -f /tls/ldap.crt ]; then
           openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
-            -subj "/CN=LOG791 dev CA" -keyout /tls/ldap-ca.key -out /tls/ldap-ca.crt
+            -subj "/CN=PALS dev CA" -keyout /tls/ldap-ca.key -out /tls/ldap-ca.crt
           openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=ldap \
             -addext subjectAltName=DNS:ldap -keyout /tls/ldap.key -out /tls/ldap.csr
           openssl x509 -req -in /tls/ldap.csr -CA /tls/ldap-ca.crt -CAkey /tls/ldap-ca.key \

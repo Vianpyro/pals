@@ -1,14 +1,14 @@
 # {{ ansible_managed }}
 [Unit]
-Description=LOG791 API: sign-in, submissions and verdict notifications
+Description=PALS API: sign-in, submissions and verdict notifications
 Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=log791-api
-Group=log791-api
-EnvironmentFile={{ log791_config }}/api.env
-ExecStart={{ log791_bin }}/api
+User=pals-api
+Group=pals-api
+EnvironmentFile={{ pals_config }}/api.env
+ExecStart={{ pals_bin }}/api
 Restart=on-failure
 RestartSec=2
 

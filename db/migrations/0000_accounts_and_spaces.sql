@@ -1,7 +1,5 @@
 -- An account is not an identity: another provider is a new value, never a migration (ADR-0049)
 
-CREATE TYPE identity_provider AS ENUM ('ets-ldap');
-
 CREATE TYPE theme_preference AS ENUM ('system', 'light', 'dark');
 
 CREATE TABLE accounts (
@@ -9,19 +7,34 @@ CREATE TABLE accounts (
     theme theme_preference NOT NULL DEFAULT 'system'
 );
 
+CREATE DOMAIN identifier AS text CHECK (value ~ '^[a-z0-9-]+$');
+
+-- The host names its providers; a slug stays pinned to what it designates (ADR-0057)
+
+CREATE TYPE identity_protocol AS ENUM ('ldap');
+
+CREATE TABLE identity_providers (
+    slug identifier PRIMARY KEY,
+    protocol identity_protocol NOT NULL,
+    anchor text NOT NULL CHECK (anchor <> ''),
+
+    UNIQUE (slug, protocol),
+    UNIQUE (protocol, anchor)
+);
+
 CREATE TABLE identities (
-    provider identity_provider NOT NULL,
+    provider identifier NOT NULL,
+    protocol identity_protocol NOT NULL,
     subject text NOT NULL CHECK (subject <> ''),
     account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
 
     PRIMARY KEY (provider, subject),
+    FOREIGN KEY (provider, protocol) REFERENCES identity_providers (slug, protocol),
     -- The directory ignores case: one spelling per person
-    CONSTRAINT identities_ldap_lowercase CHECK (provider <> 'ets-ldap' OR subject = lower(subject))
+    CONSTRAINT identities_ldap_lowercase CHECK (protocol <> 'ldap' OR subject = lower(subject))
 );
 
 -- What everything belongs to: for now, a course given in one term (ADR-0049)
-
-CREATE DOMAIN identifier AS text CHECK (value ~ '^[a-z0-9-]+$');
 
 CREATE TABLE spaces (
     id identifier PRIMARY KEY,

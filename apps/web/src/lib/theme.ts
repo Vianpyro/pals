@@ -1,7 +1,7 @@
 // The theme the page shows and the one the account keeps (ADR-0055). public/theme.js applies the
 // cookie before the first paint; this follows the choices made afterwards.
-import type { ThemePreference } from "@log791/contracts/ThemePreference";
-import type { Failure, Outcome } from "@log791/ui/api";
+import type { ThemePreference } from "@pals/contracts/ThemePreference";
+import type { Failure, Outcome } from "@pals/ui/api";
 
 const CYCLE: readonly ThemePreference[] = ["system", "light", "dark"];
 

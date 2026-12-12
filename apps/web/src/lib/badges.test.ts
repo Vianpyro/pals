@@ -1,5 +1,5 @@
-import type { CaseResult } from "@log791/contracts/CaseResult";
-import type { RunStatus } from "@log791/contracts/RunStatus";
+import type { CaseResult } from "@pals/contracts/CaseResult";
+import type { RunStatus } from "@pals/contracts/RunStatus";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { caseLook, isPeak, runLook } from "./badges.ts";

@@ -5,9 +5,9 @@
 - name: Check that the inventory names the version to deploy
   ansible.builtin.assert:
     that:
-      - log791_version is defined
-      - log791_courses is defined
-    fail_msg: "Set log791_version (an image tag, e.g. 0.1.46) and log791_courses in the inventory, or pass -e log791_version=..."
+      - pals_version is defined
+      - pals_courses is defined
+    fail_msg: "Set pals_version (an image tag, e.g. 0.1.46) and pals_courses in the inventory, or pass -e pals_version=..."
 
 - name: Extract each image's files
   ansible.builtin.include_tasks: extract.yml
@@ -17,7 +17,7 @@
 
 - name: Publish each course's content
   ansible.builtin.include_tasks: publish.yml
-  loop: "{{ log791_courses }}"
+  loop: "{{ pals_courses }}"
   loop_control:
     loop_var: artifacts_course
     label: "{{ artifacts_course.id }}"

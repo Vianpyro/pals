@@ -1,6 +1,6 @@
 // The page's language and messages (ADR-0011). English is bundled, since every key falls back to it;
 // another language is a chunk of its own, loaded only by the students who read it.
-import { chooseLanguage, translator, type Messages } from "@log791/ui/i18n";
+import { chooseLanguage, translator, type Messages } from "@pals/ui/i18n";
 import english from "../../locales/en.json";
 
 export type Key = keyof typeof english;

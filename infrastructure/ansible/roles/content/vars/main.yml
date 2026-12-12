@@ -1,2 +1,2 @@
 ---
-content_release_dir: "{{ log791_content_dir }}/{{ content_course.key }}/{{ content_course.value.release }}"
+content_release_dir: "{{ pals_content_dir }}/{{ content_course.key }}/{{ content_course.value.release }}"

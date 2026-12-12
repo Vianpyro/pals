@@ -1,5 +1,5 @@
 // Ahead of main.ts (vite.demo.config.js), so that the band comes above the page
-import { chooseLanguage } from "@log791/ui/i18n";
+import { chooseLanguage } from "@pals/ui/i18n";
 import { mount } from "svelte";
 import Banner from "./Banner.svelte";
 

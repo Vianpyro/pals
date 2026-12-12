@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT account FROM identities WHERE provider = 'ets-ldap' AND subject = $1",
+  "query": "SELECT account FROM identities WHERE provider = $1 AND subject = $2",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Text"
       ]
     },
@@ -24,5 +25,5 @@
       false
     ]
   },
-  "hash": "88ffb364ef7a5cd4c70f8d8f8ea1c9883aebedf6f0e93d1268b7c43b211f554f"
+  "hash": "f4f9e5fa733c6902f0a4d70101c65bdde1558076c63590e8681f910a87a38cc7"
 }

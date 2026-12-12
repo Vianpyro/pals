@@ -12,10 +12,10 @@ server {
     listen 443 ssl;
     listen [::]:443 ssl;
     server_name {{ nginx_server_name }};
-    ssl_certificate /etc/nginx/tls/log791.crt;
-    ssl_certificate_key /etc/nginx/tls/log791.key;
+    ssl_certificate /etc/nginx/tls/pals.crt;
+    ssl_certificate_key /etc/nginx/tls/pals.key;
     ssl_protocols TLSv1.2 TLSv1.3;
-    root {{ log791_web_dir }};
+    root {{ pals_web_dir }};
 
     include snippets/web.conf;
 

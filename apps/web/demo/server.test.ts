@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CaseResult } from "@log791/contracts/CaseResult";
-import type { Run } from "@log791/contracts/Run";
-import type { Work } from "@log791/contracts/Work";
-import type { Listeners } from "@log791/ui/events";
+import type { CaseResult } from "@pals/contracts/CaseResult";
+import type { Run } from "@pals/contracts/Run";
+import type { Work } from "@pals/contracts/Work";
+import type { Listeners } from "@pals/ui/events";
 import { quiz } from "./classroom.ts";
 import type { Activity, Exercise } from "./content.ts";
 import type { Outcome as CaseOutcome } from "./judging.ts";

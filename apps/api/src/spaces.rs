@@ -1,6 +1,6 @@
 //! Creating a space with its roles (ADR-0049)
 
-use contracts::{DirectoryId, Id};
+use contracts::{DirectoryId, Id, ProviderSlug};
 use sqlx::PgPool;
 
 use super::accounts;
@@ -89,9 +89,13 @@ pub(super) enum Creation {
     Existing,
 }
 
-pub(super) async fn create_offering(pool: &PgPool, offering: &Offering) -> sqlx::Result<Creation> {
+pub(super) async fn create_offering(
+    pool: &PgPool,
+    provider: &ProviderSlug,
+    offering: &Offering,
+) -> sqlx::Result<Creation> {
     let mut transaction = pool.begin().await?;
-    let owner = accounts::find_or_create(&mut transaction, &offering.owner).await?;
+    let owner = accounts::find_or_create(&mut transaction, provider, &offering.owner).await?;
 
     let inserted = sqlx::query!(
         r#"
@@ -139,7 +143,7 @@ pub(super) async fn create_offering(pool: &PgPool, offering: &Offering) -> sqlx:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::account;
+    use crate::fixtures::{account, provider};
     use sqlx::types::Uuid;
     use std::collections::BTreeSet;
 
@@ -169,7 +173,7 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn offering_gets_ranked_roles(pool: PgPool) {
-        let creation = create_offering(&pool, &log200("enseignant1")).await;
+        let creation = create_offering(&pool, &provider(&pool).await, &log200("enseignant1")).await;
         assert_eq!(creation.unwrap(), Creation::Created);
         let roles: Vec<(String, i32)> =
             sqlx::query_as("SELECT name::text, rank FROM roles ORDER BY rank")
@@ -188,7 +192,7 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn owner_is_recorded(pool: PgPool) {
-        create_offering(&pool, &log200("enseignant1"))
+        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
             .await
             .unwrap();
         let owner: Uuid = sqlx::query_scalar("SELECT owner FROM spaces")
@@ -201,7 +205,7 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn staff_see_what_they_need(pool: PgPool) {
-        create_offering(&pool, &log200("enseignant1"))
+        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
             .await
             .unwrap();
         assert_eq!(
@@ -220,7 +224,7 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn coordinator_holds_whole_catalog(pool: PgPool) {
-        create_offering(&pool, &log200("enseignant1"))
+        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
             .await
             .unwrap();
         let catalog: Vec<String> =
@@ -235,10 +239,10 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn second_creation_changes_nothing(pool: PgPool) {
-        create_offering(&pool, &log200("enseignant1"))
+        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
             .await
             .unwrap();
-        let again = create_offering(&pool, &log200("enseignant2")).await;
+        let again = create_offering(&pool, &provider(&pool).await, &log200("enseignant2")).await;
         assert_eq!(again.unwrap(), Creation::Existing);
         assert_eq!(count(&pool, "SELECT count(*) FROM accounts").await, 1);
         assert_eq!(count(&pool, "SELECT count(*) FROM roles").await, 4);
@@ -247,14 +251,16 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn term_has_one_space(pool: PgPool) {
-        create_offering(&pool, &log200("enseignant1"))
+        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
             .await
             .unwrap();
         let copy = Offering {
             id: "log200-copy".parse().unwrap(),
             ..log200("enseignant2")
         };
-        create_offering(&pool, &copy).await.unwrap_err();
+        create_offering(&pool, &provider(&pool).await, &copy)
+            .await
+            .unwrap_err();
         assert_eq!(count(&pool, "SELECT count(*) FROM spaces").await, 1);
         assert_eq!(count(&pool, "SELECT count(*) FROM accounts").await, 1);
     }

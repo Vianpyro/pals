@@ -6,7 +6,7 @@ use std::{
     fmt,
 };
 
-use contracts::{DirectoryId, Id};
+use contracts::{DirectoryId, Id, ProviderSlug};
 use sqlx::PgPool;
 
 use super::accounts;
@@ -70,6 +70,7 @@ fn enrollment(line: &str) -> Option<(DirectoryId, Id)> {
 
 pub(super) async fn replace(
     pool: &PgPool,
+    provider: &ProviderSlug,
     space: &Id,
     roster: &Roster,
 ) -> sqlx::Result<(), Box<dyn Error>> {
@@ -96,7 +97,7 @@ pub(super) async fn replace(
     .await?;
 
     for (person, role) in roster {
-        let account = accounts::find_or_create(&mut transaction, person).await?;
+        let account = accounts::find_or_create(&mut transaction, provider, person).await?;
         sqlx::query!(
             "INSERT INTO member_roles (space, account, role) VALUES ($1::text, $2, $3::text)",
             space.as_str(),
@@ -233,7 +234,9 @@ mod tests {
 
         // A second import of the same roster changes nothing
         for _ in 0..2 {
-            replace(&pool, &space, &roster).await.unwrap();
+            replace(&pool, &fixtures::provider(&pool).await, &space, &roster)
+                .await
+                .unwrap();
         }
 
         let rows: Vec<(String, String, String)> = sqlx::query_as(
@@ -265,7 +268,9 @@ mod tests {
         let unknown: Id = "log999".parse().unwrap();
         let roster = parse("account,role\netudiant1,student\n").unwrap();
 
-        replace(&pool, &unknown, &roster).await.unwrap_err();
+        replace(&pool, &fixtures::provider(&pool).await, &unknown, &roster)
+            .await
+            .unwrap_err();
 
         assert!(subjects(&pool).await.is_empty());
     }
@@ -279,7 +284,9 @@ mod tests {
         let space: Id = "log200".parse().unwrap();
         let roster = parse("account,role\netudiant1,student\netudiant2,auditor\n").unwrap();
 
-        let error = replace(&pool, &space, &roster).await.unwrap_err();
+        let error = replace(&pool, &fixtures::provider(&pool).await, &space, &roster)
+            .await
+            .unwrap_err();
 
         assert_eq!(error.to_string(), "log200 has no role auditor");
         assert!(subjects(&pool).await.is_empty());

@@ -38,7 +38,7 @@
   tasks:
     # By digest, from the packs the judge was deployed with: never pulled during an exam
     - name: Read the pack images
-      ansible.builtin.shell: set -o pipefail && sed -n 's/^image = "\(.*\)"$/\1/p' {{ log791_packs_dir }}/*/pack.toml | sort -u
+      ansible.builtin.shell: set -o pipefail && sed -n 's/^image = "\(.*\)"$/\1/p' {{ pals_packs_dir }}/*/pack.toml | sort -u
       args:
         executable: /bin/bash
       register: exam_pack_images
@@ -62,8 +62,8 @@
         fail_msg: "Judges not running: {{ exam_judges | rejectattr('state', 'equalto', 'running') | map(attribute='name') | list }}"
         quiet: true
       vars:
-        # Instances only: log791-judge@.service, the template itself, never runs
-        exam_judges: "{{ ansible_facts['services'].values() | selectattr('name', 'match', 'log791-judge@.+\\.service$') | list }}"
+        # Instances only: pals-judge@.service, the template itself, never runs
+        exam_judges: "{{ ansible_facts['services'].values() | selectattr('name', 'match', 'pals-judge@.+\\.service$') | list }}"
 
 - name: The database has a fresh backup that restores (ADR-0010)
   hosts: db
@@ -71,7 +71,7 @@
   tasks:
     - name: Find last night's dump
       ansible.builtin.find:
-        paths: /var/backups/log791
+        paths: /var/backups/pals
         patterns: "*.dump"
         age: -1d
       register: exam_dumps
@@ -79,7 +79,7 @@
     - name: Check that there is one
       ansible.builtin.assert:
         that: exam_dumps.matched > 0
-        fail_msg: No dump in /var/backups/log791 younger than a day; start log791-backup.service
+        fail_msg: No dump in /var/backups/pals younger than a day; start pals-backup.service
         quiet: true
 
     # Reads the whole archive's table of contents: a truncated dump fails here

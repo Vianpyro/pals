@@ -1,7 +1,7 @@
 // The steps a run goes through, as far as the API told them (ADR-0030).
-import type { BuildResult } from "@log791/contracts/BuildResult";
-import type { CaseResult } from "@log791/contracts/CaseResult";
-import type { RunStatus } from "@log791/contracts/RunStatus";
+import type { BuildResult } from "@pals/contracts/BuildResult";
+import type { CaseResult } from "@pals/contracts/CaseResult";
+import type { RunStatus } from "@pals/contracts/RunStatus";
 
 /** `stopped`: it will not happen, or the judge could not finish it */
 export type StepState = "todo" | "active" | "passed" | "failed" | "stopped";

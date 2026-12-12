@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Dump the PALS database, keeping {{ postgresql_backup_days }} days
+
+[Service]
+Type=oneshot
+User=postgres
+ExecStart=/bin/sh -c 'pg_dump --format=custom --file=/var/backups/pals/{{ pals_database_name }}-$(date +%%F).dump {{ pals_database_name }}'
+ExecStartPost=/usr/bin/find /var/backups/pals -name '*.dump' -mtime +{{ postgresql_backup_days }} -delete

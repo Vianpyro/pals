@@ -1,11 +1,11 @@
 // What the API does, in the browser: the demo has no server (GitHub Pages serves files).
 // `typeof Api` below makes the type checker refuse any drift from the real client (packages/ui).
-import type { Identity } from "@log791/contracts/Identity";
-import type { StudentGrade } from "@log791/contracts/StudentGrade";
-import type { ThemePreference } from "@log791/contracts/ThemePreference";
-import type { Work } from "@log791/contracts/Work";
-import type * as Api from "@log791/ui/api";
-import type { Listeners } from "@log791/ui/events";
+import type { Identity } from "@pals/contracts/Identity";
+import type { StudentGrade } from "@pals/contracts/StudentGrade";
+import type { ThemePreference } from "@pals/contracts/ThemePreference";
+import type { Work } from "@pals/contracts/Work";
+import type * as Api from "@pals/ui/api";
+import type { Listeners } from "@pals/ui/events";
 import { accountOf, capabilitiesOf, type Quiz } from "./classroom.ts";
 import type { Activity, Exercise } from "./content.ts";
 import { readDraft, writeDraft } from "./drafts.ts";
@@ -14,7 +14,7 @@ import { createRuns, type RunCase } from "./runs.ts";
 import type { KeyValues } from "./storage.ts";
 
 /** Shown on the page: a demo account, never anyone's real password. */
-export const PASSWORD = "log791-dev";
+export const PASSWORD = "pals-dev";
 
 type Content = { space: string; activities: readonly Activity[]; exercises: readonly Exercise[]; quiz: Quiz };
 

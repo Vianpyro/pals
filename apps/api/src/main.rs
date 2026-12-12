@@ -16,13 +16,14 @@ use axum::{
     routing::{get, post, put},
 };
 use contracts::{
-    AccountId, Credentials, DirectoryId, ExerciseEntry, Id, Identity, RunKind, Submission,
-    Submitted, Work,
+    AccountId, Credentials, DirectoryId, ExerciseEntry, Id, Identity, ProviderSlug, RunKind,
+    Submission, Submitted, Work,
 };
 use directory::{Directory, SignInError};
 use gate::{ActivityKey, ExerciseKey};
 use kind::JobKind;
 use notify::Changed;
+use providers::{Providers, pin, repoint};
 use session::Session;
 use spaces::{Creation, Offering};
 use sqlx::{PgPool, migrate::Migrator};
@@ -43,6 +44,7 @@ mod gate;
 mod kind;
 mod notify;
 mod preferences;
+mod providers;
 mod results;
 mod roles;
 mod roster;
@@ -63,7 +65,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     match env::args().nth(1).as_deref() {
         None => {
-            let directory = Directory::from_env()?;
+            let directory = providers(&pool).await?.ldap;
             let courses = env::var_os("COURSES").ok_or("COURSES is not set")?;
             let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
             let runs = notify::channel();
@@ -74,6 +76,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .await
             .map_err(|error| error.to_string())?,
         Some("migrate") => MIGRATOR.run(&pool).await?,
+        Some("providers") => repoint_provider(&pool)
+            .await
+            .map_err(|error| error.to_string())?,
         Some("enroll") => enroll(&pool).await.map_err(|error| error.to_string())?,
         Some(command) => return Err(format!("unknown command: {command}").into()),
     }
@@ -92,7 +97,8 @@ async fn create_offering(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         term: term.parse()?,
         owner: owner.parse()?,
     };
-    let outcome = match spaces::create_offering(pool, &offering).await? {
+    let directory = directory(pool).await?;
+    let outcome = match spaces::create_offering(pool, directory.slug(), &offering).await? {
         Creation::Created => "created",
         Creation::Existing => "already exists, unchanged",
     };
@@ -106,15 +112,45 @@ async fn enroll(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         .ok_or("usage: api enroll <space> < roster.csv")?
         .parse()?;
     let roster = roster::parse(&io::read_to_string(io::stdin())?)?;
-    roster::replace(pool, &space, &roster).await?;
+    let directory = directory(pool).await?;
+    roster::replace(pool, directory.slug(), &space, &roster).await?;
     println!("{}: {} enrollments", space.as_str(), roster.len());
     Ok(())
+}
+
+async fn repoint_provider(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+    let arguments: Vec<String> = env::args().skip(2).collect();
+    let [command, slug, anchor] = arguments.as_slice() else {
+        return Err("usage: api providers repoint <slug> <anchor>".into());
+    };
+    if command != "repoint" {
+        return Err(format!("unknown providers command: {command}").into());
+    }
+    let slug: ProviderSlug = slug.parse()?;
+    let former = repoint(pool, &slug, anchor).await?;
+    println!("{}: {former} -> {anchor}", slug.as_str());
+    Ok(())
+}
+
+/// The host's providers, each pinned to what it names before anything uses its slug
+async fn providers(pool: &PgPool) -> Result<Providers, Box<dyn Error>> {
+    let config = env::var("IDENTITY_CONFIG")?;
+    let providers = Providers::load(path::Path::new(&config))?;
+    pin(pool, &providers).await?;
+    Ok(providers)
+}
+
+async fn directory(pool: &PgPool) -> Result<Directory, Box<dyn Error>> {
+    providers(pool)
+        .await?
+        .ldap
+        .ok_or_else(|| "identity.toml declares no directory".into())
 }
 
 #[derive(Clone)]
 struct AppState {
     pool: PgPool,
-    directory: Arc<Directory>,
+    directory: Option<Arc<Directory>>,
     courses: Arc<path::Path>,
     runs: broadcast::Sender<Changed>,
 }
@@ -125,9 +161,9 @@ impl FromRef<AppState> for PgPool {
     }
 }
 
-impl FromRef<AppState> for Arc<Directory> {
+impl FromRef<AppState> for Option<Arc<Directory>> {
     fn from_ref(state: &AppState) -> Self {
-        Arc::clone(&state.directory)
+        state.directory.clone()
     }
 }
 
@@ -145,13 +181,13 @@ impl FromRef<AppState> for broadcast::Sender<Changed> {
 
 fn app(
     pool: PgPool,
-    directory: Directory,
+    directory: Option<Directory>,
     courses: PathBuf,
     runs: broadcast::Sender<Changed>,
 ) -> Router {
     let state = AppState {
         pool,
-        directory: Arc::new(directory),
+        directory: directory.map(Arc::new),
         courses: Arc::from(courses),
         runs,
     };
@@ -195,9 +231,11 @@ fn app(
 
 async fn sign_in(
     State(pool): State<PgPool>,
-    State(directory): State<Arc<Directory>>,
+    State(directory): State<Option<Arc<Directory>>>,
     Json(credentials): Json<Credentials>,
 ) -> Result<(AppendHeaders<[(HeaderName, String); 2]>, Json<Identity>), StatusCode> {
+    // A host with no directory signs in elsewhere (ADR-0057)
+    let directory = directory.ok_or(StatusCode::NOT_FOUND)?;
     let identity = directory
         .sign_in(&credentials.id, &credentials.password)
         .await
@@ -206,10 +244,12 @@ async fn sign_in(
             SignInError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         })?;
 
-    let (token, theme) = open_session(&pool, &identity.id).await.map_err(|error| {
-        eprintln!("api: sign-in: {error}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let (token, theme) = open_session(&pool, directory.slug(), &identity.id)
+        .await
+        .map_err(|error| {
+            eprintln!("api: sign-in: {error}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
 
     let cookies = [
         (header::SET_COOKIE, session::cookie(&token)),
@@ -220,9 +260,10 @@ async fn sign_in(
 
 async fn open_session(
     pool: &PgPool,
+    provider: &ProviderSlug,
     person: &DirectoryId,
 ) -> Result<(String, preferences::Theme), Box<dyn Error>> {
-    let account = accounts::find_or_create(&mut *pool.acquire().await?, person).await?;
+    let account = accounts::find_or_create(&mut *pool.acquire().await?, provider, person).await?;
     let theme = preferences::theme(pool, account).await?;
     Ok((session::open(pool, account).await?, theme))
 }
@@ -374,14 +415,14 @@ mod tests {
     };
     use tower::ServiceExt;
 
-    const RIGHT_PASSWORD: &str = r#"{"id": "etudiant1", "password": "log791-dev"}"#;
+    const RIGHT_PASSWORD: &str = r#"{"id": "etudiant1", "password": "pals-dev"}"#;
     const WRONG_PASSWORD: &str = r#"{"id": "etudiant1", "password": "wrong"}"#;
     const SUM: &str = r#"{"space": "log200", "activity": "sum", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
 
     // A router without the queue's notifications. Tests build one per request, and each listener
     // would hold one of the test pool's 5 connections until the test ends (sqlx::test)
     fn app(pool: PgPool, directory: Directory, courses: PathBuf) -> Router {
-        super::app(pool, directory, courses, notify::channel())
+        super::app(pool, Some(directory), courses, notify::channel())
     }
 
     struct Events {
@@ -397,10 +438,15 @@ mod tests {
                 .unwrap();
             let runs = notify::channel();
             tokio::spawn(notify::forward(pool.clone(), runs.clone()));
-            let response = super::app(pool.clone(), Directory::unreachable(), PathBuf::new(), runs)
-                .oneshot(request)
-                .await
-                .unwrap();
+            let response = super::app(
+                pool.clone(),
+                Some(Directory::unreachable()),
+                PathBuf::new(),
+                runs,
+            )
+            .oneshot(request)
+            .await
+            .unwrap();
             let status = response.status();
             let body = response.into_body().into_data_stream();
             (
@@ -762,6 +808,20 @@ mod tests {
         let body = r#"{"id": "etudiant1", "password": ""}"#;
         let response = sign_in_with(&pool, Directory::unreachable(), body).await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn sign_in_needs_directory() {
+        let pool = PgPool::connect_lazy("postgres://unused").unwrap();
+        let request = Request::post("/sessions")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(RIGHT_PASSWORD))
+            .unwrap();
+        let response = super::app(pool, None, PathBuf::new(), notify::channel())
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
@@ -1521,7 +1581,8 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL and LDAP"]
     async fn right_password_opens_a_session(pool: PgPool) {
-        let response = sign_in_with(&pool, Directory::from_env().unwrap(), RIGHT_PASSWORD).await;
+        fixtures::provider(&pool).await;
+        let response = sign_in_with(&pool, fixtures::directory(), RIGHT_PASSWORD).await;
         assert_eq!(response.status(), StatusCode::OK);
 
         let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
@@ -1540,7 +1601,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             body,
-            r#"{"id":"etudiant1","name":"Céline Dion","email":"etudiant1@log791.ca"}"#
+            r#"{"id":"etudiant1","name":"Céline Dion","email":"etudiant1@pals.ca"}"#
         );
     }
 
@@ -1555,7 +1616,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        let response = sign_in_with(&pool, Directory::from_env().unwrap(), RIGHT_PASSWORD).await;
+        let response = sign_in_with(&pool, fixtures::directory(), RIGHT_PASSWORD).await;
         let cookies: Vec<_> = response
             .headers()
             .get_all(header::SET_COOKIE)
@@ -1573,7 +1634,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL and LDAP"]
     async fn wrong_password_opens_no_session(pool: PgPool) {
-        let response = sign_in_with(&pool, Directory::from_env().unwrap(), WRONG_PASSWORD).await;
+        let response = sign_in_with(&pool, fixtures::directory(), WRONG_PASSWORD).await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert!(!response.headers().contains_key(header::SET_COOKIE));
         assert_eq!(sessions(&pool).await, 0);
@@ -1586,9 +1647,9 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL and LDAP"]
     async fn sign_ins_share_one_account(pool: PgPool) {
+        fixtures::provider(&pool).await;
         for _ in 0..2 {
-            let response =
-                sign_in_with(&pool, Directory::from_env().unwrap(), RIGHT_PASSWORD).await;
+            let response = sign_in_with(&pool, fixtures::directory(), RIGHT_PASSWORD).await;
             assert_eq!(response.status(), StatusCode::OK);
         }
         assert_eq!(sessions(&pool).await, 2);
