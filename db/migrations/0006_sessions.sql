@@ -13,7 +13,8 @@ CREATE TABLE sessions (
 -- API: opens, checks and closes sessions
 GRANT SELECT, INSERT, DELETE ON sessions TO api;
 
--- LDAP sign-ins that may count against the directory's lockout (ADR-0057)CREATE TABLE sign_in_failures (
+-- LDAP sign-ins that may count against the directory's lockout (ADR-0057)
+CREATE TABLE sign_in_failures (
     id uuid PRIMARY KEY,
     identifier text NOT NULL CHECK (identifier <> '' AND octet_length(identifier) <= 255),
     address inet NOT NULL,
