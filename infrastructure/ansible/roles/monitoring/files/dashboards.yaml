@@ -1,0 +1,10 @@
+apiVersion: 1
+
+providers:
+  - name: pals
+    type: file
+    # The repository holds the dashboards: change them there, then run site.yml
+    allowUiUpdates: false
+    disableDeletion: true
+    options:
+      path: /etc/grafana/dashboards

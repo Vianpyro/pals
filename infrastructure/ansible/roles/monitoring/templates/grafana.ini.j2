@@ -1,0 +1,36 @@
+# {{ ansible_managed }}
+# Everything else keeps Grafana's defaults (/usr/share/grafana/conf/defaults.ini).
+
+[server]
+# Reached through SSH only (README): the tunnel is the sign-in
+http_addr = 127.0.0.1
+http_port = 3000
+
+# No account to keep: whoever holds an SSH session on this VM is an operator already. Editor, so
+# that Explore works during an incident; the database user still reads the queue's timings only.
+[auth]
+disable_login_form = true
+
+[auth.basic]
+enabled = false
+
+[auth.anonymous]
+enabled = true
+org_role = Editor
+
+[users]
+allow_sign_up = false
+
+# The VMs reach no one but the ÉTS and the package repositories
+[analytics]
+reporting_enabled = false
+check_for_updates = false
+check_for_plugin_updates = false
+
+[news]
+news_feed_enabled = false
+
+# The PostgreSQL and Prometheus data sources ship in the package (data/plugins-bundled) and update
+# with it, through apt: nothing is downloaded from grafana.com when Grafana starts
+[plugins]
+preinstall_disabled = true

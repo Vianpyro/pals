@@ -88,6 +88,26 @@
         argv: [pg_restore, --list, "{{ (exam_dumps.files | sort(attribute='mtime') | last).path }}"]
       changed_when: false
 
+# A blind monitoring VM is found now, not during the exam
+- name: The monitoring sees every VM (ADR-0019)
+  hosts: monitoring
+  become: true
+  tasks:
+    - name: Ask Prometheus which VMs answer
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/api/v1/query?query=up
+      register: exam_up
+
+    - name: Check that every VM answers
+      ansible.builtin.assert:
+        that:
+          - exam_up.json.data.result | length == groups['all'] | length
+          - exam_up.json.data.result | rejectattr('value.1', 'equalto', '1') | list | length == 0
+        fail_msg: >-
+          Prometheus scrapes {{ exam_up.json.data.result | length }} of {{ groups['all'] | length }} VMs, and these
+          do not answer: {{ exam_up.json.data.result | rejectattr('value.1', 'equalto', '1') | map(attribute='metric.host') | list }}
+        quiet: true
+
 - name: Students reach the page and the API
   hosts: web
   become: true

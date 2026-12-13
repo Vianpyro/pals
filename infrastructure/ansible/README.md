@@ -13,8 +13,11 @@ ansible-playbook -i inventory/ets site.yml
 | `db` | common, postgresql | PostgreSQL 18 (PGDG repository), a nightly dump in `/var/backups/pals` kept for 14 days |
 | `web` | common, nginx, content, api | nginx on 443 (HTTPS only), the page, the releases, the API on 127.0.0.1:8080 |
 | `judge` | common, docker, gvisor, content, judge | Docker with runsc, the releases and the raw content with its hidden tests, `pals-judge@N` |
+| `monitoring` | common, monitoring | Prometheus on 127.0.0.1:9090, Grafana on 127.0.0.1:3000 with the operations dashboard |
 
-For the MVP, a single VM can belong to every group.
+Every VM also runs the node exporter on 9100, which only the `monitoring` VMs may reach (ADR-0019).
+
+For the MVP, a single VM can belong to every group. The monitoring is better on a VM apart, so it still answers when the others struggle.
 
 On the operator's machine, the `artifacts` role does two things:
 - It verifies the build provenance of each image that `images.yml` pushed, then extracts the files the image holds. The VMs receive only these files: nothing on them pulls from GitHub.
@@ -47,6 +50,7 @@ The dev container works. Otherwise, a Linux machine with:
    vault_database_owner_password: ...
    vault_database_api_password: ...
    vault_database_judge_password: ...
+   vault_database_metrics_password: ...
    vault_ldap_bind_password: ...
    # PEM, when nginx_tls_source is files
    nginx_tls_certificate: |
@@ -59,7 +63,9 @@ The dev container works. Otherwise, a Linux machine with:
 
 ## Still open
 
+- **Alerts.** Grafana shows the problems but warns no one yet: it needs a contact point the ÉTS provides (SMTP, Teams).
 - **The certificate.** By default (`nginx_tls_source: files`), the certificate and key come from the vault. certbot cannot validate a host reachable only through the VPN over HTTP, and whether the ÉTS terminates TLS itself is still to be confirmed.
+
 ## Everyday operations
 
 | To | Run |
@@ -71,7 +77,8 @@ The dev container works. Otherwise, a Linux machine with:
 | Move the directory to a new address | `ansible-playbook -i inventory/ets repoint-provider.yml -e provider=ets -e anchor=ldaps://<host>/<base-dn>`, then change `api_identity.ldap` and run `site.yml` (the same directory only: its accounts stay; another directory takes a new slug) |
 | Check what would change | `ansible-playbook -i inventory/ets site.yml --check --diff` |
 | Check that nothing drifted | `bash drift.sh`: the same check, which fails if any VM differs from `site.yml` |
-| Before an exam period | `ansible-playbook -i inventory/ets pre-exam.yml`: stops the automatic upgrades, pulls every pack image, then checks disk space, the judges, last night's backup and the API |
+| See the dashboards | `ssh -L 3000:127.0.0.1:3000 <monitoring VM>`, then open http://localhost:3000. The SSH session is the sign-in. The dashboards come from `roles/monitoring/files/dashboards/`: change them there, not in Grafana |
+| Before an exam period | `ansible-playbook -i inventory/ets pre-exam.yml`: stops the automatic upgrades, pulls every pack image, then checks disk space, the judges, last night's backup, that Prometheus sees every VM, and the API |
 | After an exam period | `ansible-playbook -i inventory/ets post-exam.yml`: turns the automatic upgrades back on |
 
 The API migrates the database before it restarts. The judges restart afterwards: a job stopped halfway is taken again once its lease expires (ADR-0001).
@@ -80,9 +87,9 @@ The API migrates the database before it restarts. The judges restart afterwards:
 
 `bash tests/deploy/run.sh [UBUNTU]` (26.04 by default, the LTS of the ÉTS VMs) checks a change, from the dev container:
 1. It builds the images.
-2. It deploys `site.yml` twice onto three Ubuntu containers, and fails if the second run changes anything.
+2. It deploys `site.yml` twice onto four Ubuntu containers, and fails if the second run changes anything.
 3. It enrolls a roster with `enroll.yml`.
-4. It has a submission judged through nginx.
+4. It has a submission judged through nginx, then checks that Prometheus sees every VM and the judge, that Grafana reads the queue but not the code in it, that every dashboard query answers, and that Grafana downloaded no plugin.
 5. It restores the nightly backup into a scratch database and compares its rows.
 6. It fails if the `systemd-analyze security` exposure of the API or the judge gets worse.
 7. It runs `drift.sh`, `pre-exam.yml` and `post-exam.yml`.

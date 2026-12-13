@@ -12,11 +12,12 @@
   roles:
     - artifacts
 
-- name: Every VM gets the base system and its firewall
+- name: Every VM gets the base system, its firewall and its exporter
   hosts: all
   become: true
   roles:
     - common
+    - node_exporter
 
 - name: Database hosts keep the queue and every record
   hosts: db
@@ -41,6 +42,12 @@
     # Before content, which gives its hidden tests to the judge's group
     - judge
     - content
+
+- name: Monitoring hosts watch the others (ADR-0019)
+  hosts: monitoring
+  become: true
+  roles:
+    - monitoring
 
 # Last: a job records the release its student saw, so the web hosts offer a release only once
 # every judge holds its hidden tests (ADR-0044)

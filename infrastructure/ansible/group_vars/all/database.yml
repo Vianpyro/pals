@@ -5,6 +5,7 @@ pals_database_name: pals
 pals_database_owner: pals
 pals_database_api_user: pals_api
 pals_database_judge_user: pals_judge
+pals_database_metrics_user: pals_metrics
 
 # The address other VMs reach this host at: pals_address in the inventory, otherwise its
 # default route's. Read through hostvars, it is computed for the host it belongs to.

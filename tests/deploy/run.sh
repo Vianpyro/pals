@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Deploys the platform with infrastructure/ansible/site.yml onto three Ubuntu containers, checks
+# Deploys the platform with infrastructure/ansible/site.yml onto four Ubuntu containers, checks
 # that a second run changes nothing, enrolls a roster with enroll.yml, then has a submission
-# judged through nginx. Inside the dev container; the containers are deleted at the end.
+# judged through nginx and seen by the monitoring. Inside the dev container; the containers are deleted at the end.
 # Usage: bash tests/deploy/run.sh [UBUNTU]    26.04 by default, the LTS of the ÉTS VMs
 #        KEEP=1 leaves the containers up to look into them
 set -euo pipefail
@@ -10,7 +10,7 @@ root=$PWD
 
 ubuntu=${1:-26.04}
 network=pals-test
-hosts=(pals-test-web pals-test-judge pals-test-db)
+hosts=(pals-test-web pals-test-judge pals-test-db pals-test-monitoring)
 # Not /tmp: a file the containers' root leaves there would block the next run (dev container)
 work=$(mktemp -d "$HOME/pals-deploy.XXXXXX")
 
@@ -130,6 +130,78 @@ security() {
 }
 security pals-test-web pals-api.service 1.7
 security pals-test-judge pals-judge@1.service 1.8
+
+echo "Checking that the monitoring sees the platform"
+# Prometheus scrapes every 15 s: a fresh deployment needs a few scrapes
+prometheus() {
+  docker exec pals-test-monitoring curl -sf -G --data-urlencode "query=$1" http://127.0.0.1:9090/api/v1/query \
+    | python3 -c 'import json, sys; r = json.load(sys.stdin)["data"]["result"]; print(r[0]["value"][1] if r else "none")'
+}
+for _ in $(seq 30); do
+  up=$(prometheus 'sum(up)')
+  judges=$(prometheus 'sum(node_systemd_unit_state{name=~"pals-judge@.+", state="active"})')
+  [ "$up" = "${#hosts[@]}" ] && [ "$judges" = 1 ] && break
+  sleep 2
+done
+if [ "$up" != "${#hosts[@]}" ] || [ "$judges" != 1 ]; then
+  echo "FAIL  Prometheus sees $up of ${#hosts[@]} VMs and $judges of 1 judge" >&2
+  exit 1
+fi
+echo "ok    Prometheus scrapes every VM and sees the judge running"
+
+# Only the monitoring VM may scrape: from a web VM, the judge's exporter does not answer
+if docker exec pals-test-web curl -s -m 3 -o /dev/null http://pals-test-judge:9100/metrics; then
+  echo "FAIL  a web VM reached the judge's exporter, which only the monitoring VM may" >&2
+  exit 1
+fi
+echo "ok    the exporters answer the monitoring VM only"
+
+# Through Grafana's own data source: its user reads the queue's states, never the code it holds
+grafana() {
+  local body
+  body=$(python3 -c 'import json, sys; print(json.dumps({"queries": [{"refId": "A", "datasource": {"uid": "pals-queue"}, "rawSql": sys.argv[1], "format": "table"}], "from": "now-1h", "to": "now"}))' "$1")
+  docker exec pals-test-monitoring curl -s -H 'content-type: application/json' -d "$body" http://127.0.0.1:3000/api/ds/query \
+    | python3 -c 'import json, sys; r = json.load(sys.stdin)["results"]["A"]; print("error" if "error" in r else r["frames"][0]["data"]["values"][0][0])'
+}
+done_jobs=$(grafana "SELECT count(*) FROM jobs WHERE state = 'done'")
+code=$(grafana "SELECT work::text FROM jobs LIMIT 1")
+if [ "$done_jobs" = error ] || [ "$done_jobs" -lt 1 ] || [ "$code" != error ]; then
+  echo "FAIL  Grafana read '$done_jobs' finished jobs (at least 1 expected) and '$code' as code (error expected)" >&2
+  exit 1
+fi
+echo "ok    Grafana reads the queue ($done_jobs finished jobs), and not the code in it"
+
+# A broken panel shows nothing until someone opens it, during an exam: every query of every
+# dashboard goes through Grafana, as the page sends it
+if ! docker exec -i pals-test-monitoring python3 - <<'EOF'
+import glob, json, sys, urllib.error, urllib.request
+failed = 0
+for path in sorted(glob.glob("/etc/grafana/dashboards/*.json")):
+    for panel in json.load(open(path))["panels"]:
+        for target in panel.get("targets", []):
+            body = {"queries": [dict(target, intervalMs=60000, maxDataPoints=100)], "from": "now-1h", "to": "now"}
+            request = urllib.request.Request("http://127.0.0.1:3000/api/ds/query", json.dumps(body).encode(), {"content-type": "application/json"})
+            try:
+                error = json.load(urllib.request.urlopen(request))["results"][target["refId"]].get("error")
+            except urllib.error.HTTPError as e:
+                error = e.read().decode()
+            if error:
+                print(f"FAIL  {path}, panel '{panel['title']}': {error}", file=sys.stderr)
+                failed += 1
+sys.exit(failed > 0)
+EOF
+then
+  exit 1
+fi
+echo "ok    every dashboard query answers"
+
+# The data sources ship with the package: Grafana must not fetch plugins from grafana.com
+downloaded=$(docker exec pals-test-monitoring find /var/lib/grafana/plugins -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null || true)
+if [ -n "$downloaded" ]; then
+  echo "FAIL  Grafana downloaded plugins at startup: $downloaded" >&2
+  exit 1
+fi
+echo "ok    Grafana downloads no plugin"
 
 cd "$root/infrastructure/ansible"
 echo "Checking for drift, as an operator would before an exam"

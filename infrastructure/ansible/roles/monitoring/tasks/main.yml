@@ -1,0 +1,111 @@
+---
+# The operations view (ADR-0019): Prometheus scrapes every VM, Grafana shows it with the queue.
+# Both listen on 127.0.0.1 only: operators reach them through SSH (README), which is the sign-in.
+
+- name: Install Prometheus
+  ansible.builtin.apt:
+    name: prometheus
+    # It recommends a node exporter, which the node_exporter role installs on every VM anyway
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+  register: monitoring_prometheus
+  until: monitoring_prometheus is succeeded
+  retries: 5
+  delay: 60
+
+- name: Keep Prometheus on the loopback
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus
+    content: |
+      # Managed by Ansible: infrastructure/ansible/roles/monitoring
+      ARGS="--web.listen-address=127.0.0.1:9090"
+    mode: "0644"
+  notify: Restart Prometheus
+
+- name: Scrape every VM
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    mode: "0644"
+    validate: promtool check config %s
+  notify: Restart Prometheus
+
+- name: Start Prometheus at boot
+  ansible.builtin.service:
+    name: prometheus
+    state: started
+    enabled: true
+
+# Ubuntu does not package Grafana: its own repository, as PostgreSQL's and gVisor's
+- name: Add the Grafana repository
+  ansible.builtin.deb822_repository:
+    name: grafana
+    uris: https://apt.grafana.com
+    suites: stable
+    components: main
+    signed_by: https://apt.grafana.com/gpg-full.key
+
+- name: Install Grafana
+  ansible.builtin.apt:
+    name: grafana
+    update_cache: true
+  register: monitoring_grafana
+  until: monitoring_grafana is succeeded
+  retries: 5
+  delay: 60
+
+- name: Configure Grafana
+  ansible.builtin.template:
+    src: grafana.ini.j2
+    dest: /etc/grafana/grafana.ini
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart Grafana
+
+- name: Declare the data sources
+  ansible.builtin.template:
+    src: datasources.yaml.j2
+    dest: /etc/grafana/provisioning/datasources/pals.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+  no_log: true
+  notify: Restart Grafana
+
+- name: Declare where the dashboards come from
+  ansible.builtin.copy:
+    src: dashboards.yaml
+    dest: /etc/grafana/provisioning/dashboards/pals.yaml
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart Grafana
+
+# From the repository only: a change made in the interface is not kept (dashboards.yaml)
+- name: Install the dashboards
+  ansible.builtin.copy:
+    src: dashboards/
+    dest: /etc/grafana/dashboards/
+    owner: root
+    group: grafana
+    mode: "0640"
+    directory_mode: "0750"
+
+- name: Start Grafana at boot
+  ansible.builtin.service:
+    name: grafana-server
+    state: started
+    enabled: true
+
+- name: Restart Grafana on its new configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Grafana to answer
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/health
+  register: monitoring_grafana_health
+  until: monitoring_grafana_health.status == 200
+  retries: 30
+  delay: 2

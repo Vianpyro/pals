@@ -1,0 +1,41 @@
+---
+# Every VM's machine metrics, and which of the platform's services run, for Prometheus (ADR-0019)
+
+- name: Install the exporter
+  ansible.builtin.apt:
+    name:
+      - prometheus-node-exporter
+      # The systemd collector asks systemd through the system bus
+      - dbus
+    # Not its textfile collectors (SMART, apt…): nothing here reads them
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+  register: node_exporter_packages
+  until: node_exporter_packages is succeeded
+  retries: 5
+  delay: 60
+
+# A judge that stopped shows up within one scrape, a dead one too, whatever its VM
+- name: Report the platform's services
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    content: |
+      # Managed by Ansible: infrastructure/ansible/roles/node_exporter
+      ARGS="--collector.systemd --collector.systemd.unit-include=(pals-.+|postgresql@.+|nginx|docker)[.]service"
+    mode: "0644"
+  notify: Restart the exporter
+
+- name: Start the exporter at boot
+  ansible.builtin.service:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true
+
+- name: Open the exporter to the monitoring VMs only
+  community.general.ufw:
+    rule: allow
+    port: "9100"
+    proto: tcp
+    from_ip: "{{ item }}"
+  loop: "{{ pals_monitoring_addresses }}"

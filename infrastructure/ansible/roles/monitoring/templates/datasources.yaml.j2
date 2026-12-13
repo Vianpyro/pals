@@ -1,0 +1,25 @@
+# {{ ansible_managed }}
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://127.0.0.1:9090
+    isDefault: true
+    editable: false
+
+  # The queue is the journal (ADR-0001): read where it is, never copied
+  - name: Queue
+    uid: pals-queue
+    type: grafana-postgresql-datasource
+    url: {{ pals_database_host }}:5432
+    user: {{ pals_database_metrics_user }}
+    editable: false
+    jsonData:
+      database: {{ pals_database_name }}
+      # shortcut: no TLS between VMs, as for the API and the judge (pg_hba.conf.j2); require it with them
+      sslmode: disable
+      maxOpenConns: 2
+    secureJsonData:
+      password: {{ vault_database_metrics_password | to_json }}

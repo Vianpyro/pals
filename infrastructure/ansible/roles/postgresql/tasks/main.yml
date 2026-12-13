@@ -60,6 +60,7 @@
     - { name: "{{ pals_database_owner }}", password: "{{ vault_database_owner_password }}", flags: CREATEROLE }
     - { name: "{{ pals_database_api_user }}", password: "{{ vault_database_api_password }}", flags: "" }
     - { name: "{{ pals_database_judge_user }}", password: "{{ vault_database_judge_password }}", flags: "" }
+    - { name: "{{ pals_database_metrics_user }}", password: "{{ vault_database_metrics_password }}", flags: "" }
   loop_control:
     label: "{{ item.name }}"
   no_log: true
@@ -78,7 +79,7 @@
   community.postgresql.postgresql_user:
     name: "{{ item }}"
     role_attr_flags: NOLOGIN
-  loop: [api, judge]
+  loop: [api, judge, metrics]
 
 - name: Give each login user its role (db/migrations/0002_queue_roles.sql)
   become: true
@@ -87,8 +88,9 @@
     memberships:
       - { groups: [api], target_roles: ["{{ pals_database_api_user }}"] }
       - { groups: [judge], target_roles: ["{{ pals_database_judge_user }}"] }
+      - { groups: [metrics], target_roles: ["{{ pals_database_metrics_user }}"] }
 
-- name: Open PostgreSQL to the web and judge VMs only
+- name: Open PostgreSQL to the web, judge and monitoring VMs only
   community.general.ufw:
     rule: allow
     port: "5432"
