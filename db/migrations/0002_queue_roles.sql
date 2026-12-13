@@ -15,6 +15,16 @@ EXCEPTION WHEN duplicate_object OR unique_violation THEN
     RAISE NOTICE 'Role judge already exists, skipping creation.';
 END $$;
 
+DO $$
+BEGIN
+    CREATE ROLE metrics NOLOGIN;
+EXCEPTION WHEN duplicate_object OR unique_violation THEN
+    RAISE NOTICE 'Role metrics already exists, skipping creation.';
+END $$;
+
+-- Dashboards: the queue's states and timings, never its code or its authors (ADR-0019)
+GRANT SELECT (id, kind, space, state, enqueued_at, claimed_at, renewed_at, claims, finished_at) ON jobs TO metrics;
+
 -- API: Enqueues, reads resuls, replaces a waiting run (ADR-0030)
 GRANT SELECT, INSERT, UPDATE (state, finished_at) ON jobs TO api;
 
