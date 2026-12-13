@@ -2,35 +2,46 @@
 
 == ADR-0019 — Operations and teaching dashboard <adr-0019>
 
-*Status:* proposed; carried over from #ext("ctester")[CTester], where it is in production. \
+*Status:* proposed. The teaching view is carried over from #ext("ctester")[CTester], where it is in production; the operations view is implemented in Ansible, pending V-0019. \
 *See also:* #arch("purpose-of-the-document")[architecture], section #arch("observability")[Observability]; #adr("0001"), #adr("0012").
 
 === Context
 
-During an exam, someone must be able to tell within seconds whether judges are alive, how long the queue is and which release is served, and an instructor wants to see how an exercise is going. CTester answers this with a small, separate, read-only dashboard, used during every TCH009 lab. It shows the live workers, the queue (waiting, running, oldest job, estimated wait), the published revision, the history of runs, per-exercise statistics and the number of open windows, refreshed every five seconds.
+During an exam, someone must be able to tell within seconds whether judges are alive, how long the queue is and whether a VM is running out of disk or memory, and an instructor wants to see how an exercise is going. CTester answers both with a small, separate, read-only dashboard, used during every TCH009 lab. It shows the live workers, the queue (waiting, running, oldest job, estimated wait), the published revision, the history of runs, per-exercise statistics and the number of open windows, refreshed every five seconds.
+
+The two questions differ. The operations one is about machines and services, needs history ("since when?") and should warn someone; it never needs a student's name or code. The teaching one is about an offering's runs and code, and is restricted per course (#adr("0012")).
 
 === Options considered
 
 - *Pages inside the student API*: nothing more to deploy, but the student-facing process gains routes that read every student's code, and it cannot be exposed separately.
-- *A generic monitoring stack* (metrics server, dashboards): answers the operations question only, and adds several services to VMs with limited resources.
-- *A separate read-only application*, as in CTester.
+- *One separate read-only application for both views*, as in CTester: one tool, but its operations view must rebuild what a monitoring stack already does (machine metrics, history, alerting), in code the platform then maintains.
+- *A generic monitoring stack* (#ext("prometheus")[Prometheus], #ext("grafana")[Grafana]) for operations, and a separate application for teaching. It adds services, which a VM apart absorbs, and they come packaged and configured, not written.
 
 === Decision
 
-A separate application, `apps/admin/`, connected to #ext("postgresql")[PostgreSQL] with a read-only role. It can be exposed on the VPN only, independently of the student site. It never writes a verdict, a grade or a student's row.
+*Operations: Prometheus and Grafana on a `monitoring` VM.*
 
-- *Two views, by role* (#adr("0012")). The operations view (judges, queue, served release, failures) is for `admin`. The teaching view (runs, per-exercise statistics, submitted code) is for the `instructor` and `coordinator` of an offering, restricted to that offering.
-- *The queue is the journal.* In CTester, the judge appends a JSON line per run and the dashboard ingests it, because its queue is a directory. Here the queue is a table (#adr("0001")): every run stays in it, including cache hits, reclaimed and abandoned jobs, and the dashboard reads it directly. No journal file, no ingestion.
+- Every VM runs the #ext("node-exporter")[node exporter], with its systemd collector restricted to the platform's units: a stopped judge, API or database shows up within one scrape (15 s), on whichever VM it runs. Only the `monitoring` VMs may reach it.
+- *The queue is the journal.* In CTester, the judge appends a JSON line per run and the dashboard ingests it, because its queue is a directory. Here the queue is a table (#adr("0001")): every run stays in it, including cache hits, reclaimed and abandoned jobs. Grafana reads it directly, as the `metrics` database role, which may select the queue's states and timings and nothing else: no code, no author. No exporter, no copy.
+- Prometheus and Grafana listen on the loopback only. Operators reach Grafana through an SSH tunnel, which is the sign-in: Grafana keeps no account. Its dashboards come from the repository, and a change made in the interface is not kept.
+- Packages: Prometheus and the node exporter from Ubuntu, Grafana from its own repository, as PostgreSQL and gVisor.
+
+*Teaching: a separate application, `apps/admin/`,* connected to #ext("postgresql")[PostgreSQL] with a read-only role. It can be exposed on the VPN only, independently of the student site. It never writes a verdict, a grade or a student's row.
+
+- *Restricted by role* (#adr("0012")): the runs, per-exercise statistics and submitted code of an offering, for its `instructor` and `coordinator` only.
 - *Live updates* through #ext("sse")[server-sent events] on a five-second tick, one query per tick for all open tabs; the stream ends periodically so that reconnecting rechecks the session. nginx buffering is disabled for that route (`X-Accel-Buffering: no`).
 - *Names and code hidden by default.* Student names and code are only sent when explicitly asked for, for the projector and people looking over a shoulder. Code is inserted with `textContent` under a strict #ext("csp")[CSP], since the page holds a privileged session.
 - *Open windows* are counted from recent session activity in PostgreSQL, not from process memory, since the API runs several processes.
 
 === Consequences
 
-- One more process to deploy, with its own Ansible role and its own database role.
-- The dashboard answers #arch("open-questions")[open question 12] for the queue, the judges and the release; logs cover the rest (#arch("observability")[Observability]).
+- The ÉTS is asked for one more VM; for the MVP, the monitoring can share a VM with the others, at the cost of going blind when that VM struggles.
+- Grafana warns no one yet: alerting needs a contact point from the ÉTS (SMTP, Teams).
+- On-demand judges (#adr("0021")) will stop by design: once the scaler exists, "stopped services" must count only the judges that should run.
+- The teaching view is one more process to deploy, with its own Ansible role and its own database role.
+- The dashboards answer #arch("open-questions")[open question 12] for the queue, the judges and the VMs; logs cover the rest (#arch("observability")[Observability]).
 - Runs are kept in the queue table; their retention follows the offering (#adr("0012")).
 
 #validation(id: "V-0019")[
-  During a load test, stopping a judge shows it as dead within one job, and the queue's oldest job and estimated wait follow the load. An instructor of LOG121 sees no LOG200 run. With the database role in place, any write from the dashboard fails.
+  During a load test, stopping a judge shows it as stopped within one scrape, and the queue's oldest job and wait follow the load. Grafana's database user reads the queue's states but fails to read a job's code (`tests/deploy/run.sh`). An instructor of LOG121 sees no LOG200 run in the teaching view. With the database role in place, any write from the teaching view fails.
 ]

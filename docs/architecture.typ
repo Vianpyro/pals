@@ -1440,7 +1440,7 @@ This distinction avoids introducing Terraform artificially into an environment w
 
 The VMs provided by the institution run #ext("ubuntu")[Ubuntu LTS]. #ext("nixos")[NixOS], initially envisioned (#adr("0003")), is not retained; see #adr("0006").
 
-Ubuntu does not offer native declarative configuration. The system configuration is therefore described by idempotent Ansible playbooks, versioned with the rest of the project, so that a machine can be rebuilt or added from the repository. An inventory by groups (`web`, `judge`, `db`) describes the VMs; adding one amounts to registering it in the inventory and running a playbook (#adr("0010")).
+Ubuntu does not offer native declarative configuration. The system configuration is therefore described by idempotent Ansible playbooks, versioned with the rest of the project, so that a machine can be rebuilt or added from the repository. An inventory by groups (`web`, `judge`, `db`, `monitoring`) describes the VMs; adding one amounts to registering it in the inventory and running a playbook (#adr("0010")).
 
 The target model is:
 
@@ -1621,11 +1621,11 @@ An admin who deploys most likely does it to fix a problem, so the fix must take 
 
 = Observability <arch-observability>
 
-Diagnosing an ongoing exam relies on three mechanisms carried over from #ext("ctester")[CTester], none of which adds a service to the VMs.
+Diagnosing an ongoing exam relies on dashboards, logs and a maintenance notice. The last two add no service to the VMs.
 
 == Dashboard <arch-dashboard>
 
-A separate, read-only application shows the judges, the queue, the served release and, for the instructors of an offering, the runs and per-exercise statistics (#adr("0019")).
+For operators, #ext("grafana")[Grafana] shows the queue, read in PostgreSQL by a role limited to its states and timings, and the VMs and services, scraped by #ext("prometheus")[Prometheus] from the #ext("node-exporter")[node exporter] on each VM. Both run on a `monitoring` VM, reachable through SSH only. For the instructors of an offering, a separate read-only application shows the runs and per-exercise statistics (#adr("0019")).
 
 == Logs <arch-logs>
 
@@ -1803,7 +1803,7 @@ A possible model is:
 A stronger physical or virtual separation between the application and the judge engine may be considered if the threat analysis or load constraints justify it.
 
 #validation[
-  The distribution of roles (`web`, `judge`, `db`) across the VMs (#adr("0010")) will have to be determined based on the available resources, the threat model and the results of the load tests.
+  The distribution of roles (`web`, `judge`, `db`, `monitoring`) across the VMs (#adr("0010")) will have to be determined based on the available resources, the threat model and the results of the load tests.
 ]
 
 == Hostile content author <arch-hostile-content-author>
