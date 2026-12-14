@@ -1,7 +1,7 @@
 -- The server copy of each student's draft of an exercise (ADR-0038)
 
 CREATE TABLE drafts (
-    author uuid NOT NULL REFERENCES accounts,
+    author uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
     space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
     activity identifier NOT NULL,
     exercise identifier NOT NULL,

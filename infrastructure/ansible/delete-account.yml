@@ -1,0 +1,34 @@
+---
+# Erases a person's account with its sessions, drafts and runs, on request (Law 25). Refused while
+# the account holds a role in a space or owns one: drop the person from those rosters first
+# (enroll.yml). Prints the account's uuid and the counts, never who it was. The database owner's
+# password stays in the vault.
+#   ansible-playbook -i inventory/ets delete-account.yml -e person=<provider>:<subject>
+
+- name: The database host tells its address, unless the inventory sets pals_address
+  hosts: db
+  gather_facts: true
+  tasks: []
+
+- name: A web VM erases the account
+  hosts: web[0]
+  become: true
+  tasks:
+    - name: Check the person
+      ansible.builtin.assert:
+        that:
+          - person is defined
+        fail_msg: "Pass -e person=<provider>:<subject>"
+
+    - name: Erase the account
+      ansible.builtin.command:
+        argv: ["{{ pals_bin }}/api", accounts, delete, "{{ person }}"]
+      environment:
+        DATABASE_URL: "{{ pals_database_owner_url }}"
+        IDENTITY_CONFIG: "{{ pals_identity_config }}"
+      register: delete_result
+      changed_when: true
+
+    - name: Say what was erased
+      ansible.builtin.debug:
+        msg: "{{ delete_result.stdout }}"

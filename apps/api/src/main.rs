@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use accounts::{Admission, Refusal, VerifiedIdentity};
+use accounts::{Admission, Erasure, Refusal, VerifiedIdentity};
 use axum::{
     Json, Router,
     extract::{ConnectInfo, FromRef, Path, Query, State},
@@ -97,6 +97,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .await
             .map_err(|error| error.to_string())?,
         Some("enroll") => enroll(&pool).await.map_err(|error| error.to_string())?,
+        Some("accounts") => delete_account(&pool)
+            .await
+            .map_err(|error| error.to_string())?,
         Some(command) => return Err(format!("unknown command: {command}").into()),
     }
 
@@ -145,6 +148,37 @@ async fn enroll(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         println!("conflict: several accounts hold {person}; list them by subject instead");
     }
     Ok(())
+}
+
+async fn delete_account(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+    let arguments: Vec<String> = env::args().skip(2).collect();
+    let [command, person] = arguments.as_slice() else {
+        return Err("usage: api accounts delete <provider>:<subject>".into());
+    };
+    if command != "delete" {
+        return Err(format!("unknown accounts command: {command}").into());
+    }
+    let key = roster::designated(person, &providers(pool).await?.declared())?;
+    let mut connection = pool.acquire().await?;
+    match accounts::erase(&mut connection, &key).await? {
+        Erasure::Unknown => Err("no account has this identity".into()),
+        Erasure::Holds(spaces) => {
+            let spaces: Vec<&str> = spaces.iter().map(Id::as_str).collect();
+            Err(format!(
+                "still enrolled in {}: remove this person from those rosters first",
+                spaces.join(", ")
+            )
+            .into())
+        }
+        Erasure::Erased(erased) => {
+            let uuid = erased.account.uuid();
+            println!(
+                "{uuid}: erased with {} identities, {} sessions, {} drafts, {} runs",
+                erased.identities, erased.sessions, erased.drafts, erased.runs
+            );
+            Ok(())
+        }
+    }
 }
 
 async fn repoint_provider(pool: &PgPool) -> Result<(), Box<dyn Error>> {

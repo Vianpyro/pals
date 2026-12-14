@@ -4,7 +4,7 @@ CREATE TABLE sittings (
     space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
     activity identifier NOT NULL,
     group_id identifier,
-    account uuid REFERENCES accounts,
+    account uuid REFERENCES accounts ON DELETE CASCADE,
     release revision NOT NULL,
     opened_at timestamptz NOT NULL DEFAULT now(),
 

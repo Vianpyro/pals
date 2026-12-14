@@ -16,7 +16,7 @@ CREATE TABLE groups (
 -- A student is in one group per space: the subgroup when they have one
 CREATE TABLE group_members (
     space identifier NOT NULL,
-    account uuid NOT NULL REFERENCES accounts,
+    account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
     group_id identifier NOT NULL,
 
     PRIMARY KEY (space, account),
@@ -27,7 +27,7 @@ CREATE TABLE schedules (
     space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
     activity identifier NOT NULL,
     group_id identifier NULL,
-    account uuid NULL REFERENCES accounts,
+    account uuid NULL REFERENCES accounts ON DELETE CASCADE,
     opens_at timestamptz NOT NULL,
     closes_at timestamptz NULL,
 

@@ -3,7 +3,7 @@
 
 CREATE TABLE accommodations (
     space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
-    account uuid NOT NULL REFERENCES accounts,
+    account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
     extra_numerator integer NULL,
     extra_denominator integer NULL CHECK (extra_denominator BETWEEN 1 AND 100),
     extra_fixed interval NULL CHECK (extra_fixed >= '0' AND extract(month FROM extra_fixed) = 0 AND extract(year FROM extra_fixed) = 0),

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT accounts.id FROM identities JOIN accounts ON accounts.id = identities.account\n            WHERE provider = $1 AND subject = $2\n            FOR UPDATE OF accounts\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6702691f572ef5ebc47b7cefc0fab970cf991b20a2b45ba9282933db6aa864e4"
+}

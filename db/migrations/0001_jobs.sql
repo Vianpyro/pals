@@ -39,7 +39,7 @@ CREATE TABLE jobs (
     activity identifier NOT NULL, -- (ADR-0043)
     exercise identifier NOT NULL,
     release revision NOT NULL,
-    author uuid NOT NULL REFERENCES accounts,
+    author uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
     work jsonb NOT NULL CHECK (jsonb_typeof(work) = 'object'), -- contracts::Work (ADR-0041)
     state job_state NOT NULL DEFAULT 'waiting',
     enqueued_at timestamptz NOT NULL DEFAULT now(),

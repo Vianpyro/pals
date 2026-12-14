@@ -2,7 +2,7 @@
 
 use std::{error::Error, fmt};
 
-use contracts::{AccountId, Email, Identity, ProviderSlug, Subject};
+use contracts::{AccountId, Email, Id, Identity, ProviderSlug, Subject};
 use serde::Deserialize;
 use sqlx::{Connection, PgConnection};
 
@@ -253,6 +253,92 @@ pub(super) async fn find_or_create(
         }
     };
     Ok(account.into())
+}
+
+/// What erasing a person's account did, or why it did not
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Erasure {
+    Unknown,
+    /// The spaces where the account still holds a role or that it owns
+    Holds(Vec<Id>),
+    Erased(Erased),
+}
+
+/// The erased account and how many of its rows went with it: nothing that names the person
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Erased {
+    pub(super) account: AccountId,
+    pub(super) identities: i64,
+    pub(super) sessions: i64,
+    pub(super) drafts: i64,
+    pub(super) runs: i64,
+}
+
+/// Deletes an account and everything it owns, unless a space still counts on it (Law 25 erasure)
+pub(super) async fn erase(
+    connection: &mut PgConnection,
+    key: &IdentityKey,
+) -> Result<Erasure, sqlx::Error> {
+    let mut transaction = connection.begin().await?;
+    // Locked: a role granted meanwhile waits, then fails on the deleted account
+    let Some(account) = sqlx::query_scalar!(
+        r#"
+            SELECT accounts.id FROM identities JOIN accounts ON accounts.id = identities.account
+            WHERE provider = $1 AND subject = $2
+            FOR UPDATE OF accounts
+        "#,
+        key.provider.as_str(),
+        key.subject.as_str()
+    )
+    .fetch_optional(&mut *transaction)
+    .await?
+    else {
+        return Ok(Erasure::Unknown);
+    };
+
+    let held = sqlx::query_scalar!(
+        r#"
+            SELECT space AS "space!" FROM member_roles WHERE account = $1
+            UNION SELECT id FROM spaces WHERE owner = $1
+            ORDER BY 1
+        "#,
+        account
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    if !held.is_empty() {
+        let spaces = held
+            .into_iter()
+            .map(Id::try_from)
+            .collect::<Result<_, _>>()
+            .map_err(|error| sqlx::Error::Decode(error.into()))?;
+        return Ok(Erasure::Holds(spaces));
+    }
+
+    let counted = sqlx::query!(
+        r#"
+            SELECT
+                (SELECT count(*) FROM identities WHERE account = $1) AS "identities!",
+                (SELECT count(*) FROM sessions WHERE account = $1) AS "sessions!",
+                (SELECT count(*) FROM drafts WHERE author = $1) AS "drafts!",
+                (SELECT count(*) FROM jobs WHERE author = $1) AS "runs!"
+        "#,
+        account
+    )
+    .fetch_one(&mut *transaction)
+    .await?;
+    sqlx::query!("DELETE FROM accounts WHERE id = $1", account)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+
+    Ok(Erasure::Erased(Erased {
+        account: account.into(),
+        identities: counted.identities,
+        sessions: counted.sessions,
+        drafts: counted.drafts,
+        runs: counted.runs,
+    }))
 }
 
 #[cfg(test)]
@@ -635,5 +721,109 @@ mod tests {
         let api = crate::fixtures::as_api(&pool).await;
         let account = signed(&api, dex("celine"), VOUCHED).await.unwrap();
         assert_eq!(member(&pool, account).await.as_deref(), Some("student"));
+    }
+
+    async fn erased(pool: &PgPool, subject: &str) -> Erasure {
+        let mut connection = pool.acquire().await.unwrap();
+        erase(&mut connection, &key(subject)).await.unwrap()
+    }
+
+    async fn rows(pool: &PgPool, account: AccountId) -> Vec<i64> {
+        let mut counts = Vec::new();
+        for (table, column) in [
+            ("identities", "account"),
+            ("sessions", "account"),
+            ("drafts", "author"),
+            ("jobs", "author"),
+            ("group_members", "account"),
+            ("schedules", "account"),
+            ("accommodations", "account"),
+            ("sittings", "account"),
+        ] {
+            let query = format!("SELECT count(*) FROM {table} WHERE {column} = $1");
+            counts.push(
+                sqlx::query_scalar(sqlx::AssertSqlSafe(query))
+                    .bind(account.uuid())
+                    .fetch_one(pool)
+                    .await
+                    .unwrap(),
+            );
+        }
+        counts
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn erase_refused_while_member(pool: PgPool) {
+        let alice = account(&pool, "alice").await;
+        sqlx::query(
+            "INSERT INTO member_roles VALUES ('log200', $1, 'student'), ('log121', $1, 'ta')",
+        )
+        .bind(alice.uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE spaces SET owner = $1 WHERE id = 'log201'")
+            .bind(alice.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let held = ["log121", "log200", "log201"].map(|space| space.parse().unwrap());
+        assert_eq!(erased(&pool, "alice").await, Erasure::Holds(held.into()));
+        assert_eq!(rows(&pool, alice).await[0], 1);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn erase_unknown(pool: PgPool) {
+        provider(&pool).await;
+        assert_eq!(erased(&pool, "nobody").await, Erasure::Unknown);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn erase_cascades(pool: PgPool) {
+        let alice = account(&pool, "alice").await;
+        let bob = account(&pool, "bob").await;
+        crate::session::open(&pool, alice).await.unwrap();
+        sqlx::query("INSERT INTO groups VALUES ('log200', 'g01')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for statement in [
+            "INSERT INTO group_members VALUES ('log200', $1, 'g01')",
+            "INSERT INTO schedules (space, activity, account, opens_at) VALUES ('log200', 'sum', $1, now())",
+            "INSERT INTO accommodations (space, account, extra_fixed) VALUES ('log200', $1, '30 minutes')",
+            "INSERT INTO sittings (space, activity, account, release) VALUES ('log200', 'sum', $1, 'abc123')",
+            r#"INSERT INTO drafts (author, space, activity, exercise, revision, work)
+                VALUES ($1, 'log200', 'sum', 'sum', 1, '{"type":"code","language_pack":"python","files":[]}')"#,
+            r#"INSERT INTO jobs (contract, kind, space, activity, exercise, release, author, work, state)
+                VALUES (1, 'final', 'log200', 'sum', 'sum', 'abc123', $1, '{"type":"code","language_pack":"python","files":[]}', 'waiting')"#,
+        ] {
+            sqlx::query(statement)
+                .bind(alice.uuid())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        let expected = Erased {
+            account: alice,
+            identities: 1,
+            sessions: 1,
+            drafts: 1,
+            runs: 1,
+        };
+        assert_eq!(erased(&pool, "alice").await, Erasure::Erased(expected));
+        assert_eq!(rows(&pool, alice).await, [0; 8]);
+        assert_eq!(accounts(&pool).await, 2);
+        assert_eq!(rows(&pool, bob).await[0], 1);
     }
 }
