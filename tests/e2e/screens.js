@@ -145,11 +145,11 @@ async function openJudged(page, latest, events) {
 }
 
 const GRADES = [
-    { account: "etudiant1", group: "g01", status: "graded", grade: 100 },
-    { account: "etudiant2", group: "g01", status: "graded", grade: 62.5 },
-    { account: "etudiant3", group: "g02", status: "pending" },
-    { account: "etudiant4", group: "g02", status: "absent" },
-    { account: "etudiant5", group: null, status: "ungraded" },
+    { kind: "member", provider: "ets", subject: "etudiant1", name: null, email: null, group: "g01", status: "graded", grade: 100 },
+    { kind: "member", provider: "ets", subject: "etudiant2", name: null, email: null, group: "g01", status: "graded", grade: 62.5 },
+    { kind: "member", provider: "ets", subject: "etudiant3", name: null, email: null, group: "g02", status: "pending" },
+    { kind: "member", provider: "ets", subject: "etudiant4", name: null, email: null, group: "g02", status: "absent" },
+    { kind: "member", provider: "ets", subject: "etudiant5", name: null, email: null, group: null, status: "ungraded" },
 ];
 
 /** By name: opens the screen, and resolves once it shows what it has to */

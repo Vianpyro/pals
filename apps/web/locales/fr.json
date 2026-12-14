@@ -166,5 +166,7 @@
   "results.absent": "absent",
   "results.pending": "en attente",
   "results.ungraded": "non noté",
+  "results.notJoined": "pas encore de connexion",
+  "results.conflict": "courriel de plusieurs comptes",
   "results.unknown": "statut inconnu, rechargez la page"
 }

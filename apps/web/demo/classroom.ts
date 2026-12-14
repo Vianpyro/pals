@@ -3,6 +3,9 @@ import type { Capability } from "@pals/contracts/Capability";
 import type { Grade } from "@pals/contracts/Grade";
 import type { StudentGrade } from "@pals/contracts/StudentGrade";
 
+/** A row of the made-up class: a member, as the API sends one */
+export type Student = { kind: "member" } & StudentGrade;
+
 // Lowest rank first, each with what it adds to the one below, as an offering starts (apps/api/src/spaces.rs)
 const PRESETS = [
     { role: "student", adds: ["run"] },
@@ -43,7 +46,7 @@ export type Quiz = {
     id: string;
     title: string;
     /** Every student's grade, `elapsed` ms after the results were first read */
-    grades(elapsed: number): StudentGrade[];
+    grades(elapsed: number): Student[];
 };
 
 /** How often the made-up judge ends one of the finals still waiting */
@@ -69,6 +72,14 @@ export const quiz: Quiz = {
     title: "Quiz 1",
     grades(elapsed) {
         const judged = Math.floor(elapsed / JUDGED_EVERY_MS);
-        return FINALS.map((_, index) => ({ account: `etudiant${index + 1}`, group: GROUPS[index % GROUPS.length], ...gradeOf(index, judged) }));
+        return FINALS.map((_, index) => ({
+            kind: "member",
+            provider: "demo",
+            subject: `etudiant${index + 1}`,
+            name: null,
+            email: null,
+            group: GROUPS[index % GROUPS.length],
+            ...gradeOf(index, judged),
+        }));
     },
 };

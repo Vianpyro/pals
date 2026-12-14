@@ -29,7 +29,7 @@ pub use catalog::{CatalogEntry, ExerciseEntry};
 pub use draft::{Draft, DraftSaved, DraftWrite};
 pub use email::{Email, InvalidEmail};
 pub use file::{File, FilePath, Files, InvalidFiles, InvalidPath, MAX_FILES, MAX_SOURCE};
-pub use grade::{Grade, StudentGrade};
+pub use grade::{Grade, Invitation, InvitationStatus, ResultRow, StudentGrade};
 pub use id::{Id, InvalidId};
 pub use preferences::{Preferences, ThemePreference};
 pub use provider::{InvalidProviderLabel, InvalidProviderSlug, ProviderLabel, ProviderSlug};

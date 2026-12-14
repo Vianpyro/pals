@@ -4,7 +4,7 @@
     import type { Identity } from "@pals/contracts/Identity";
     import type { Run } from "@pals/contracts/Run";
     import type { SignInOptions } from "@pals/contracts/SignInOptions";
-    import type { StudentGrade } from "@pals/contracts/StudentGrade";
+    import type { ResultRow } from "@pals/contracts/ResultRow";
     import type { ThemePreference } from "@pals/contracts/ThemePreference";
     import {
         capabilities,
@@ -46,7 +46,7 @@
     type Screen =
         | { kind: "catalog" }
         | { kind: "activity"; activity: Opened }
-        | { kind: "results"; Screen: typeof ResultsScreen; activity: CatalogEntry; grades: StudentGrade[] }
+        | { kind: "results"; Screen: typeof ResultsScreen; activity: CatalogEntry; grades: ResultRow[] }
         // A new object on every opening, so the exercise reloads its history even when it is the same one
         | { kind: "exercise"; Screen: typeof ExerciseScreen; activity: Opened; exercise: ExerciseEntry; statement: string }
         // One of the others on its way, asked from `from`, which comes back if it cannot be read

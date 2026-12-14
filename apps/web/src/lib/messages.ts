@@ -4,7 +4,7 @@ import type { CaseResult } from "@pals/contracts/CaseResult";
 import type { CatalogEntry } from "@pals/contracts/CatalogEntry";
 import type { RunStatus } from "@pals/contracts/RunStatus";
 import type { SignInFailure } from "@pals/contracts/SignInFailure";
-import type { StudentGrade } from "@pals/contracts/StudentGrade";
+import type { ResultRow } from "@pals/contracts/ResultRow";
 import type { Failure } from "@pals/ui/api";
 import type { SaveState } from "./draft.ts";
 import type { Key, Translate } from "./i18n.ts";
@@ -137,16 +137,19 @@ export function availability(entry: CatalogEntry, now: Date): Availability {
 }
 
 /** A student's grade as staff read it. A status added to the API after this page shows the fallback (spec D22). */
-export function gradeText(t: Translate, grade: StudentGrade): string {
-    switch (grade.status) {
-        case "graded":
-            return t("results.graded", { grade: grade.grade });
+export function gradeText(t: Translate, row: ResultRow): string {
+    if (row.kind === "member" && row.status === "graded") return t("results.graded", { grade: row.grade });
+    switch (row.status) {
         case "absent":
             return t("results.absent");
         case "pending":
             return t("results.pending");
         case "ungraded":
             return t("results.ungraded");
+        case "not-joined":
+            return t("results.notJoined");
+        case "conflict":
+            return t("results.conflict");
         default:
             return t("results.unknown");
     }

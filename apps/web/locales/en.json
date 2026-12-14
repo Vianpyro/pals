@@ -166,5 +166,7 @@
   "results.absent": "absent",
   "results.pending": "pending",
   "results.ungraded": "not graded",
+  "results.notJoined": "not signed in yet",
+  "results.conflict": "email of several accounts",
   "results.unknown": "unknown status, reload the page"
 }

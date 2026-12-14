@@ -3,7 +3,7 @@
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::{Id, LdapSubject};
+use crate::{Email, Id, Identity, ProviderSlug};
 
 #[derive(Debug, PartialEq, Serialize, TS)]
 #[serde(tag = "status", content = "grade", rename_all = "kebab-case")]
@@ -19,20 +19,50 @@ pub enum Grade {
     Graded(f64),
 }
 
-/// A student's grade in an activity, as its staff reads it
+/// A row of an activity's results, as its staff reads it
+#[derive(Debug, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+#[ts(export)]
+pub enum ResultRow {
+    Member(StudentGrade),
+    /// Named by a roster through an email, and not signed in yet: no account, so no grade (ADR-0057)
+    Invited(Invitation),
+}
+
+/// A student's grade in an activity
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct StudentGrade {
-    #[ts(as = "String")]
-    pub account: LdapSubject,
+    #[serde(flatten)]
+    pub identity: Identity,
     pub group: Option<Id>,
     #[serde(flatten)]
     pub grade: Grade,
 }
 
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct Invitation {
+    pub provider: ProviderSlug,
+    #[ts(as = "String")]
+    pub email: Email,
+    pub status: InvitationStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum InvitationStatus {
+    /// Waits for the person's first sign-in
+    NotJoined,
+    /// Several accounts hold the email: the roster must name the person by subject
+    Conflict,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Subject;
     use serde_json::json;
 
     #[test]
@@ -57,25 +87,47 @@ mod tests {
         }
     }
 
+    fn celine() -> Identity {
+        Identity {
+            provider: "dex".parse().unwrap(),
+            subject: Subject::Oidc("AbC".parse().unwrap()),
+            name: Some("Céline".to_owned()),
+            email: Some("celine@pals.ca".parse().unwrap()),
+        }
+    }
+
     #[test]
-    fn student_grade_flattens_its_grade() {
-        let graded = StudentGrade {
-            account: "etudiant1".parse().unwrap(),
+    fn member_row_flattens_identity_and_grade() {
+        let graded = ResultRow::Member(StudentGrade {
+            identity: celine(),
             group: Some("g01".parse().unwrap()),
             grade: Grade::Graded(75.0),
-        };
+        });
         assert_eq!(
             serde_json::to_value(graded).unwrap(),
-            json!({ "account": "etudiant1", "group": "g01", "status": "graded", "grade": 75.0 })
+            json!({
+                "kind": "member",
+                "provider": "dex",
+                "subject": "AbC",
+                "name": "Céline",
+                "email": "celine@pals.ca",
+                "group": "g01",
+                "status": "graded",
+                "grade": 75.0,
+            })
         );
-        let absent = StudentGrade {
-            account: "etudiant2".parse().unwrap(),
-            group: None,
-            grade: Grade::Absent,
-        };
+    }
+
+    #[test]
+    fn invited_row_has_no_grade() {
+        let invited = ResultRow::Invited(Invitation {
+            provider: "dex".parse().unwrap(),
+            email: "celine@pals.ca".parse().unwrap(),
+            status: InvitationStatus::Conflict,
+        });
         assert_eq!(
-            serde_json::to_value(absent).unwrap(),
-            json!({ "account": "etudiant2", "group": null, "status": "absent" })
+            serde_json::to_value(invited).unwrap(),
+            json!({ "kind": "invited", "provider": "dex", "email": "celine@pals.ca", "status": "conflict" })
         );
     }
 }

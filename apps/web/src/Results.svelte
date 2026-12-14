@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { StudentGrade } from "@pals/contracts/StudentGrade";
+    import type { ResultRow } from "@pals/contracts/ResultRow";
     import { results, resultsFile, type Failure } from "@pals/ui/api";
     import { onMount } from "svelte";
     import Alert from "./lib/Alert.svelte";
@@ -9,7 +9,7 @@
     import type { Translate } from "./lib/i18n.ts";
     import { failureText, gradeText, isSignedOut, isTransient } from "./lib/messages.ts";
     import { changed, stagger } from "./lib/motion.ts";
-    import { changedRows, reorder, rowValue, sortGrades, type Order } from "./lib/results.ts";
+    import { changedRows, groupOf, person, reorder, rowKey, rowValue, sortGrades, type Order } from "./lib/results.ts";
 
     let {
         t,
@@ -24,7 +24,7 @@
         activity: string;
         title: string;
         /** As first read; this screen keeps them current from then on */
-        grades: StudentGrade[];
+        grades: ResultRow[];
         onSignedOut: () => void;
     } = $props();
 
@@ -38,6 +38,8 @@
         pending: { family: "info", icon: "circle-dot" },
         absent: { family: "info", icon: "circle-minus" },
         ungraded: { family: "info", icon: "circle-slash" },
+        "not-joined": { family: "info", icon: "clock" },
+        conflict: { family: "warning", icon: "circle-alert" },
     } as const;
     const UNKNOWN = { family: "warning", icon: "circle-alert" } as const;
 
@@ -102,11 +104,15 @@
                 </tr>
             </thead>
             <tbody {@attach stagger(`results:${activity}`)}>
-                {#each rows as row (row.account)}
+                {#each rows as row (rowKey(row))}
+                    {@const group = groupOf(row)}
                     <tr {@attach changed(rowValue(row))}>
-                        <th scope="row" class="account">{row.account}</th>
+                        <th scope="row" class="account">
+                            {#if row.kind === "member" && row.name !== null}<span class="name">{row.name}</span>
+                                <span class="id">{row.subject}</span>{:else}{person(row)}{/if}
+                        </th>
                         <td class="group">
-                            {#if row.group === null}<span class="none">{t("results.noGroup")}</span>{:else}<code>{row.group}</code>{/if}
+                            {#if group === null}<span class="none">{t("results.noGroup")}</span>{:else}<code>{group}</code>{/if}
                         </td>
                         <td class="grade">
                             {#if row.status === "graded"}
@@ -243,7 +249,13 @@
         overflow-wrap: anywhere;
     }
 
-    .none {
+    /* A name reads as text; the identifier beside it stays in the code font, as every account */
+    tbody .name {
+        font-family: var(--font-ui);
+    }
+
+    .none,
+    .id {
         color: var(--text-2);
     }
 

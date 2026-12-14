@@ -1,3 +1,4 @@
+import { groupOf, person } from "../src/lib/results.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CaseResult } from "@pals/contracts/CaseResult";
@@ -151,7 +152,7 @@ test("a student only runs, so reads no results", async () => {
 
 test("a TA and an instructor read their own group's results, the coordinator everyone's", async () => {
     const read = async (id: string) => value(await (await signedIn({ id })).api.results(SPACE, quiz.id));
-    const groups = async (id: string) => [...new Set((await read(id)).map(({ group }) => group))];
+    const groups = async (id: string) => [...new Set((await read(id)).map(groupOf))];
     assert.deepEqual(await groups("auxiliaire1"), ["g01"]);
     assert.deepEqual(await groups("enseignant1"), ["g02"]);
     assert.ok((await groups("coordonnateur1")).length > 2);
@@ -181,9 +182,11 @@ test("the results' file holds what the table shows, as the API writes it", async
     const rows = value(await api.results(SPACE, quiz.id));
     const file = decodeURIComponent(api.resultsFile(SPACE, quiz.id).replace(/^data:[^,]+,/, ""));
     const [header, ...lines] = file.trimEnd().split("\r\n");
-    assert.equal(header, "account,grade,status");
+    assert.equal(header, "provider,subject,name,email,grade,status");
     assert.equal(lines.length, rows.length);
-    assert.equal(lines[0], `${rows[0].account},${rows[0].status === "graded" ? rows[0].grade : ""},${rows[0].status}`);
+    const [first] = rows;
+    assert.equal(first.kind, "member");
+    assert.equal(lines[0], `demo,${person(first)},,,${first.status === "graded" ? first.grade : ""},${first.status}`);
 });
 
 test("shows an exercise's visible cases, never its hidden ones", async () => {

@@ -67,7 +67,7 @@ test.describe("with reduced motion", () => {
     });
 
     test("a grade that changes is marked without moving", async ({ page }) => {
-        const grade = { account: "etudiant1", group: "g01", status: "graded", grade: 50 };
+        const grade = { kind: "member", provider: "ets", subject: "etudiant1", name: null, email: null, group: "g01", status: "graded", grade: 50 };
         await openResults(page, [grade]);
         await giveResults(page, [{ ...grade, grade: 75 }]);
         await expect(page.getByRole("row", { name: "etudiant1" })).toContainText("75 / 100", { timeout: 10_000 });

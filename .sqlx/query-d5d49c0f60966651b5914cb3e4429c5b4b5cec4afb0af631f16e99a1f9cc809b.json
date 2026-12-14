@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                members.account AS \"account!\",\n                identities.provider::text AS \"provider!\",\n                identities.protocol AS \"protocol!: Protocol\",\n                identities.subject,\n                identities.name,\n                identities.email,\n                group_members.group_id::text AS \"group\"\n            FROM (SELECT DISTINCT account FROM member_roles WHERE space = $1::text) AS members\n            JOIN identities ON identities.account = members.account\n            LEFT JOIN group_members ON group_members.space = $1::text AND group_members.account = members.account\n            LEFT JOIN groups ON groups.space = $1::text AND groups.id = group_members.group_id\n            WHERE holds($1, members.account, 'run') AND NOT holds($1, members.account, 'view_results')\n                AND (holds($1, $2, 'all_groups') OR (\n                    SELECT holder.group_id FROM group_members AS holder\n                    WHERE holder.space = $1::text AND holder.account = $2\n                ) IN (group_members.group_id, groups.parent))\n            ORDER BY identities.provider, identities.subject\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "member_roles",
+            "name": "account"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "provider!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "protocol!: Protocol",
+        "type_info": {
+          "Custom": {
+            "name": "identity_protocol",
+            "kind": {
+              "Enum": [
+                "ldap",
+                "oidc"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "identities",
+            "name": "protocol"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identities",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identities",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identities",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "group",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "d5d49c0f60966651b5914cb3e4429c5b4b5cec4afb0af631f16e99a1f9cc809b"
+}

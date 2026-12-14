@@ -141,6 +141,16 @@ pub(super) enum Protocol {
     Oidc,
 }
 
+impl Protocol {
+    /// A subject of this protocol: a directory ignores its case, an OpenID provider never does
+    pub(super) fn subject(self, text: &str) -> Option<Subject> {
+        match self {
+            Self::Ldap => text.parse().ok().map(Subject::Ldap),
+            Self::Oidc => text.parse().ok().map(Subject::Oidc),
+        }
+    }
+}
+
 impl From<&Subject> for Protocol {
     fn from(subject: &Subject) -> Self {
         match subject {

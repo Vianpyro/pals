@@ -15,7 +15,7 @@ import type { ProviderSlug } from "@pals/contracts/ProviderSlug";
 import type { Run } from "@pals/contracts/Run";
 import type { RunStatus } from "@pals/contracts/RunStatus";
 import type { SignInOptions } from "@pals/contracts/SignInOptions";
-import type { StudentGrade } from "@pals/contracts/StudentGrade";
+import type { ResultRow } from "@pals/contracts/ResultRow";
 import type { Submission } from "@pals/contracts/Submission";
 import type { Submitted } from "@pals/contracts/Submitted";
 import type { ThemePreference } from "@pals/contracts/ThemePreference";
@@ -85,7 +85,7 @@ export const exercises = (space: Id, id: Id) => call("GET", activity(space, id),
 export const capabilities = (space: Id) =>
     call("GET", `/spaces/${encodeURIComponent(space)}/capabilities`, json<Capability[]>);
 /** Each graded student's grade in an activity, for its staff; 403 for anyone else */
-export const results = (space: Id, id: Id) => call("GET", `${activity(space, id)}/results`, json<StudentGrade[]>);
+export const results = (space: Id, id: Id) => call("GET", `${activity(space, id)}/results`, json<ResultRow[]>);
 /** The same grades as a CSV file: a link, so the browser downloads it with the session cookie */
 export const resultsFile = (space: Id, id: Id) => `${BASE}${activity(space, id)}/results.csv`;
 export const statement = (space: Id, activity: Id, id: Id) => call("GET", `${exercise(space, activity, id)}/statement`, text);

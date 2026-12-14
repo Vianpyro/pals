@@ -6,7 +6,7 @@ use std::{
     fmt,
 };
 
-use contracts::{AccountId, Email, Id, LdapSubject, OidcSubject, ProviderSlug, Subject};
+use contracts::{AccountId, Email, Id, ProviderSlug, Subject};
 use sqlx::{PgConnection, PgPool};
 
 use super::{
@@ -125,7 +125,7 @@ fn enrollment(
         .ok_or(RosterError::UnknownProvider(number))?;
     let designation = match (subject, email) {
         (subject, "") if !subject.is_empty() => {
-            Designation::Subject(subject_of(declared.protocol, subject).ok_or(malformed)?)
+            Designation::Subject(declared.protocol.subject(subject).ok_or(malformed)?)
         }
         ("", email) if !email.is_empty() => {
             if declared.protocol != Protocol::Oidc || declared.emails != EmailTrust::Authoritative {
@@ -144,13 +144,6 @@ fn enrollment(
     ))
 }
 
-fn subject_of(protocol: Protocol, text: &str) -> Option<Subject> {
-    match protocol {
-        Protocol::Ldap => text.parse::<LdapSubject>().ok().map(Subject::Ldap),
-        Protocol::Oidc => text.parse::<OidcSubject>().ok().map(Subject::Oidc),
-    }
-}
-
 /// A person an operator names on the command line, as `<provider>:<subject>`
 pub(super) fn designated(
     text: &str,
@@ -166,7 +159,9 @@ pub(super) fn designated(
         .get(&provider)
         .ok_or_else(|| format!("{text}: identity.toml declares no such provider"))?
         .protocol;
-    let subject = subject_of(protocol, subject).ok_or_else(|| format!("{text}: not a subject"))?;
+    let subject = protocol
+        .subject(subject)
+        .ok_or_else(|| format!("{text}: not a subject"))?;
     Ok(IdentityKey { provider, subject })
 }
 

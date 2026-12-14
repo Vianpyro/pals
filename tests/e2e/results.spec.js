@@ -21,7 +21,7 @@ const RESULTS = "**/api/spaces/log200-a26/activities/sum/results";
 const REFRESH = { timeout: 10_000 }; // a read every 5 s (apps/web/src/lib/follow.ts)
 
 const students = (count) =>
-    Array.from({ length: count }, (_, index) => ({ account: `etudiant${index + 1}`, group: "g01", status: "graded", grade: index }));
+    Array.from({ length: count }, (_, index) => ({ kind: "member", provider: "ets", subject: `etudiant${index + 1}`, name: null, email: null, group: "g01", status: "graded", grade: index }));
 
 async function openResults(page, answer) {
     await page.route(RESULTS, (route) => route.fulfill(answer()));
@@ -32,9 +32,9 @@ async function openResults(page, answer) {
 
 test("a column's header sorts the table, and turns it around", async ({ page }) => {
     const rows = [
-        { account: "etudiant10", group: null, status: "graded", grade: 100 },
-        { account: "etudiant2", group: "g01", status: "graded", grade: 50 },
-        { account: "etudiant1", group: "g01", status: "absent" },
+        { kind: "member", provider: "ets", subject: "etudiant10", name: null, email: null, group: null, status: "graded", grade: 100 },
+        { kind: "member", provider: "ets", subject: "etudiant2", name: null, email: null, group: "g01", status: "graded", grade: 50 },
+        { kind: "member", provider: "ets", subject: "etudiant1", name: null, email: null, group: "g01", status: "absent" },
     ];
     const table = await openResults(page, () => ({ json: rows }));
     const accounts = table.getByRole("rowheader");
@@ -55,6 +55,19 @@ test("a column's header sorts the table, and turns it around", async ({ page }) 
     await expectAccessible(page);
 });
 
+test("a member reads by name, and someone not signed in yet by the email a roster gave", async ({ page }) => {
+    const rows = [
+        { kind: "member", provider: "vhome", subject: "x7f3", name: "Céline Dion", email: "celine@pals.ca", group: "g01", status: "graded", grade: 80 },
+        { kind: "invited", provider: "vhome", email: "nouvelle@pals.ca", status: "not-joined" },
+        { kind: "invited", provider: "vhome", email: "partage@pals.ca", status: "conflict" },
+    ];
+    const table = await openResults(page, () => ({ json: rows }));
+    await expect(table.getByRole("rowheader")).toHaveText(["Céline Dion x7f3", "nouvelle@pals.ca", "partage@pals.ca"]);
+    await expect(table.getByRole("row", { name: /nouvelle@pals\.ca/ })).toContainText("pas encore de connexion");
+    await expect(table.getByRole("row", { name: /partage@pals\.ca/ })).toContainText("courriel de plusieurs comptes");
+    await expectAccessible(page);
+});
+
 test("the header stays in view down a long class", async ({ page }) => {
     const table = await openResults(page, () => ({ json: students(120) }));
     await table.getByRole("rowheader", { name: "etudiant120" }).scrollIntoViewIfNeeded();
@@ -68,14 +81,14 @@ test("the header stays in view down a long class", async ({ page }) => {
 
 test("a grade that arrives is shown, told, and marked on its row only", async ({ page }) => {
     let rows = [
-        { account: "etudiant1", group: "g01", status: "pending" },
-        { account: "etudiant2", group: "g01", status: "pending" },
+        { kind: "member", provider: "ets", subject: "etudiant1", name: null, email: null, group: "g01", status: "pending" },
+        { kind: "member", provider: "ets", subject: "etudiant2", name: null, email: null, group: "g01", status: "pending" },
     ];
     const table = await openResults(page, () => ({ json: rows }));
     const row = (account) => table.getByRole("row", { name: account });
     await expect(row("etudiant1")).toContainText("en attente");
 
-    rows = [{ account: "etudiant1", group: "g01", status: "graded", grade: 75 }, rows[1]];
+    rows = [{ kind: "member", provider: "ets", subject: "etudiant1", name: null, email: null, group: "g01", status: "graded", grade: 75 }, rows[1]];
     await expect(row("etudiant1")).toContainText("75 / 100", REFRESH);
     await expect(row("etudiant1")).toHaveAttribute("data-tint", "a");
     await expect(row("etudiant2")).toHaveAttribute("data-tint", "");

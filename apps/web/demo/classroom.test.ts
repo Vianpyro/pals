@@ -31,5 +31,5 @@ test("a class shows every status a closed activity can have, and grades within b
     const rows = quiz.grades(0);
     assert.deepEqual([...new Set(rows.map(({ status }) => status))].sort(), ["absent", "graded", "pending"]);
     assert.ok(rows.every((row) => row.status !== "graded" || (row.grade >= 0 && row.grade <= 100)));
-    assert.equal(new Set(rows.map(({ account }) => account)).size, rows.length);
+    assert.equal(new Set(rows.map(({ subject }) => subject)).size, rows.length);
 });

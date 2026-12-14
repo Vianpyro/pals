@@ -1,7 +1,7 @@
 // What the API does, in the browser: the demo has no server (GitHub Pages serves files).
 // `typeof Api` below makes the type checker refuse any drift from the real client (packages/ui).
 import type { Identity } from "@pals/contracts/Identity";
-import type { StudentGrade } from "@pals/contracts/StudentGrade";
+import type { ResultRow } from "@pals/contracts/ResultRow";
 import type { ThemePreference } from "@pals/contracts/ThemePreference";
 import type { Work } from "@pals/contracts/Work";
 import type * as Api from "@pals/ui/api";
@@ -43,9 +43,12 @@ function program(work: Work): string | undefined {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// The columns of apps/api/src/export.rs; the demo's accounts need no quoting
-const csv = (rows: readonly StudentGrade[]) =>
-    ["account,grade,status", ...rows.map((row) => `${row.account},${row.status === "graded" ? row.grade : ""},${row.status}`)].map((line) => `${line}\r\n`).join("");
+// The columns of apps/api/src/export.rs; the demo's people need no quoting
+const line = (row: ResultRow) =>
+    row.kind === "member"
+        ? `${row.provider},${row.subject},${row.name ?? ""},${row.email ?? ""},${row.status === "graded" ? row.grade : ""},${row.status}`
+        : `${row.provider},,,${row.email},,${row.status}`;
+const csv = (rows: readonly ResultRow[]) => ["provider,subject,name,email,grade,status", ...rows.map(line)].map((row) => `${row}\r\n`).join("");
 
 export function createServer(
     storage: KeyValues,
@@ -82,7 +85,7 @@ export function createServer(
     // Whoever opens the quiz's results sees its last grades arrive, however long the page was open
     let firstRead: number | undefined;
 
-    function grades(account: string, space: string, id: string): Api.Outcome<StudentGrade[]> {
+    function grades(account: string, space: string, id: string): Api.Outcome<ResultRow[]> {
         const { role, group } = accountOf(account);
         const held = capabilitiesOf(role);
         if (space !== content.space || !held.includes("view_results")) return refused(403);
@@ -91,7 +94,7 @@ export function createServer(
         firstRead ??= now();
         const rows = content.quiz.grades(now() - firstRead).filter((row) => held.includes("all_groups") || row.group === group);
         // Only an activity with a scale is graded (packages/content): the examples are practice
-        return ok(graded ? rows : rows.map(({ account, group }) => ({ account, group, status: "ungraded" })));
+        return ok(graded ? rows : rows.map(({ kind, provider, subject, name, email, group }) => ({ kind, provider, subject, name, email, group, status: "ungraded" as const })));
     }
 
     const api: typeof Api = {

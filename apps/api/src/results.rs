@@ -13,13 +13,14 @@ use axum::{
     http::{HeaderName, StatusCode, header},
 };
 use content::{Activity, Final, Release, Revision};
-use contracts::{AccountId, Id, LdapSubject, StudentGrade};
+use contracts::{AccountId, Id, Identity, Invitation, InvitationStatus, ResultRow, StudentGrade};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{
     export::Export,
     gate::{self, ActivityKey},
+    providers::Protocol,
     runs::{JobState, internal_error},
     schedule,
     session::Session,
@@ -30,7 +31,7 @@ use super::{
 /// A member the activity grades, if their schedule seats them
 struct Member {
     account: AccountId,
-    id: LdapSubject,
+    identity: Identity,
     group: Option<Id>,
 }
 
@@ -39,7 +40,7 @@ pub(super) async fn results(
     State(pool): State<PgPool>,
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ActivityKey>,
-) -> Result<Json<Vec<StudentGrade>>, StatusCode> {
+) -> Result<Json<Vec<ResultRow>>, StatusCode> {
     grades(&pool, &courses, &session, &key).await.map(Json)
 }
 
@@ -72,7 +73,7 @@ async fn grades(
     courses: &path::Path,
     session: &Session,
     key: &ActivityKey,
-) -> Result<Vec<StudentGrade>, StatusCode> {
+) -> Result<Vec<ResultRow>, StatusCode> {
     let (space, id) = (&key.space, &key.activity);
     let course_dir = gate::course_dir(
         pool,
@@ -107,12 +108,16 @@ async fn grades(
         let grade = activity.grade(seat, |exercise| {
             own.remove(exercise).unwrap_or(Final::Missing)
         });
-        grades.push(StudentGrade {
-            account: member.id,
+        grades.push(ResultRow::Member(StudentGrade {
+            identity: member.identity,
             group: member.group,
             grade,
-        });
+        }));
     }
+    let invited = invitations(pool, space, id, session.account)
+        .await
+        .map_err(internal)?;
+    grades.extend(invited.into_iter().map(ResultRow::Invited));
 
     Ok(grades)
 }
@@ -136,9 +141,16 @@ fn read<'c>(
 async fn members(pool: &PgPool, space: &Id, holder: AccountId) -> sqlx::Result<Vec<Member>> {
     let rows = sqlx::query!(
         r#"
-            SELECT members.account AS "account!", identities.subject AS "id!", group_members.group_id::text AS "group"
+            SELECT
+                members.account AS "account!",
+                identities.provider::text AS "provider!",
+                identities.protocol AS "protocol!: Protocol",
+                identities.subject,
+                identities.name,
+                identities.email,
+                group_members.group_id::text AS "group"
             FROM (SELECT DISTINCT account FROM member_roles WHERE space = $1::text) AS members
-            JOIN identities ON identities.account = members.account AND identities.protocol = 'ldap'
+            JOIN identities ON identities.account = members.account
             LEFT JOIN group_members ON group_members.space = $1::text AND group_members.account = members.account
             LEFT JOIN groups ON groups.space = $1::text AND groups.id = group_members.group_id
             WHERE holds($1, members.account, 'run') AND NOT holds($1, members.account, 'view_results')
@@ -146,7 +158,7 @@ async fn members(pool: &PgPool, space: &Id, holder: AccountId) -> sqlx::Result<V
                     SELECT holder.group_id FROM group_members AS holder
                     WHERE holder.space = $1::text AND holder.account = $2
                 ) IN (group_members.group_id, groups.parent))
-            ORDER BY identities.subject
+            ORDER BY identities.provider, identities.subject
         "#,
         space.as_str(),
         holder.uuid()
@@ -155,14 +167,74 @@ async fn members(pool: &PgPool, space: &Id, holder: AccountId) -> sqlx::Result<V
     .await?;
     rows.into_iter()
         .map(|row| {
+            let subject = row.protocol.subject(&row.subject);
             Ok(Member {
                 account: row.account.into(),
-                id: row.id.parse().map_err(invalid)?,
+                identity: Identity {
+                    provider: row.provider.parse().map_err(invalid)?,
+                    subject: subject
+                        .ok_or_else(|| sqlx::Error::Decode("invalid subject".into()))?,
+                    name: row.name,
+                    email: row
+                        .email
+                        .map(|email| email.parse())
+                        .transpose()
+                        .map_err(invalid)?,
+                },
                 group: row
                     .group
                     .map(|group| group.parse())
                     .transpose()
                     .map_err(invalid)?,
+            })
+        })
+        .collect()
+}
+
+/// Who a roster names by an email no one has signed in with yet, as a student of the space. Only a
+/// holder of every group reads them, and only where a member in no group would sit the activity.
+async fn invitations(
+    pool: &PgPool,
+    space: &Id,
+    activity: &Id,
+    holder: AccountId,
+) -> sqlx::Result<Vec<Invitation>> {
+    let rows = sqlx::query!(
+        r#"
+            SELECT
+                pending.provider::text AS "provider!",
+                pending.email,
+                (SELECT count(*) FROM identities
+                    WHERE identities.provider = pending.provider AND identities.email = pending.email) > 1
+                    AS "conflict!"
+            FROM pending_enrollments AS pending
+            WHERE pending.space = $1::text
+                AND EXISTS (SELECT FROM role_capabilities AS granted
+                    WHERE granted.space = $1::text AND granted.role = pending.role AND granted.capability = 'run')
+                AND NOT EXISTS (SELECT FROM role_capabilities AS granted
+                    WHERE granted.space = $1::text AND granted.role = pending.role AND granted.capability = 'view_results')
+                AND holds($1, $3, 'all_groups')
+                AND EXISTS (SELECT FROM schedules
+                    WHERE schedules.space = $1::text AND schedules.activity = $2::text
+                        AND schedules.group_id IS NULL AND schedules.account IS NULL)
+            ORDER BY pending.provider, pending.email
+        "#,
+        space.as_str(),
+        activity.as_str(),
+        holder.uuid()
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(Invitation {
+                provider: row.provider.parse().map_err(invalid)?,
+                email: row.email.parse().map_err(invalid)?,
+                status: if row.conflict {
+                    InvitationStatus::Conflict
+                } else {
+                    InvitationStatus::NotJoined
+                },
             })
         })
         .collect()
@@ -421,7 +493,7 @@ mod tests {
             get_results(&pool, courses, "tina").await,
             (
                 StatusCode::OK,
-                r#"[{"account":"alice","group":"g01","status":"graded","grade":100.0},{"account":"bob","group":"g01","status":"absent"}]"#.to_owned()
+                r#"[{"kind":"member","provider":"dev","subject":"alice","name":null,"email":null,"group":"g01","status":"graded","grade":100.0},{"kind":"member","provider":"dev","subject":"bob","name":null,"email":null,"group":"g01","status":"absent"}]"#.to_owned()
             )
         );
     }
@@ -440,11 +512,11 @@ mod tests {
             (
                 StatusCode::OK,
                 [
-                    r#"[{"account":"alice","group":"g01","status":"absent"}"#,
-                    r#"{"account":"bob","group":"g01","status":"absent"}"#,
-                    r#"{"account":"carol","group":"g02","status":"absent"}"#,
-                    r#"{"account":"dave","group":null,"status":"absent"}"#,
-                    r#"{"account":"erin","group":"g02","status":"absent"}]"#,
+                    r#"[{"kind":"member","provider":"dev","subject":"alice","name":null,"email":null,"group":"g01","status":"absent"}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"bob","name":null,"email":null,"group":"g01","status":"absent"}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"carol","name":null,"email":null,"group":"g02","status":"absent"}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"dave","name":null,"email":null,"group":null,"status":"absent"}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"erin","name":null,"email":null,"group":"g02","status":"absent"}]"#,
                 ]
                 .join(",")
             )
@@ -465,7 +537,7 @@ mod tests {
             get_results(&pool, courses, "tina").await,
             (
                 StatusCode::OK,
-                r#"[{"account":"alice","group":"g01-a","status":"absent"},{"account":"bob","group":"g01","status":"absent"}]"#.to_owned()
+                r#"[{"kind":"member","provider":"dev","subject":"alice","name":null,"email":null,"group":"g01-a","status":"absent"},{"kind":"member","provider":"dev","subject":"bob","name":null,"email":null,"group":"g01","status":"absent"}]"#.to_owned()
             )
         );
     }
@@ -484,7 +556,7 @@ mod tests {
             get_results(&pool, courses, "tina").await,
             (
                 StatusCode::OK,
-                r#"[{"account":"alice","group":"g01-a","status":"absent"}]"#.to_owned()
+                r#"[{"kind":"member","provider":"dev","subject":"alice","name":null,"email":null,"group":"g01-a","status":"absent"}]"#.to_owned()
             )
         );
     }
@@ -532,7 +604,7 @@ mod tests {
             get_results(&pool, courses, "irene").await,
             (
                 StatusCode::OK,
-                r#"[{"account":"alice","group":"g01","status":"absent"},{"account":"bob","group":"g01","status":"absent"}]"#.to_owned()
+                r#"[{"kind":"member","provider":"dev","subject":"alice","name":null,"email":null,"group":"g01","status":"absent"},{"kind":"member","provider":"dev","subject":"bob","name":null,"email":null,"group":"g01","status":"absent"}]"#.to_owned()
             )
         );
     }
@@ -568,11 +640,11 @@ mod tests {
             (
                 StatusCode::OK,
                 [
-                    r#"[{"account":"alice","group":"g01","status":"graded","grade":100.0}"#,
-                    r#"{"account":"bob","group":"g01","status":"graded","grade":0.0}"#,
-                    r#"{"account":"carol","group":"g02","status":"pending"}"#,
-                    r#"{"account":"dave","group":null,"status":"pending"}"#,
-                    r#"{"account":"erin","group":"g02","status":"graded","grade":100.0}]"#,
+                    r#"[{"kind":"member","provider":"dev","subject":"alice","name":null,"email":null,"group":"g01","status":"graded","grade":100.0}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"bob","name":null,"email":null,"group":"g01","status":"graded","grade":0.0}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"carol","name":null,"email":null,"group":"g02","status":"pending"}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"dave","name":null,"email":null,"group":null,"status":"pending"}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"erin","name":null,"email":null,"group":"g02","status":"graded","grade":100.0}]"#,
                 ]
                 .join(",")
             )
@@ -594,7 +666,7 @@ mod tests {
             get_results(&pool, courses, "tina").await,
             (
                 StatusCode::OK,
-                r#"[{"account":"alice","group":"g01","status":"absent"},{"account":"bob","group":"g01","status":"pending"}]"#.to_owned()
+                r#"[{"kind":"member","provider":"dev","subject":"alice","name":null,"email":null,"group":"g01","status":"absent"},{"kind":"member","provider":"dev","subject":"bob","name":null,"email":null,"group":"g01","status":"pending"}]"#.to_owned()
             )
         );
     }
@@ -619,10 +691,10 @@ mod tests {
             (
                 StatusCode::OK,
                 [
-                    r#"[{"account":"alice","group":"g01","status":"graded","grade":100.0}"#,
-                    r#"{"account":"bob","group":"g01","status":"absent"}"#,
-                    r#"{"account":"carol","group":"g02","status":"ungraded"}"#,
-                    r#"{"account":"erin","group":"g02","status":"ungraded"}]"#,
+                    r#"[{"kind":"member","provider":"dev","subject":"alice","name":null,"email":null,"group":"g01","status":"graded","grade":100.0}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"bob","name":null,"email":null,"group":"g01","status":"absent"}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"carol","name":null,"email":null,"group":"g02","status":"ungraded"}"#,
+                    r#"{"kind":"member","provider":"dev","subject":"erin","name":null,"email":null,"group":"g02","status":"ungraded"}]"#,
                 ]
                 .join(",")
             )
@@ -678,7 +750,7 @@ mod tests {
         );
         assert_eq!(
             text(response).await,
-            "account,grade,status\r\nalice,100,graded\r\nbob,,absent\r\n"
+            "provider,subject,name,email,grade,status\r\ndev,alice,,,100,graded\r\ndev,bob,,,,absent\r\n"
         );
     }
 
@@ -695,6 +767,124 @@ mod tests {
         assert_eq!(
             get(&pool, courses, "alice", uri).await.status(),
             StatusCode::FORBIDDEN
+        );
+    }
+
+    // celine signed in at Dex and joined g01; new@ waits; shared@ is held by two accounts; ta@ would be a TA
+    async fn invited(pool: &PgPool) {
+        sqlx::query("INSERT INTO identity_providers VALUES ('dex', 'oidc', 'https://dex.invalid')")
+            .execute(pool)
+            .await
+            .unwrap();
+        for (sub, email) in [
+            ("celine", "celine@pals.ca"),
+            ("one", "shared@pals.ca"),
+            ("two", "shared@pals.ca"),
+        ] {
+            sqlx::query(
+                r#"
+                    WITH account AS (INSERT INTO accounts (id) VALUES (uuidv7()) RETURNING id)
+                    INSERT INTO identities (provider, protocol, subject, account, name, email)
+                    SELECT 'dex', 'oidc', $1, id, 'Céline', $2 FROM account
+                "#,
+            )
+            .bind(sub)
+            .bind(email)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        for statement in [
+            "INSERT INTO member_roles SELECT 'log200', account, 'student' FROM identities WHERE subject = 'celine'",
+            "INSERT INTO group_members SELECT 'log200', account, 'g01' FROM identities WHERE subject = 'celine'",
+            "INSERT INTO pending_enrollments VALUES ('log200', 'dex', 'new@pals.ca', 'student'), ('log200', 'dex', 'shared@pals.ca', 'student'), ('log200', 'dex', 'ta@pals.ca', 'ta')",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+    }
+
+    const CELINE: &str = r#"{"kind":"member","provider":"dex","subject":"celine","name":"Céline","email":"celine@pals.ca","group":"g01","status":"absent"}"#;
+    const NEW: &str =
+        r#"{"kind":"invited","provider":"dex","email":"new@pals.ca","status":"not-joined"}"#;
+    const SHARED: &str =
+        r#"{"kind":"invited","provider":"dex","email":"shared@pals.ca","status":"conflict"}"#;
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn invited_follow_members(pool: PgPool) {
+        members(&pool).await;
+        invited(&pool).await;
+        schedule(&pool, None).await;
+        let courses = courses("invited", &[("abc123", GRADED)]);
+        let (status, body) = get_results(&pool, courses, "irene").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains(CELINE), "{body}");
+        assert!(body.ends_with(&format!(",{NEW},{SHARED}]")), "{body}");
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn invited_need_every_group(pool: PgPool) {
+        members(&pool).await;
+        invited(&pool).await;
+        schedule(&pool, None).await;
+        let courses = courses("invited-ta", &[("abc123", GRADED)]);
+        let (_, body) = get_results(&pool, courses, "tina").await;
+        assert!(body.contains(CELINE), "{body}");
+        assert!(!body.contains("invited"), "{body}");
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn invited_need_offering_window(pool: PgPool) {
+        members(&pool).await;
+        invited(&pool).await;
+        schedule(&pool, Some("g01")).await;
+        let courses = courses("invited-unseated", &[("abc123", GRADED)]);
+        let (_, body) = get_results(&pool, courses, "irene").await;
+        assert!(!body.contains("invited"), "{body}");
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn csv_lists_invited(pool: PgPool) {
+        members(&pool).await;
+        invited(&pool).await;
+        schedule(&pool, None).await;
+        let courses = courses("csv-invited", &[("abc123", GRADED)]);
+        let response = get(
+            &pool,
+            courses,
+            "irene",
+            "/spaces/log200/activities/sum/results.csv",
+        )
+        .await;
+        let csv = text(response).await;
+        assert!(
+            csv.starts_with("provider,subject,name,email,grade,status\r\n"),
+            "{csv}"
+        );
+        assert!(
+            csv.contains("\r\ndex,celine,Céline,celine@pals.ca,,absent\r\n"),
+            "{csv}"
+        );
+        assert!(
+            csv.ends_with(
+                "\r\ndex,,,new@pals.ca,,not-joined\r\ndex,,,shared@pals.ca,,conflict\r\n"
+            ),
+            "{csv}"
         );
     }
 }

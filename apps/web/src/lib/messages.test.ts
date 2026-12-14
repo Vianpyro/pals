@@ -97,15 +97,21 @@ test("only an absent answer or a server fault may pass on its own", () => {
 });
 
 test("a graded student shows the grade, the others their status", () => {
-    const row = { account: "etudiant1", group: null };
+    const row = { kind: "member", provider: "ets", subject: "etudiant1", name: null, email: null, group: null } as const;
     assert.equal(gradeText(t, { ...row, status: "graded", grade: 75 }), 'results.graded {"grade":75}');
     assert.equal(gradeText(t, { ...row, status: "absent" }), "results.absent");
     assert.equal(gradeText(t, { ...row, status: "pending" }), "results.pending");
     assert.equal(gradeText(t, { ...row, status: "ungraded" }), "results.ungraded");
 });
 
+test("an invitation shows whether it waits or conflicts", () => {
+    const invited = { kind: "invited", provider: "vhome", email: "new@pals.ca" } as const;
+    assert.equal(gradeText(t, { ...invited, status: "not-joined" }), "results.notJoined");
+    assert.equal(gradeText(t, { ...invited, status: "conflict" }), "results.conflict");
+});
+
 test("a grade status the API added after this page shows the fallback text", () => {
-    const newer = { account: "etudiant1", group: null, status: "excused" } as unknown as Parameters<typeof gradeText>[1];
+    const newer = { kind: "member", provider: "ets", subject: "etudiant1", name: null, email: null, group: null, status: "excused" } as unknown as Parameters<typeof gradeText>[1];
     assert.equal(gradeText(t, newer), "results.unknown");
 });
 
