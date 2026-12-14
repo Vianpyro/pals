@@ -1,7 +1,7 @@
 ---
 # Creates the space of a course given in one term, with its roles and its owner (ADR-0049). Running it
 # again changes nothing. The database owner's password stays in the vault.
-#   ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=<identifier>
+#   ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=<provider>:<subject>
 
 - name: The database host tells its address, unless the inventory sets pals_address
   hosts: db
@@ -19,7 +19,7 @@
           - course is defined
           - term is defined
           - owner is defined
-        fail_msg: "Pass -e space=<space> -e course=<course> -e term=<term> -e owner=<identifier>"
+        fail_msg: "Pass -e space=<space> -e course=<course> -e term=<term> -e owner=<provider>:<subject>"
 
     - name: Create the offering
       ansible.builtin.command:

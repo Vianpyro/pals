@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM email_bindings\n            WHERE space = $1::text\n                AND (provider::text, email) NOT IN (SELECT * FROM UNNEST($2::text[], $3::text[]))\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a875df84785679268e4cca3a96c57969746c588a02a872ab3c6a8028070424a"
+}

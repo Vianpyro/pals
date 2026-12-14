@@ -72,8 +72,8 @@ The dev container works. Otherwise, a Linux machine with:
 |---|---|
 | Deploy a new version | Change `pals_version`, then run `site.yml` |
 | Publish a course's new content | Change the course's `version`, then run `site.yml`. Nothing restarts. |
-| Create a course's space for a term | `ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=<identifier>` (the owner holds every capability; running it again changes nothing) |
-| Replace a space's roster | `ansible-playbook -i inventory/ets enroll.yml -e space=log200-a26 -e roster=roster.csv` (CSV `account,role`; whoever is missing loses their role; the space must exist) |
+| Create a course's space for a term | `ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=<provider>:<subject>` (the owner holds every capability; running it again changes nothing) |
+| Replace a space's roster | `ansible-playbook -i inventory/ets enroll.yml -e space=log200-a26 -e roster=roster.csv` (CSV `provider,subject,email,role`, a subject or an email per line, an email only for an OpenID provider with `emails = "authoritative"`; whoever is missing loses their role; the output lists the emails still waiting for a first sign-in, and the conflicts to list by subject instead; the space must exist) |
 | Move the directory to a new address | `ansible-playbook -i inventory/ets repoint-provider.yml -e provider=ets -e anchor=ldaps://<host>/<base-dn>`, then change `api_identity.ldap` and run `site.yml` (the same directory only: its accounts stay; another directory takes a new slug) |
 | Check what would change | `ansible-playbook -i inventory/ets site.yml --check --diff` |
 | Check that nothing drifted | `bash drift.sh`: the same check, which fails if any VM differs from `site.yml` |

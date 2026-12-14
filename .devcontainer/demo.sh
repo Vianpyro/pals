@@ -28,14 +28,14 @@ mkdir -p "$demo/content/log200" "$demo/courses/log200"
 release=$("$bin/publisher" examples/content "$demo/courses/log200")
 ln -s "$PWD/examples/content" "$demo/content/log200/$(basename "$release")"
 "$bin/api" migrate
-"$bin/api" create-offering log200-a26 log200 a26 enseignant1 >/dev/null
+"$bin/api" create-offering log200-a26 log200 a26 dev:enseignant1 >/dev/null
 # DO UPDATE, not DO NOTHING: a row left closed would hide the activity
 psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "
   INSERT INTO schedules (space, activity, opens_at, closes_at)
   VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL), ('log200-a26', 'algorithms', now() - interval '1 hour', NULL)
   ON CONFLICT (space, activity, group_id, account) DO UPDATE SET opens_at = excluded.opens_at, closes_at = NULL"
 # The space opens only to the accounts on its roster (ADR-0012); admin1 is left off for the e2e tests
-printf 'account,role\netudiant1,student\netudiant2,student\nenseignant1,instructor\n' |
+printf 'provider,subject,email,role\ndev,etudiant1,,student\ndev,etudiant2,,student\ndev,enseignant1,,instructor\n' |
   "$bin/api" enroll log200-a26 >/dev/null
 
 # Whichever stops first, the other goes with it; traps cleared first, or kill 0 would run them again

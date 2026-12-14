@@ -1,6 +1,6 @@
 //! Creating a space with its roles (ADR-0049)
 
-use contracts::{Id, LdapSubject, ProviderSlug, Subject};
+use contracts::Id;
 use sqlx::PgPool;
 
 use super::accounts::{self, IdentityKey};
@@ -80,7 +80,7 @@ pub(super) struct Offering {
     pub(super) id: Id,
     pub(super) course: Id,
     pub(super) term: Id,
-    pub(super) owner: LdapSubject,
+    pub(super) owner: IdentityKey,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -89,17 +89,9 @@ pub(super) enum Creation {
     Existing,
 }
 
-pub(super) async fn create_offering(
-    pool: &PgPool,
-    provider: &ProviderSlug,
-    offering: &Offering,
-) -> sqlx::Result<Creation> {
+pub(super) async fn create_offering(pool: &PgPool, offering: &Offering) -> sqlx::Result<Creation> {
     let mut transaction = pool.begin().await?;
-    let owner = IdentityKey {
-        provider: provider.clone(),
-        subject: Subject::Ldap(offering.owner.clone()),
-    };
-    let owner = accounts::find_or_create(&mut transaction, &owner).await?;
+    let owner = accounts::find_or_create(&mut transaction, &offering.owner).await?;
 
     let inserted = sqlx::query!(
         r#"
@@ -147,7 +139,7 @@ pub(super) async fn create_offering(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{account, provider};
+    use crate::fixtures::{account, key, provider};
     use sqlx::types::Uuid;
     use std::collections::BTreeSet;
 
@@ -156,8 +148,13 @@ mod tests {
             id: "log200-a26".parse().unwrap(),
             course: "log200".parse().unwrap(),
             term: "a26".parse().unwrap(),
-            owner: owner.parse().unwrap(),
+            owner: key(owner),
         }
+    }
+
+    async fn create(pool: &PgPool, owner: &str) -> sqlx::Result<Creation> {
+        provider(pool).await;
+        create_offering(pool, &log200(owner)).await
     }
 
     async fn capabilities(pool: &PgPool, role: &str) -> BTreeSet<String> {
@@ -177,7 +174,7 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn offering_gets_ranked_roles(pool: PgPool) {
-        let creation = create_offering(&pool, &provider(&pool).await, &log200("enseignant1")).await;
+        let creation = create(&pool, "enseignant1").await;
         assert_eq!(creation.unwrap(), Creation::Created);
         let roles: Vec<(String, i32)> =
             sqlx::query_as("SELECT name::text, rank FROM roles ORDER BY rank")
@@ -196,9 +193,7 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn owner_is_recorded(pool: PgPool) {
-        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
-            .await
-            .unwrap();
+        create(&pool, "enseignant1").await.unwrap();
         let owner: Uuid = sqlx::query_scalar("SELECT owner FROM spaces")
             .fetch_one(&pool)
             .await
@@ -209,9 +204,7 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn staff_see_what_they_need(pool: PgPool) {
-        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
-            .await
-            .unwrap();
+        create(&pool, "enseignant1").await.unwrap();
         assert_eq!(
             capabilities(&pool, "student").await,
             ["run"].map(str::to_owned).into()
@@ -228,9 +221,7 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn coordinator_holds_whole_catalog(pool: PgPool) {
-        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
-            .await
-            .unwrap();
+        create(&pool, "enseignant1").await.unwrap();
         let catalog: Vec<String> =
             sqlx::query_scalar("SELECT unnest(enum_range(NULL::capability))::text")
                 .fetch_all(&pool)
@@ -243,10 +234,8 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn second_creation_changes_nothing(pool: PgPool) {
-        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
-            .await
-            .unwrap();
-        let again = create_offering(&pool, &provider(&pool).await, &log200("enseignant2")).await;
+        create(&pool, "enseignant1").await.unwrap();
+        let again = create(&pool, "enseignant2").await;
         assert_eq!(again.unwrap(), Creation::Existing);
         assert_eq!(count(&pool, "SELECT count(*) FROM accounts").await, 1);
         assert_eq!(count(&pool, "SELECT count(*) FROM roles").await, 4);
@@ -255,16 +244,12 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn term_has_one_space(pool: PgPool) {
-        create_offering(&pool, &provider(&pool).await, &log200("enseignant1"))
-            .await
-            .unwrap();
+        create(&pool, "enseignant1").await.unwrap();
         let copy = Offering {
             id: "log200-copy".parse().unwrap(),
             ..log200("enseignant2")
         };
-        create_offering(&pool, &provider(&pool).await, &copy)
-            .await
-            .unwrap_err();
+        create_offering(&pool, &copy).await.unwrap_err();
         assert_eq!(count(&pool, "SELECT count(*) FROM spaces").await, 1);
         assert_eq!(count(&pool, "SELECT count(*) FROM accounts").await, 1);
     }

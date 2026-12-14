@@ -73,10 +73,10 @@ mkdir -p "$work/content/log200" "$work/courses/log200"
 release=$("$bin/publisher" examples/content "$work/courses/log200")
 ln -s "$PWD/examples/content" "$work/content/log200/$(basename "$release")"
 DATABASE_URL=$database "$bin/api" migrate
-DATABASE_URL=$database "$bin/api" create-offering log200-a26 log200 a26 teacher >/dev/null
+DATABASE_URL=$database "$bin/api" create-offering log200-a26 log200 a26 dev:teacher >/dev/null
 sql "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL)"
 # The space opens only to the accounts on its roster (ADR-0012); not seq -f %g, which writes 1e+06
-{ echo account,role; seq "$students" | sed 's/.*/student&,student/'; } |
+{ echo provider,subject,email,role; seq "$students" | sed "s/.*/dev,student&,,student/"; } |
   DATABASE_URL=$database "$bin/api" enroll log200-a26 >/dev/null
 sql "INSERT INTO sessions (token_hash, account)
      SELECT sha256(('load-' || i)::bytea), account FROM generate_series(1, $students) i

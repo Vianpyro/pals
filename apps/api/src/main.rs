@@ -106,16 +106,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
 async fn create_offering(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(2).collect();
     let [id, course, term, owner] = arguments.as_slice() else {
-        return Err("usage: api create-offering <space> <course> <term> <owner>".into());
+        return Err("usage: api create-offering <space> <course> <term> <provider>:<owner>".into());
     };
+    let declared = providers(pool).await?.declared();
     let offering = Offering {
         id: id.parse()?,
         course: course.parse()?,
         term: term.parse()?,
-        owner: owner.parse()?,
+        owner: roster::designated(owner, &declared)?,
     };
-    let directory = directory(pool).await?;
-    let outcome = match spaces::create_offering(pool, directory.slug(), &offering).await? {
+    let outcome = match spaces::create_offering(pool, &offering).await? {
         Creation::Created => "created",
         Creation::Existing => "already exists, unchanged",
     };
@@ -128,10 +128,22 @@ async fn enroll(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         .nth(2)
         .ok_or("usage: api enroll <space> < roster.csv")?
         .parse()?;
-    let roster = roster::parse(&io::read_to_string(io::stdin())?)?;
-    let directory = directory(pool).await?;
-    roster::replace(pool, directory.slug(), &space, &roster).await?;
-    println!("{}: {} enrollments", space.as_str(), roster.len());
+    let declared = providers(pool).await?.declared();
+    let roster = roster::parse(&io::read_to_string(io::stdin())?, &declared)?;
+    let enrolled = roster::replace(pool, &space, &roster).await?;
+    println!(
+        "{}: {} members, {} waiting for their first sign-in, {} conflicts",
+        space.as_str(),
+        enrolled.members,
+        enrolled.waiting.len(),
+        enrolled.conflicts.len()
+    );
+    for person in &enrolled.waiting {
+        println!("waiting: {person}");
+    }
+    for person in &enrolled.conflicts {
+        println!("conflict: several accounts hold {person}; list them by subject instead");
+    }
     Ok(())
 }
 
@@ -155,13 +167,6 @@ async fn providers(pool: &PgPool) -> Result<Providers, Box<dyn Error>> {
     let providers = Providers::load(path::Path::new(&config))?;
     pin(pool, &providers).await?;
     Ok(providers)
-}
-
-async fn directory(pool: &PgPool) -> Result<Directory, Box<dyn Error>> {
-    providers(pool)
-        .await?
-        .ldap
-        .ok_or_else(|| "identity.toml declares no directory".into())
 }
 
 #[derive(Clone)]

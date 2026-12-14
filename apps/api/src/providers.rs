@@ -1,6 +1,7 @@
 //! The identity providers a host declares in identity.toml (ADR-0057)
 
 use std::{
+    collections::HashMap,
     error::Error,
     fmt, fs, io,
     path::{Path, PathBuf},
@@ -13,6 +14,7 @@ use sqlx::PgPool;
 use super::{
     directory::{Directory, LdapConfig},
     oidc::{OidcConfig, OidcProvider},
+    roster::Declared,
 };
 
 /// What the host declares: at least one provider
@@ -94,6 +96,25 @@ impl Providers {
         }
         Ok(Self { ldap, oidc })
     }
+
+    /// What a roster or an operator's command needs to read a person of each provider
+    pub(super) fn declared(&self) -> HashMap<ProviderSlug, Declared> {
+        let directory = self.ldap.iter().map(|directory| {
+            let declared = Declared {
+                protocol: Protocol::Ldap,
+                emails: directory.admission().emails,
+            };
+            (directory.slug().clone(), declared)
+        });
+        let oidc = self.oidc.iter().map(|provider| {
+            let declared = Declared {
+                protocol: Protocol::Oidc,
+                emails: provider.admission().emails,
+            };
+            (provider.slug().clone(), declared)
+        });
+        directory.chain(oidc).collect()
+    }
 }
 
 /// A secret file, without the newline an editor or Ansible may end it with
@@ -113,7 +134,7 @@ fn read(path: &Path) -> Result<String, ConfigError> {
     })
 }
 
-#[derive(Clone, Copy, sqlx::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(type_name = "identity_protocol", rename_all = "lowercase")]
 pub(super) enum Protocol {
     Ldap,

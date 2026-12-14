@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use crate::id::is_valid;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, TS)]
 #[ts(export)]
 pub struct ProviderSlug(String);
 

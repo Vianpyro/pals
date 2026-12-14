@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM pending_enrollments WHERE space = $1::text",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ceff577f5d838205d5aa1fcc0585d351ff295b626b5a183d9272c1a3034141f"
+}
