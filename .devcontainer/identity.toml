@@ -12,6 +12,8 @@ bind_password_file = "/workspaces/PALS/.devcontainer/ldap-bind-password"
 # LLDAP never locks an account: values as a host whose directory locks at 5 failures in 30 minutes
 lockout_budget = 4
 lockout_window_minutes = 30
+# Anyone the directory knows signs in, as at the ÉTS
+accounts = "open"
 
 # Dex, as a host declares Rauthy or another OpenID provider; its CA is the dev one, pinned as a host may
 [[oidc]]
@@ -22,3 +24,6 @@ client_id = "pals"
 client_secret_file = "/workspaces/PALS/.devcontainer/dex-client-secret"
 redirect_url = "https://localhost/api/sessions/oidc/dex/callback"
 ca_file = "/tls/ldap-ca.crt"
+# Dex marks its static users verified: enrollment by email works as with an authoritative host
+accounts = "open"
+emails = "authoritative"

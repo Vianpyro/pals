@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use accounts::VerifiedIdentity;
+use accounts::{Admission, Refusal, VerifiedIdentity};
 use axum::{
     Json, Router,
     extract::{ConnectInfo, FromRef, Path, Query, State},
@@ -292,7 +292,13 @@ async fn sign_in(
         })
     })?;
 
-    let (token, theme) = open_session(&pool, &identity).await.map_err(failed)?;
+    let account = admit(&pool, &identity, directory.admission())
+        .await
+        .map_err(|refusal| match refusal {
+            Refusal::NotEnrolled => Rejection::Status(StatusCode::FORBIDDEN),
+            Refusal::Database(error) => failed(error),
+        })?;
+    let (token, theme) = open_session(&pool, account).await.map_err(failed)?;
     let cookies = [
         (header::SET_COOKIE, session::cookie(&token)),
         (header::SET_COOKIE, preferences::cookie(theme)),
@@ -428,7 +434,15 @@ async fn oidc_callback(
         Ok(finished) => finished,
         Err(error) => return back_to_sign_in(error),
     };
-    match open_session(&pool, &identity).await {
+    let account = match admit(&pool, &identity, provider.admission()).await {
+        Ok(account) => account,
+        Err(Refusal::NotEnrolled) => return back_to_sign_in(OidcError::NotEnrolled),
+        Err(Refusal::Database(error)) => {
+            eprintln!("api: OpenID sign-in: {error}");
+            return back_to_sign_in(OidcError::Unavailable);
+        }
+    };
+    match open_session(&pool, account).await {
         Ok((token, theme)) => {
             let headers = [
                 (header::LOCATION, return_to.as_str().to_owned()),
@@ -457,11 +471,18 @@ fn back_to_sign_in(error: OidcError) -> Response {
     (StatusCode::SEE_OTHER, AppendHeaders(headers)).into_response()
 }
 
-async fn open_session(
+async fn admit(
     pool: &PgPool,
     identity: &VerifiedIdentity,
+    admission: Admission,
+) -> Result<AccountId, Refusal> {
+    accounts::sign_in(&mut *pool.acquire().await?, identity, admission).await
+}
+
+async fn open_session(
+    pool: &PgPool,
+    account: AccountId,
 ) -> Result<(String, preferences::Theme), Box<dyn Error>> {
-    let account = accounts::sign_in(&mut *pool.acquire().await?, identity).await?;
     let theme = preferences::theme(pool, account).await?;
     Ok((session::open(pool, account).await?, theme))
 }
@@ -1084,6 +1105,33 @@ mod tests {
             "{set:?}"
         );
         assert_eq!(sessions(&pool).await, 1);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL and Dex"]
+    async fn enrolled_dex_sends_back(pool: PgPool) {
+        let mut providers = fixtures::providers();
+        providers.oidc = providers
+            .oidc
+            .into_iter()
+            .map(OidcProvider::enrolled)
+            .collect();
+        pin(&pool, &providers).await.unwrap();
+        let app =
+            super::app(pool.clone(), providers, PathBuf::new(), notify::channel()).layer(nginx());
+
+        let start = get_with(app.clone(), "/sessions/oidc/dex?return_to=/spaces", None).await;
+        let cookie = cookies(&start)
+            .remove(0)
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let (code, state) = fixtures::signed_in_at_dex(location(&start)).await;
+        let callback = format!("/sessions/oidc/dex/callback?code={code}&state={state}");
+        let back = get_with(app, &callback, Some(&cookie)).await;
+        assert_eq!(location(&back), "/?sign-in=not-enrolled");
+        assert_eq!(sessions(&pool).await, 0);
     }
 
     #[sqlx::test(migrations = "../../db/migrations")]
@@ -1995,6 +2043,17 @@ mod tests {
         let response = sign_in_with(&pool, fixtures::directory(), WRONG_PASSWORD).await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert!(!response.headers().contains_key(header::SET_COOKIE));
+        assert_eq!(sessions(&pool).await, 0);
+        assert_eq!(accounts(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL and LDAP"]
+    async fn enrolled_directory_forbids(pool: PgPool) {
+        fixtures::provider(&pool).await;
+        let directory = fixtures::directory().enrolled();
+        let response = sign_in_with(&pool, directory, RIGHT_PASSWORD).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert_eq!(sessions(&pool).await, 0);
         assert_eq!(accounts(&pool).await, 0);
     }

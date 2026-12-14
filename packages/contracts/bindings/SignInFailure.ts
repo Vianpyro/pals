@@ -3,4 +3,4 @@
 /**
  * Why an OpenID sign-in came back to the page with no session, in `?sign-in=`
  */
-export type SignInFailure = "refused" | "expired" | "unavailable";
+export type SignInFailure = "refused" | "expired" | "unavailable" | "not-enrolled";

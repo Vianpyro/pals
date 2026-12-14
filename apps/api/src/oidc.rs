@@ -20,7 +20,7 @@ use sqlx::PgPool;
 use tokio::sync::RwLock;
 
 use super::{
-    accounts::{IdentityKey, Profile, VerifiedIdentity},
+    accounts::{AccountPolicy, Admission, EmailTrust, IdentityKey, Profile, VerifiedIdentity},
     providers::{ConfigError, read_secret},
 };
 
@@ -43,6 +43,8 @@ pub(super) struct OidcConfig {
     redirect_url: String,
     // The only CA trusted for this provider; without it, the system's
     ca_file: Option<PathBuf>,
+    accounts: AccountPolicy,
+    emails: EmailTrust,
 }
 
 pub(super) struct OidcProvider {
@@ -53,6 +55,7 @@ pub(super) struct OidcProvider {
     client_secret: ClientSecret,
     redirect: RedirectUrl,
     http: reqwest::Client,
+    admission: Admission,
     discovered: RwLock<Option<Discovered>>,
 }
 
@@ -71,6 +74,8 @@ pub(super) enum OidcError {
     // No attempt matches: replayed, from another tab, or older than ten minutes
     Expired,
     Unavailable,
+    // Vouched for, but the host opens no account to people no roster names
+    NotEnrolled,
 }
 
 impl OidcError {
@@ -79,6 +84,7 @@ impl OidcError {
             Self::Refused => SignInFailure::Refused,
             Self::Expired => SignInFailure::Expired,
             Self::Unavailable => SignInFailure::Unavailable,
+            Self::NotEnrolled => SignInFailure::NotEnrolled,
         }
     }
 }
@@ -163,6 +169,10 @@ impl OidcProvider {
             label: config.label,
             issuer,
             client_id: ClientId::new(config.client_id),
+            admission: Admission {
+                accounts: config.accounts,
+                emails: config.emails,
+            },
             redirect,
             discovered: RwLock::new(None),
         })
@@ -170,6 +180,16 @@ impl OidcProvider {
 
     pub(super) fn slug(&self) -> &ProviderSlug {
         &self.slug
+    }
+
+    pub(super) fn admission(&self) -> Admission {
+        self.admission
+    }
+
+    #[cfg(test)]
+    pub(super) fn enrolled(mut self) -> Self {
+        self.admission.accounts = AccountPolicy::Enrolled;
+        self
     }
 
     /// How the sign-in page offers it

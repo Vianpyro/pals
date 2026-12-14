@@ -290,6 +290,7 @@ pub(super) async fn repoint(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accounts::{AccountPolicy, Admission, EmailTrust};
     use crate::fixtures::ANCHOR;
     use sqlx::PgPool;
 
@@ -311,6 +312,7 @@ mod tests {
                 bind_password_file = "{}"
                 lockout_budget = 4
                 lockout_window_minutes = 30
+                accounts = "enrolled"
                 {extra}
             "#,
             fixture("unrelated-ca.pem"),
@@ -329,6 +331,8 @@ mod tests {
                 client_secret_file = "{}"
                 redirect_url = "{redirect}"
                 ca_file = "{}"
+                accounts = "open"
+                emails = "authoritative"
             "#,
             fixture("bind-password"),
             fixture("unrelated-ca.pem"),
@@ -392,6 +396,52 @@ mod tests {
                 "{redirect}"
             );
         }
+    }
+
+    #[test]
+    fn oidc_admission_is_read() {
+        let providers = parsed(&dex("dex")).unwrap();
+        let admission = Admission {
+            accounts: AccountPolicy::Open,
+            emails: EmailTrust::Authoritative,
+        };
+        assert_eq!(providers.oidc[0].admission(), admission);
+    }
+
+    #[test]
+    fn ldap_emails_never_vouch() {
+        let providers = parsed(&ldap("dev", "ldaps://ldap:6360", "")).unwrap();
+        let admission = Admission {
+            accounts: AccountPolicy::Enrolled,
+            emails: EmailTrust::Informative,
+        };
+        assert_eq!(providers.ldap.unwrap().admission(), admission);
+    }
+
+    #[test]
+    fn ldap_email_trust_is_refused() {
+        let text = ldap("dev", "ldaps://ldap:6360", r#"emails = "authoritative""#);
+        assert!(matches!(parsed(&text), Err(ConfigError::Syntax(_))));
+    }
+
+    #[test]
+    fn missing_policy_is_refused() {
+        for text in [
+            ldap("dev", "ldaps://ldap:6360", "").replace(r#"accounts = "enrolled""#, ""),
+            dex("dex").replace(r#"accounts = "open""#, ""),
+            dex("dex").replace(r#"emails = "authoritative""#, ""),
+        ] {
+            assert!(
+                matches!(parsed(&text), Err(ConfigError::Syntax(_))),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_policy_is_refused() {
+        let text = dex("dex").replace(r#"accounts = "open""#, r#"accounts = "closed""#);
+        assert!(matches!(parsed(&text), Err(ConfigError::Syntax(_))));
     }
 
     #[test]

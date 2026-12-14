@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH resolved AS (\n                DELETE FROM pending_enrollments\n                WHERE provider = $1 AND email = $2\n                    AND NOT EXISTS (\n                        SELECT FROM identities WHERE provider = $1 AND email = $2 AND account <> $3\n                    )\n                RETURNING space, role\n            ), bound AS (\n                INSERT INTO email_bindings (space, provider, email, account)\n                SELECT space, $1, $2, $3 FROM resolved\n                ON CONFLICT DO NOTHING\n            )\n            INSERT INTO member_roles (space, account, role)\n            SELECT space, $3, role FROM resolved\n            ON CONFLICT DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7370b55820f970fd3d7efb52c67f9e4b01f0e09b24d91f74f096d0033c58e07d"
+}

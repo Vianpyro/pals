@@ -113,6 +113,10 @@ test("an OpenID sign-in that came back refused says so", () => {
     assert.equal(signInFailure("?space=log200-a26&sign-in=refused"), "signIn.providerRefused");
 });
 
+test("a person no roster names is told so", () => {
+    assert.equal(signInFailure("?sign-in=not-enrolled"), "signIn.notEnrolled");
+});
+
 test("an unknown sign-in reason says nothing", () => {
     assert.equal(signInFailure("?sign-in=toString"), undefined);
     assert.equal(signInFailure("?space=log200-a26"), undefined);

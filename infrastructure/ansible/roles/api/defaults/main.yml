@@ -16,4 +16,6 @@
 #     # directory, over the same window. No default: ask the directory's administrators.
 #     lockout_budget: 4
 #     lockout_window_minutes: 30
+#     # open: anyone the directory knows gets an account; enrolled: only people a roster names
+#     accounts: open
 # The bind password stays in the vault: vault_ldap_bind_password

@@ -33,6 +33,8 @@ pub enum SignInFailure {
     Expired,
     /// The provider could not be reached, or answered nonsense
     Unavailable,
+    /// The provider vouched for the person, but no roster names them and the host opens no account
+    NotEnrolled,
 }
 
 impl SignInFailure {
@@ -42,6 +44,7 @@ impl SignInFailure {
             Self::Refused => "refused",
             Self::Expired => "expired",
             Self::Unavailable => "unavailable",
+            Self::NotEnrolled => "not-enrolled",
         }
     }
 }

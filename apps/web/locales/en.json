@@ -12,6 +12,7 @@
   "signIn.providerRefused": "The sign-in was refused.",
   "signIn.expired": "The sign-in took too long or was started elsewhere. Try again.",
   "signIn.providerDown": "The sign-in service does not answer, try again later.",
+  "signIn.notEnrolled": "You are not on any course list yet. Ask your teaching team to add you.",
   "signIn.greeting": "Hello, {name}.",
   "signOut": "Sign out",
 

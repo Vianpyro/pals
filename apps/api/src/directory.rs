@@ -19,7 +19,7 @@ use serde::Deserialize;
 use tokio::time;
 
 use super::{
-    accounts::{IdentityKey, Profile, VerifiedIdentity},
+    accounts::{AccountPolicy, Admission, EmailTrust, IdentityKey, Profile, VerifiedIdentity},
     budget::Budget,
     providers::{ConfigError, read_secret},
 };
@@ -47,6 +47,7 @@ pub(super) struct LdapConfig {
     // Below the failures that make the directory lock an account, within the same window
     lockout_budget: NonZeroU32,
     lockout_window_minutes: NonZeroU32,
+    accounts: AccountPolicy,
 }
 
 // No Debug: it holds the service account's password
@@ -61,6 +62,7 @@ pub(super) struct Directory {
     bind_dn: String,
     bind_password: String,
     budget: Budget,
+    accounts: AccountPolicy,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -88,6 +90,7 @@ impl Directory {
             user_attribute: config.user_attribute,
             bind_dn: config.bind_dn,
             budget: Budget::new(config.lockout_budget, config.lockout_window_minutes),
+            accounts: config.accounts,
         })
     }
 
@@ -97,6 +100,20 @@ impl Directory {
 
     pub(super) fn slug(&self) -> &ProviderSlug {
         &self.slug
+    }
+
+    /// A directory's mail is its data, never a proof to enroll by
+    pub(super) fn admission(&self) -> Admission {
+        Admission {
+            accounts: self.accounts,
+            emails: EmailTrust::Informative,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn enrolled(mut self) -> Self {
+        self.accounts = AccountPolicy::Enrolled;
+        self
     }
 
     /// How the sign-in page offers it
@@ -127,6 +144,7 @@ impl Directory {
             bind_dn: String::new(),
             bind_password: String::new(),
             budget: Budget::new(NonZeroU32::MIN, NonZeroU32::MIN),
+            accounts: AccountPolicy::Open,
         }
     }
 

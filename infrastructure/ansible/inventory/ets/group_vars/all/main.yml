@@ -31,6 +31,8 @@ api_identity:
     # From the ÉTS: fewer failures than make Active Directory lock the account, over the same window
     lockout_budget: null
     lockout_window_minutes: null
+    # open: anyone the directory knows gets an account; enrolled: only people a roster names
+    accounts: open
 
 # From the sizing report (ADR-0039)
 judge_instances: 1

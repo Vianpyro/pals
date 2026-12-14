@@ -12,6 +12,7 @@
   "signIn.providerRefused": "La connexion a été refusée.",
   "signIn.expired": "La connexion a pris trop de temps ou a été ouverte ailleurs. Réessayez.",
   "signIn.providerDown": "Le service de connexion ne répond pas, réessayez plus tard.",
+  "signIn.notEnrolled": "Vous ne figurez encore sur aucune liste de cours. Demandez à l'équipe enseignante de vous ajouter.",
   "signIn.greeting": "Bonjour, {name}.",
   "signOut": "Se déconnecter",
 

@@ -21,6 +21,7 @@ const SIGN_IN_FAILURES = {
     refused: "signIn.providerRefused",
     expired: "signIn.expired",
     unavailable: "signIn.providerDown",
+    "not-enrolled": "signIn.notEnrolled",
 } as const satisfies Record<SignInFailure, Key>;
 
 /** Why an OpenID sign-in came back with no session: the API's `?sign-in=`, if this page knows it */
