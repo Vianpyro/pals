@@ -33,7 +33,11 @@ if [ -n "$last" ]; then
     run git -c user.name='github-actions[bot]' \
       -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
       commit -am "chore(release): v$next"
-    run git push origin HEAD:main
+    if ! run git push origin HEAD:main; then
+      [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$(git rev-parse HEAD~1)" ] || exit 1
+      echo "main moved during the release: the newer commit's CI run releases"
+      exit 0
+    fi
     version=$next
   fi
 fi
