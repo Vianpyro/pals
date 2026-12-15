@@ -58,6 +58,18 @@ test("an OpenID provider signs the student in, back where they were", async ({ p
     await expect(page.getByRole("link", { name: "Se connecter avec Dex" })).toBeVisible();
 });
 
+test("a person a roster lists by email joins the course at their first OpenID sign-in", async ({ page }) => {
+    await page.goto("/?space=log200-a26");
+    await page.getByRole("link", { name: "Se connecter avec Dex" }).click();
+    await page.locator("#login").fill("etudiant4@pals.local");
+    await page.locator("#password").fill("pals-dev");
+    await page.locator("#submit-login").click();
+    await expect(page).toHaveURL(/^https:\/\/localhost\/\?space=log200-a26$/);
+    await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Somme" })).toBeEnabled();
+    await page.getByRole("button", { name: "Se déconnecter" }).click();
+    await expect(page.getByRole("link", { name: "Se connecter avec Dex" })).toBeVisible();
+});
+
 test("an OpenID sign-in that came back expired says so once", async ({ page }) => {
     await page.goto("/?sign-in=expired");
     await expect(page.getByRole("alert")).toHaveText("La connexion a pris trop de temps ou a été ouverte ailleurs. Réessayez.");
