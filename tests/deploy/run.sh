@@ -57,6 +57,17 @@ if awk '/^PLAY RECAP/ {recap = 1; next} recap && NF' "$work/again.log" | grep -v
   exit 1
 fi
 
+offered=$(docker exec pals-test-web curl -sfk https://localhost/api/sessions/providers)
+case "$offered" in
+  *'"directory":{"slug":"local"'*'"openid":[{"slug":"openid"'*) echo "ok    the sign-in page offers the directory and the OpenID provider" ;;
+  *)
+    echo "FAIL  the API offers $offered" >&2
+    exit 1
+    ;;
+esac
+secret=$(docker exec pals-test-web stat -c '%a %U:%G' /etc/pals/secrets/oidc-openid)
+[ "$secret" = "640 root:pals-api" ] || { echo "FAIL  the client secret is $secret, not 640 root:pals-api" >&2; exit 1; }
+
 echo "Creating an offering twice, enrolling a roster, opening the exercise and a session"
 for _ in 1 2; do
   ansible-playbook -i inventory/local create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=local:enseignant1

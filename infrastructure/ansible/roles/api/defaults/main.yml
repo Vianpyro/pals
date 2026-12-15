@@ -18,4 +18,18 @@
 #     lockout_window_minutes: 30
 #     # open: anyone the directory knows gets an account; enrolled: only people a roster names
 #     accounts: open
-# The bind password stays in the vault: vault_ldap_bind_password
+#   # Zero or more OpenID providers; the host declares at least one provider in all
+#   oidc:
+#     - slug: vhome
+#       label: VHome
+#       issuer: https://...     # exactly as the provider's discovery document names itself
+#       client_id: pals         # registered with the redirect URL
+#                               # https://<nginx_server_name>/api/sessions/oidc/<slug>/callback
+#       # Only for a provider behind a private CA, PEM; without it, the system's CAs
+#       # ca_certificate: |
+#       accounts: open
+#       # authoritative: a roster may enroll by this provider's verified email, only if verified
+#       # means the person controls the mailbox; informative otherwise
+#       emails: informative
+# The bind password stays in the vault: vault_ldap_bind_password; each client secret too, under
+# its slug: vault_oidc_client_secrets: {vhome: ...}

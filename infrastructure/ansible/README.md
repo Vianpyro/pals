@@ -39,6 +39,7 @@ The dev container works. Otherwise, a Linux machine with:
    - the courses, each at a tag or commit of its content repository;
    - the server name;
    - the directory, under `api_identity.ldap`: an `ldaps://` URL without a path, and the CA that signs the directory's certificate, which is the only one the API trusts (ADR-0017). Its `slug` (`ets`) names it in the database: the first start pins it to `{url}/{base_dn}`, and a later run that changes either is refused (ADR-0057). `lockout_budget` and `lockout_window_minutes` have no default: ask the ÉTS how many failures make Active Directory lock an account, and within what window, then set fewer failures over the same window. The API stops asking the directory once an identifier has spent them; `accounts` is `open` (anyone the directory knows gets an account, as at the ÉTS) or `enrolled` (only people a roster names);
+   - on a host other than the ÉTS, OpenID providers under `api_identity.oidc`, instead of the directory or beside it (see `roles/api/defaults/main.yml`). Register PALS with each provider as a confidential client whose redirect URI is `https://<server name>/api/sessions/oidc/<slug>/callback`; the `issuer` is the provider's exactly as its discovery document names it, pinned by the slug like the directory's URL. `emails` is `authoritative` only if the provider's verified email means the person controls that mailbox: a roster may then enroll people by email; otherwise `informative`. `ca_certificate` only for a provider behind a private CA;
    - optionally, `nginx_sign_in_rate` and `nginx_sign_in_burst` (`2r/s` and `120` by default): the sign-in attempts nginx lets through per address. Students in a lab sign in from behind one NAT, so the burst covers a whole class.
 3. Create the vault. Use passwords without URL characters, for example from `openssl rand -hex 32`:
 
@@ -51,7 +52,9 @@ The dev container works. Otherwise, a Linux machine with:
    vault_database_api_password: ...
    vault_database_judge_password: ...
    vault_database_metrics_password: ...
-   vault_ldap_bind_password: ...
+   vault_ldap_bind_password: ...      # with a directory
+   vault_oidc_client_secrets:         # with OpenID providers, under each slug
+     vhome: ...
    # PEM, when nginx_tls_source is files
    nginx_tls_certificate: |
      -----BEGIN CERTIFICATE-----

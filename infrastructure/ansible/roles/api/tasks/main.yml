@@ -1,11 +1,18 @@
 ---
 # Stateless (ADR-0010): any web VM serves any student, the database holds everything
 
-# A password must never cross the network in clear (ADR-0017)
-- name: Check the identity providers
+- name: Check that the host declares an identity provider
   ansible.builtin.assert:
     that:
-      - api_identity is defined and api_identity.ldap is defined
+      - api_identity is defined
+      - api_identity.ldap is defined or api_identity.oidc | default([]) | length > 0
+    fail_msg: Set api_identity.ldap, api_identity.oidc, or both
+
+# A password must never cross the network in clear (ADR-0017)
+- name: Check the directory
+  when: api_identity.ldap is defined
+  ansible.builtin.assert:
+    that:
       - api_identity.ldap.slug is defined and api_identity.ldap.slug is match('^[a-z0-9-]+$')
       - api_identity.ldap.label is defined and api_identity.ldap.label | length in range(1, 65)
       - api_identity.ldap.url is defined and api_identity.ldap.url is match('ldaps://[^/]+$')
@@ -21,6 +28,26 @@
       Set api_identity.ldap (slug, label as the sign-in page shows it, url as ldaps://host[:port]
       without a path, base_dn, user_attribute, bind_dn, ca_certificate as PEM, lockout_budget and
       lockout_window_minutes below the directory's lockout, accounts as open or enrolled) and vault_ldap_bind_password
+
+- name: Check the OpenID providers
+  ansible.builtin.assert:
+    that:
+      - item.slug is defined and item.slug is match('^[a-z0-9-]+$')
+      - item.label is defined and item.label | length in range(1, 65)
+      - item.issuer is defined and item.issuer is match('https://')
+      - item.client_id is defined and item.client_id | length > 0
+      - item.ca_certificate is not defined or 'BEGIN CERTIFICATE' in item.ca_certificate
+      - item.accounts | default('') in ['open', 'enrolled']
+      - item.emails | default('') in ['authoritative', 'informative']
+      - (vault_oidc_client_secrets | default({}))[item.slug] | default('') | length > 0
+      - nginx_server_name | length > 0
+    fail_msg: >-
+      Set each of api_identity.oidc with slug, label, issuer as https://, client_id, accounts as open or
+      enrolled, emails as authoritative or informative (ca_certificate only for a private CA), its client
+      secret in vault_oidc_client_secrets under its slug, and nginx_server_name for its redirect URL
+  loop: "{{ api_identity.oidc | default([]) }}"
+  loop_control:
+    label: "{{ item.slug | default('?') }}"
 
 - name: Create the API's user
   ansible.builtin.user:
@@ -38,10 +65,22 @@
 
 # Pinned: the API trusts this CA for the directory, and no other (ADR-0017)
 - name: Install the directory's CA
+  when: api_identity.ldap is defined
   ansible.builtin.copy:
     content: "{{ api_identity.ldap.ca_certificate }}"
     dest: "{{ pals_config }}/ldap-ca.pem"
     mode: "0644"
+  notify: Restart the API
+
+# Only for a provider behind a private CA; the others are checked against the system's
+- name: Install the OpenID providers' CAs
+  ansible.builtin.copy:
+    content: "{{ item.ca_certificate }}"
+    dest: "{{ pals_config }}/oidc-{{ item.slug }}-ca.pem"
+    mode: "0644"
+  loop: "{{ api_identity.oidc | default([]) | selectattr('ca_certificate', 'defined') }}"
+  loop_control:
+    label: "{{ item.slug }}"
   notify: Restart the API
 
 - name: Create the API's secrets directory
@@ -53,6 +92,7 @@
     mode: "0750"
 
 - name: Install the directory's bind password
+  when: api_identity.ldap is defined
   ansible.builtin.copy:
     content: "{{ vault_ldap_bind_password }}"
     dest: "{{ pals_config }}/secrets/ldap-bind-password"
@@ -60,6 +100,44 @@
     group: pals-api
     mode: "0640"
   no_log: true
+  notify: Restart the API
+
+- name: Install the OpenID providers' client secrets
+  ansible.builtin.copy:
+    content: "{{ vault_oidc_client_secrets[item.slug] }}"
+    dest: "{{ pals_config }}/secrets/oidc-{{ item.slug }}"
+    owner: root
+    group: pals-api
+    mode: "0640"
+  loop: "{{ api_identity.oidc | default([]) }}"
+  loop_control:
+    label: "{{ item.slug }}"
+  no_log: true
+  notify: Restart the API
+
+# A provider the inventory no longer declares leaves neither its secret nor its CA behind
+- name: Find the identity files on the VM
+  ansible.builtin.find:
+    paths: ["{{ pals_config }}", "{{ pals_config }}/secrets"]
+    patterns: ["ldap-ca.pem", "ldap-bind-password", "oidc-*"]
+  register: api_identity_files
+
+# Each file name is unique across both directories
+- name: Remove the files of providers no longer declared
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ api_identity_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: item.path | basename not in api_identity_kept
+  vars:
+    api_oidc: "{{ api_identity.oidc | default([]) }}"
+    api_identity_kept: >-
+      {{ (['ldap-ca.pem', 'ldap-bind-password'] if api_identity.ldap is defined else [])
+         + (api_oidc | map(attribute='slug') | map('regex_replace', '^', 'oidc-') | list)
+         + (api_oidc | selectattr('ca_certificate', 'defined') | map(attribute='slug')
+            | map('regex_replace', '$', '-ca.pem') | map('regex_replace', '^', 'oidc-') | list) }}
   notify: Restart the API
 
 - name: Declare the identity providers
