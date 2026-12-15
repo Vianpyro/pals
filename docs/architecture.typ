@@ -166,6 +166,7 @@ The courses to serve differ in language, question format and activity mode. The 
   [Enrollment source], [#ext("lti")[LTI 1.3], CSV import (#adr("0012"))],
   [Isolation backend], [#ext("gvisor")[gVisor], #ext("firecracker")[Firecracker]],
   [Statement renderer], [Markdown, #ext("typst")[Typst], with #ext("mermaid")[Mermaid] in both (#adr("0016"))],
+  [Teaching workflow], [Submission analysis, memory report, end-of-activity review, custom exports (#adr("0058"))],
 )
 
 An exam or an assignment is a list of items of any type combined with a mode. A course is an offering and a content repository, with no code of its own. Component boundaries (the API does not import the judge, the core imports no implementation) are checked by an architecture test in CI.
@@ -1024,6 +1025,30 @@ Adding an exercise should ideally be mainly a configuration and content operatio
 The architecture must therefore favor a declarative model.
 
 The assessment engine interprets the exercise data and selects the runtime matching the requested language.
+
+== Teaching-team workflows <arch-teaching-team-workflows>
+
+Around the judging, teaching teams repeat work by hand on exported data: analysing submissions for style or memory errors, reviewing an activity once it closes, shaping exports for a course's own tools. Built into the core, each would be a special case for one course.
+
+#decision(id: "ADR-0058")[
+  A workflow is course content: a TOML file in a source of the space, with a published schema, that a holder of `manage_workflows` enables in the space. An event from a closed list (`submission.judged`, `activity.opened`, `activity.closed`, `schedule`, `manual`) starts steps run in order, each an action from a closed catalog of the core. Author scripts run as deferred jobs in the judge's sandbox, at the lowest priority and charged to the space, without network, secret or database. A run never reads more than the person who enabled it could.
+]
+
+A workflow proposes and never decides. It writes reports and notes for the staff, exports, and grade adjustment proposals; it never writes a verdict or a grade. An adjustment counts only once a holder of `adjust_grades` accepts it, within a bound set by the activation, and is added after the grading rule, the result clamped to [0, 100]. No workflow emits an event, so none can start another. Integrations with outside services are left to a later decision.
+
+#mermaid(
+  "
+  flowchart LR
+    E[Event of the space] --> S1[Native action]
+    S1 --> S2[Author script<br/>in the sandbox]
+    S2 --> R[Staff report, note, export]
+    S2 --> P[Adjustment proposal]
+    P --> H{Holder of<br/>adjust_grades}
+    H -->|accepts| G[Grade = rule + adjustments]
+    H -->|rejects| X[No effect]
+  ",
+  document-context: true,
+)
 
 = Content lifecycle <arch-content-lifecycle>
 
