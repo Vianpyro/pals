@@ -11,15 +11,15 @@ root=$PWD
 ubuntu=${1:-26.04}
 network=pals-test
 hosts=(pals-test-web pals-test-judge pals-test-db pals-test-monitoring)
-# Not /tmp: a file the containers' root leaves there would block the next run (dev container)
-work=$(mktemp -d "$HOME/pals-deploy.XXXXXX")
 
 cleanup() {
   docker rm --force --volumes "${hosts[@]}" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
-  rm -rf "$work"
+  rm -rf "${work:-}"
 }
 cleanup
+# Not /tmp: a file the containers' root leaves there would block the next run (dev container)
+work=$(mktemp -d "$HOME/pals-deploy.XXXXXX")
 [ -n "${KEEP:-}" ] || trap cleanup EXIT
 
 echo "Building the images, as images.yml does"
