@@ -3,9 +3,13 @@
 nginx_server_name: localhost
 # Where the certificate comes from, still to decide with the ÉTS (architecture, TLS):
 #   files        nginx_tls_certificate and nginx_tls_certificate_key, PEM, from the vault
-#   self-signed  generated on the VM, for the local inventory only
+#   self-signed  generated on the VM: the local inventory, or behind a host's reverse proxy that
+#                presents the public certificate (nginx_trusted_proxies)
 nginx_tls_source: files
 # Sign-in attempts per address (ADR-0057): a lab signs in at once from behind one NAT, so the burst
 # covers a full class; the API's budgets per identifier stop guessing
+# The reverse proxies in front of nginx, as addresses or CIDRs, when the host has one: their
+# X-Forwarded-For names the client the limits and the API count. Empty: clients connect directly.
+nginx_trusted_proxies: []
 nginx_sign_in_rate: 2r/s
 nginx_sign_in_burst: 120

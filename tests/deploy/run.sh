@@ -110,6 +110,19 @@ case "$statuses" in
     ;;
 esac
 
+# Through a trusted proxy, each client it forwards has its own limit
+statuses=$(for client in 1 2 3 4; do
+  docker exec pals-test-web curl -sk -o /dev/null -w '%{http_code} ' -X POST \
+    -H "X-Forwarded-For: 198.51.100.$client" https://localhost/api/sessions
+done)
+case "$statuses" in
+  *429*)
+    echo "FAIL  nginx counted the clients a trusted proxy forwards as one: $statuses" >&2
+    exit 1
+    ;;
+  *) echo "ok    nginx limits each client a trusted proxy forwards: $statuses" ;;
+esac
+
 # A backup nobody restored is not a backup: tonight's dump, restored apart, holds the same rows
 echo "Restoring the nightly backup into a scratch database"
 docker exec pals-test-db systemctl start pals-backup.service

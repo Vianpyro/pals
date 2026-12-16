@@ -18,6 +18,8 @@ nginx_tls_source: self-signed
 # Low, so that the deploy test sees nginx refuse a burst
 nginx_sign_in_rate: 1r/m
 nginx_sign_in_burst: 2
+# The test's curl stands for the host's reverse proxy
+nginx_trusted_proxies: [127.0.0.1, "::1"]
 
 # Never reached: the test opens a session in the database instead of signing in
 api_identity:
