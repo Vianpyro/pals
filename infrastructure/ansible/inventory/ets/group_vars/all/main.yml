@@ -12,6 +12,7 @@ pals_courses: []
 #  - id: log200
 #    repository: git@github.com:<owner>/<log200-content>.git
 #    version: <tag or commit>
+#    path: <directory>               # only when the content is not at the top of the repository
 
 # From the ÉTS: the name students type, and where its certificate comes from (README)
 nginx_server_name: ""

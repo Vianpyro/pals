@@ -37,9 +37,11 @@ for host in "${hosts[@]}"; do
     -v /var/lib/docker -v /var/lib/containerd "pals-test-vm:$ubuntu" >/dev/null
 done
 
+# The content in a subdirectory, as a course repository that holds more than PALS's content
 echo "Making the course's content repository"
 git init -q -b main "$work/content"
-cp -r examples/content/. "$work/content"
+mkdir "$work/content/pals"
+cp -r examples/content/. "$work/content/pals"
 git -C "$work/content" add --all
 git -C "$work/content" -c user.name=test -c user.email=test@example.invalid commit -q -m "LOG200 content"
 export PALS_TEST_CONTENT=$work/content

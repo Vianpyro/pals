@@ -9,6 +9,13 @@
     force: true
   register: artifacts_fetched
 
+- name: Find the content tree of {{ artifacts_course.id }}
+  ansible.builtin.command:
+    argv: [git, -C, "{{ artifacts_checkout }}", rev-parse, "{{ artifacts_fetched.after }}:{{ artifacts_root }}"]
+  register: artifacts_tree
+  changed_when: false
+  check_mode: false
+
 - name: Create the archives directory
   ansible.builtin.file:
     path: "{{ pals_artifacts }}/archives"
@@ -18,14 +25,14 @@
 # The judges get the raw tree, hidden tests included, as one archive per revision
 - name: Archive the content of {{ artifacts_course.id }}
   ansible.builtin.command:
-    argv: [git, -C, "{{ artifacts_checkout }}", archive, --format=tar.gz, -o, "{{ artifacts_archive }}", "{{ artifacts_fetched.after }}"]
+    argv: [git, -C, "{{ artifacts_checkout }}", archive, --format=tar.gz, -o, "{{ artifacts_archive }}", "{{ artifacts_tree.stdout }}"]
     creates: "{{ artifacts_archive }}"
 
 # Named by the hash of what it holds: publishing the same content again writes nothing new.
 # Also in check mode, where drift.sh needs the name to find the release on the judges.
 - name: Publish the release of {{ artifacts_course.id }}
   ansible.builtin.command:
-    argv: ["{{ artifacts_dirs.publisher }}/publisher", "{{ artifacts_checkout }}", "{{ artifacts_published }}"]
+    argv: ["{{ artifacts_dirs.publisher }}/publisher", "{{ artifacts_checkout }}/{{ artifacts_root }}", "{{ artifacts_published }}"]
   register: artifacts_released
   changed_when: false
   check_mode: false

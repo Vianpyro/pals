@@ -12,6 +12,7 @@ pals_courses:
   - id: log200
     repository: "{{ lookup('ansible.builtin.env', 'PALS_TEST_CONTENT') }}"
     version: main
+    path: pals
 
 nginx_server_name: localhost
 nginx_tls_source: self-signed
