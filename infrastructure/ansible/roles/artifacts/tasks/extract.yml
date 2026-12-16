@@ -41,10 +41,11 @@
   check_mode: false
   when: pals_verify_attestation
 
-# Into a partial directory first: a run stopped halfway leaves nothing a later run would trust
+# Into a partial directory first: a run stopped halfway leaves nothing a later run would trust.
+# POSIX sh: the operator's machine may have no /bin/bash (NixOS)
 - name: Extract the files of {{ artifacts_app }}
   ansible.builtin.shell: |
-    set -euo pipefail
+    set -eu
     rm -rf "{{ artifacts_dir }}.partial"
     mkdir -p "{{ artifacts_dir }}.partial"
     container=$(docker create "{{ artifacts_reference }}" none)
@@ -52,7 +53,6 @@
     docker cp "$container:/." "{{ artifacts_dir }}.partial"
     mv "{{ artifacts_dir }}.partial" "{{ artifacts_dir }}"
   args:
-    executable: /bin/bash
     creates: "{{ artifacts_dir }}"
   vars:
     # What was verified is what is extracted
