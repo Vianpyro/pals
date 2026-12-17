@@ -9,6 +9,9 @@
       # The deb822 repositories of the gvisor and postgresql roles
       - python3-debian
       - ufw
+      # Ansible's temporary files reach an unprivileged become_user (postgres) through ACLs when it
+      # connects as an ordinary account; Ubuntu's cloud images lack setfacl
+      - acl
     update_cache: true
     cache_valid_time: 3600
   # Ubuntu's mirrors serve lists that disagree with their index while they sync, for minutes:
