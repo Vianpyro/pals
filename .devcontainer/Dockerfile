@@ -22,11 +22,6 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends runsc \
     && rm -rf /var/lib/apt/lists/*
 
-# Read by the dockerd that the docker-in-docker feature starts: the host's Docker
-# Desktop cannot be given runsc, the inner daemon can.
-RUN mkdir -p /etc/docker \
-    && printf '{"runtimes":{"runsc":{"path":"/usr/bin/runsc"}}}\n' > /etc/docker/daemon.json
-
 RUN curl -fsSL "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-x86_64-unknown-linux-musl.tar.xz" \
     | tar -xJ --strip-components=1 -C /usr/local/bin typst-x86_64-unknown-linux-musl/typst
 

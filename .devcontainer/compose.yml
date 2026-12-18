@@ -4,7 +4,17 @@ name: pals
 services:
   dev:
     build: .
-    entrypoint: ["/usr/local/share/docker-init.sh"]
+    # Configures the dockerd that the docker-in-docker feature starts. runsc: the host's Docker
+    # Desktop cannot be given it, the inner daemon can. The MTU of this container's network: at
+    # 1500 under a host network's smaller one, large downloads in nested builds stall.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mkdir -p /etc/docker
+        printf '{"mtu":%s,"runtimes":{"runsc":{"path":"/usr/bin/runsc"}}}\n' "$$(cat /sys/class/net/eth0/mtu)" > /etc/docker/daemon.json
+        exec /usr/local/share/docker-init.sh "$$@"
+      - docker-init
     command: sleep infinity
     volumes:
       - ..:/workspaces/PALS:cached
