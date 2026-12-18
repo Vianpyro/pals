@@ -4,6 +4,8 @@
 # Rerunning it changes nothing. The plays run in this order on purpose: the database before
 # the API migrates it, the migration before a judge built for the new schema starts, and every
 # release on the judges before a web host offers it.
+# Each play runs the handlers its tasks notified even when a later task fails: the next run sees
+# nothing changed, and would never notify them again.
 
 - name: The operator's machine verifies the images and publishes the courses
   hosts: localhost
@@ -15,6 +17,7 @@
 - name: Every VM gets the base system, its firewall and its exporter
   hosts: all
   become: true
+  force_handlers: true
   roles:
     - common
     - node_exporter
@@ -22,12 +25,14 @@
 - name: Database hosts keep the queue and every record
   hosts: db
   become: true
+  force_handlers: true
   roles:
     - postgresql
 
 - name: Web hosts serve the page and run the API
   hosts: web
   become: true
+  force_handlers: true
   roles:
     - nginx
     - content
@@ -36,6 +41,7 @@
 - name: Judge hosts run submissions in gVisor
   hosts: judge
   become: true
+  force_handlers: true
   roles:
     - docker
     - gvisor
@@ -51,6 +57,7 @@
 - name: Monitoring hosts watch the others (ADR-0019)
   hosts: monitoring
   become: true
+  force_handlers: true
   roles:
     - monitoring
 
@@ -59,6 +66,7 @@
 - name: Every host switches to the new releases
   hosts: web:judge
   become: true
+  force_handlers: true
   tasks:
     - name: Switch the release pointers
       ansible.builtin.include_role:
