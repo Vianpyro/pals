@@ -39,9 +39,14 @@
   roles:
     - docker
     - gvisor
-    # Before content, which gives its hidden tests to the judge's group
     - judge
     - content
+  tasks:
+    # After the judge role, whose group owns them
+    - name: Give the judges their hidden tests
+      ansible.builtin.include_role:
+        name: content
+        tasks_from: hidden
 
 - name: Monitoring hosts watch the others (ADR-0019)
   hosts: monitoring

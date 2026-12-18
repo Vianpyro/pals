@@ -1,15 +1,8 @@
 ---
 # Publishing needs no restart: the API reads the current release on each request, the judge the
 # release of each job (ADR-0005, ADR-0044). The artifacts role published everything on the
-# operator's machine; switch.yml moves the pointer once every host holds the new releases.
-
-- name: Copy the raw content to the judges
-  ansible.builtin.include_tasks: raw.yml
-  loop: "{{ pals_publications | dict2items }}"
-  loop_control:
-    loop_var: content_course
-    label: "{{ content_course.key }}"
-  when: inventory_hostname in groups['judge']
+# operator's machine; hidden.yml gives the judges their hidden tests; switch.yml moves the
+# pointer once every host holds the new releases.
 
 - name: Copy the releases
   ansible.builtin.include_tasks: releases.yml
