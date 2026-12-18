@@ -7,11 +7,11 @@
 
 === Context
 
-The content format grew one ADR at a time: `exercise.json` from #ext("ctester")[CTester], numbered `.in`/`.out` pairs in `assessment/visible/` and `assessment/hidden/`, unit tests per pack (#adr("0045")), a stub (#adr("0047")), checkers (#adr("0032")), measurement inputs from a generator (#adr("0007")), and non-code items in a second shape, `bank/<id>.json` (#adr("0015")). Activities meanwhile are TOML with a published schema (#adr("0044")).
+The content format grew one ADR at a time. It now has `exercise.json` from #ext("ctester")[CTester], numbered `.in`/`.out` pairs in `assessment/visible/` and `assessment/hidden/`, unit tests per pack (#adr("0045")), a stub (#adr("0047")), checkers (#adr("0032")), measurement inputs from a generator (#adr("0007")), and non-code items in a second shape, `bank/<id>.json` (#adr("0015")). Activities meanwhile are TOML with a published schema (#adr("0044")).
 
-The format must last. It must express programming exercises in the manner of #ext("leetcode")[LeetCode] and #ext("codingame")[CodinGame] and the #course("LOG200") contest first, then networking (sockets, a protocol against a peer, addressing, trace analysis), mathematics (programs, numerical and symbolic answers, written proofs, #ext("lean")[Lean] proofs), parallel and distributed programming, and tests of performance beside visible and hidden ones. Instructors will mostly write and migrate their exercises with AI agents: the format must have one canonical form, a published schema, and offline diagnostics that an agent can fix alone.
+The format must last. It must express programming exercises in the manner of #ext("leetcode")[LeetCode] and #ext("codingame")[CodinGame] and the #course("LOG200") contest first, then networking (sockets, a protocol against a peer, addressing, trace analysis), mathematics (programs, numerical and symbolic answers, written proofs, #ext("lean")[Lean] proofs), parallel and distributed programming, and tests of performance beside visible and hidden ones. Instructors will mostly write and migrate their exercises with AI agents, so the format must have one canonical form, a published schema, and offline diagnostics that an agent can fix alone.
 
-CodinGame's contribution form is the authoring model: a title, a statement split into story, input, output and constraints, named test cases each paired with a hidden validator, a reference solution and a stub. Its gaps are known: no tolerance or checker, no generated inputs, no performance test, one language per statement.
+CodinGame's contribution form is the authoring model. It has a title, a statement split into story, input, output and constraints, named test cases each paired with a hidden validator, a reference solution and a stub. Its gaps are known too. It has no tolerance or checker, no generated inputs and no performance test, and a statement has only one language.
 
 === Options considered
 
@@ -28,7 +28,7 @@ CodinGame's contribution form is the authoring model: a title, a statement split
 
 ==== Shape
 
-*Every item is a directory*, `exercises/<id>/`, whatever its family: code, choice, numerical, math expression, essay. `bank/` disappears. An item's manifest names its family; a multiple-choice question is a manifest and a statement.
+*Every item is a directory*, `exercises/<id>/`, whatever its family (code, choice, numerical, math expression, essay), and `bank/` disappears. An item's manifest names its family, so a multiple-choice question is just a manifest and a statement.
 
 ```text
 course.toml                    locale, tags, languages and libraries (ADR-0046)
@@ -47,13 +47,13 @@ exercises/<id>/
     └── <pack>/visible|hidden/ unit tests (ADR-0045), each with cases.toml
 ```
 
-*A pack is always named by a directory*: `public/<pack>/`, `solution/<pack>/`, `generators/<name>/<pack>/`, `checkers/<name>/<pack>/`. The pack's `source` is the entry point of an author program, as it is of a submission (#adr("0041")).
+A pack is always named by a directory, as in `public/<pack>/`, `solution/<pack>/`, `generators/<name>/<pack>/` and `checkers/<name>/<pack>/`. The pack's `source` is the entry point of an author program, as it is of a submission (#adr("0041")).
 
-*Each directory is mounted only in the sandbox that runs it.* The student's sandbox receives the case it runs; the reference's, `solution/`; a generator's, its own directory; a checker's, its own directory and the case. A student's code can therefore never read the reference, a generator or a checker. This refines the "`assessment/` subtree" of #adr("0023").
+*Each directory is mounted only in the sandbox that runs it.* The student's sandbox receives the case it runs and the reference's sandbox receives `solution/`. A generator's sandbox receives its own directory, and a checker's receives its own directory and the case. A student's code can therefore never read the reference, a generator or a checker. This refines the "`assessment/` subtree" of #adr("0023").
 
 ==== Manifest
 
-*`exercise.toml`, TOML with a published JSON Schema*, as activities are (#adr("0044")). Unknown fields are refused; `validate` runs offline and reports the file, line and column of every error, all at once.
+The manifest is `exercise.toml`, TOML with a published JSON Schema, as activities are (#adr("0044")). Unknown fields are refused. `validate` runs offline and reports every error at once, each with its file, line and column.
 
 ```toml
 title = "Trace of a square matrix"
@@ -66,15 +66,15 @@ time_ms = 1000
 memory_mib = 256
 ```
 
-*The family is exactly one table*: `[code]`, and later `[choice]`, `[numerical]`, `[math]`, `[essay]`… Each table accepts only its family's fields, so a choice item with a time limit cannot be written. Only `[code]` is implemented, and `[game]` is defined by #adr("0054"); the other families of #adr("0015") are reserved names that `validate` refuses as "not yet supported". Their private parts will live in `assessment/`, with their family's schema.
+*The family is exactly one table*: `[code]`, and later `[choice]`, `[numerical]`, `[math]`, `[essay]`… Each table accepts only its family's fields, so a choice item with a time limit cannot be written. Only `[code]` is implemented, and `[game]` is defined by #adr("0054"). The other families of #adr("0015") are reserved names that `validate` refuses as "not yet supported", and their private parts will live in `assessment/`, with their family's schema.
 
-*The `[code]` table* holds the existing exercise settings: `compare`, `visible_cases`, `time_ms`, `memory_mib`, `languages` and `libraries` (#adr("0046")), `files` (#adr("0041")), `cpus` and `runs` (#adr("0036")), and `network = "none" | "loopback"` (#adr("0013")), where `loopback` is reserved. Limits stay capped by the pack. `time_ms` goes from 1000 to 10000, the default, for each case or unit test; neither the compilation nor the start of the sandbox counts. `memory_mib` is refused as "not yet supported" until the judge applies it. The runner is still inferred from the files (#adr("0045")); no field names it.
+The `[code]` table holds the existing exercise settings: `compare`, `visible_cases`, `time_ms`, `memory_mib`, `languages` and `libraries` (#adr("0046")), `files` (#adr("0041")), `cpus` and `runs` (#adr("0036")), and `network = "none" | "loopback"` (#adr("0013")), where `loopback` is reserved. Limits stay capped by the pack. `time_ms` goes from 1000 to 10000, the default, for each case or unit test, and neither the compilation nor the start of the sandbox counts against it. `memory_mib` is refused as "not yet supported" until the judge applies it. The runner is still inferred from the files (#adr("0045")), and no field names it.
 
-*Tags are a vocabulary of the course.* `course.toml` declares every tag with its title; an exercise that names an unknown tag is refused, which catches an agent's typing mistakes. Pools of #adr("0015") draw by these tags.
+Tags are a vocabulary of the course. `course.toml` declares every tag with its title, and an exercise that names an unknown tag is refused, which catches an agent's typing mistakes. Pools of #adr("0015") draw by these tags.
 
 ==== Test cases
 
-*A case is declared in the `cases.toml` of its visibility directory.* `assessment/visible/cases.toml` and `assessment/hidden/cases.toml` each hold an ordered list; visibility is the directory, never a field, so the projection publishes `visible/` and filters no field (#adr("0005")). The titles and generator arguments of hidden cases never reach a projected file.
+*A case is declared in the `cases.toml` of its visibility directory.* `assessment/visible/cases.toml` and `assessment/hidden/cases.toml` each hold an ordered list. Visibility is the directory and never a field, so the projection publishes `visible/` and has no field to filter (#adr("0005")). The titles and generator arguments of hidden cases never reach a projected file.
 
 ```toml
 # assessment/visible/cases.toml
@@ -99,50 +99,50 @@ group = "scale"
 generate = { by = "big", args = ["100000"], seed = 7 }
 ```
 
-- *Names.* A `name` is an identifier (`Id`), unique in the exercise, visible and hidden together; for unit tests, unique in the pack. Verdicts are kept by name (#adr("0033")).
-- *Titles.* `title` is optional: it is the text shown for the case, chosen by the instructor. Without one, a case is shown by its number, "Test 2", and a unit test by its function name. A hidden title is shown to staff only.
-- *Data.* A literal case's data are `<name>.in` and `<name>.out` beside its `cases.toml`, in bytes, so any input fits. A generated case has no file.
-- *Order.* The list's order is the order of the run and of the display; nothing depends on file names.
+- *Names.* A `name` is an identifier (`Id`), unique in the exercise across visible and hidden cases, and unique in the pack for unit tests. Verdicts are kept by name (#adr("0033")).
+- *Titles.* `title` is optional. It is the text shown for the case, chosen by the instructor. Without one, a case is shown by its number ("Test 2") and a unit test by its function name. A hidden title is shown to staff only.
+- *Data.* A literal case's data are `<name>.in` and `<name>.out` beside its `cases.toml`, stored as bytes so that any input fits. A generated case has no file.
+- *Order.* The list's order is the order of the run and of the display, and nothing depends on file names.
 - *Both directions are checked.* Every data file is declared and every declaration has its data. A file left over, a `.in` without `.out`, or a name used twice is refused with its file and line.
 - *Unit tests.* A unit-test exercise declares its tests the same way, in `assessment/<pack>/visible|hidden/cases.toml`, where `name = "trace_single"` declares `void test_trace_single(void)`. The publisher still finds the tests in the source (#adr("0045")), refuses a test that is not declared or a declaration without its test, and runs them in the order of `cases.toml`.
 
-*What visible cases are for is a setting*, `visible_cases = "examples" | "graded"`, `examples` by default:
+What visible cases are for is a setting, `visible_cases = "examples" | "graded"`, with `examples` as the default:
 
-- `examples`, as CodinGame: visible cases weigh nothing in the grade, and each one is validated by at least one hidden case that names it in `validates`. A validator whose input is identical to its visible case's is refused. Hidden cases that validate nothing are allowed.
-- `graded`, as #adr("0033"): every case has a `weight`, 1 by default, and `validates` is refused.
+- `examples`, as in CodinGame. Visible cases weigh nothing in the grade, and each one is validated by at least one hidden case that names it in `validates`. A validator whose input is identical to its visible case's is refused. Hidden cases that validate nothing are allowed.
+- `graded`, as in #adr("0033"). Every case has a `weight`, 1 by default, and `validates` is refused.
 
-In `examples`, a `weight` or a `group` on a visible case is refused. Groups score all or nothing (#adr("0033")); a group is declared in one `cases.toml` and holds cases of that file only. What a check shows of hidden cases does not change (#adr("0040")).
+In `examples`, a `weight` or a `group` on a visible case is refused. Groups score all or nothing (#adr("0033")), and a group is declared in one `cases.toml` and holds cases of that file only. What a check shows of hidden cases does not change (#adr("0040")).
 
 ==== Comparison
 
-*`compare` is chosen from a catalog*, for the whole exercise:
+`compare` is chosen from a catalog, once for the whole exercise:
 
 #table(
   columns: (4.6cm, 1fr),
   stroke: 0.5pt,
   [*Value*], [*Meaning*],
-  [`"lines"` (default)], [Line by line, trailing spaces and final newlines ignored: the judge's current rule.],
+  [`"lines"` (default)], [Line by line, trailing spaces and final newlines ignored (the judge's current rule).],
   [`"tokens"`], [Sequences of tokens separated by any whitespace.],
   [`"unordered-lines"`], [The same multiset of lines.],
   [`{ real = { absolute = 1e-6, relative = 1e-9 } }`], [Tokens; a numeric token matches within either tolerance, any other token exactly.],
   [`{ checker = "<name>" }`], [The checker `checkers/<name>/` of the course (#adr("0032")): several valid answers, a property of the output.],
 )
 
-*Checkers belong to the course*, at the root of its content repository, and are named by identifier, never by path. A checker is generic by nature; one copy per exercise would multiply the author code to audit. A change to a checker proves again every exercise that uses it. A comparison that the catalog lacks and that several courses need is added to the catalog, not written as a checker in each.
+Checkers belong to the course. They sit at the root of its content repository and are named by identifier, never by path. A checker is generic by nature, and one copy per exercise would multiply the author code to audit. A change to a checker proves again every exercise that uses it. A comparison that the catalog lacks and that several courses need is added to the catalog, not written as a checker in each.
 
 ==== Inputs from generators
 
-*A generated case runs an author program at publication.* `generate = { by, args, seed }` names `generators/<by>/`, which receives the seed then `args` as arguments and writes the case's input on its standard output. It runs in its pack's sandbox, as a deferred job charged to the offering (#adr("0023")). It runs twice, and different outputs refuse the publication. The reference then gives the expected output. Generated inputs and outputs are kept in a private, content-addressed artifact of the release, beside the content repository that the judge reads (#adr("0005")), and are generated again only when the generator, its arguments or its seed change. The size limit of a case file applies to them.
+A generated case runs an author program at publication. `generate = { by, args, seed }` names `generators/<by>/`, which receives the seed and then `args` as arguments, and writes the case's input on its standard output. The generator runs in its pack's sandbox as a deferred job charged to the offering (#adr("0023")). It runs twice, and if the two outputs differ the publication is refused. The reference then produces the expected output. Generated inputs and outputs are kept in a private, content-addressed artifact of the release, beside the content repository that the judge reads (#adr("0005")), and are generated again only when the generator, its arguments or its seed change. The size limit of a case file applies to them.
 
-*Expected outputs of literal cases are always written down.* `validate --fix` writes a missing `.out` from the reference; a `.out` is never derived silently at publication, so a reviewer sees every expected output in the diff.
+Expected outputs of literal cases are always written down. `validate --fix` writes a missing `.out` from the reference, but a `.out` is never derived silently at publication, so a reviewer sees every expected output in the diff.
 
 ==== Reference solution
 
-*Every code exercise has a reference solution*, in `solution/<pack>/`, for one pack or more. The publication refuses an exercise whose reference does not pass every case under its `compare`, or whose references in two packs disagree on a case. The "unproven" exercise of the #arch("content-proof")[content proof] no longer exists: an exercise is proven or not published. Generated cases, expected outputs written by `--fix` and performance tests all need this reference.
+*Every code exercise has a reference solution*, in `solution/<pack>/`, for one pack or more. The publication refuses an exercise whose reference does not pass every case under its `compare`, or whose references in two packs disagree on a case. The "unproven" exercise of the #arch("content-proof")[content proof] no longer exists, since an exercise is either proven or not published. Generated cases, expected outputs written by `--fix` and performance tests all need this reference.
 
 ==== Performance
 
-*Performance tests are declared in `assessment/performance.toml`*, beside the cases and separate from them, as #adr("0007") separates their points. Its first section is complexity:
+Performance tests are declared in `assessment/performance.toml`, beside the cases and separate from them, as #adr("0007") separates their points. Its first section is complexity:
 
 ```toml
 [complexity]
@@ -155,49 +155,49 @@ levels = [
 ]
 ```
 
-The generator receives the seed, chosen at measurement time (#adr("0007")), then the size, then any `args`. `share` is the percentage of the item's points that performance earns; the cases earn the rest. Each level gives the largest excess of slope over the reference's and the percentage of the performance share it earns; a solution gets the first level it fits.
+The generator receives the seed, chosen at measurement time (#adr("0007")), then the size, then any `args`. `share` is the percentage of the item's points that performance earns, and the cases earn the rest. Each level gives the largest excess of slope over the reference's and the percentage of the performance share it earns. A solution gets the first level it fits.
 
-*Later sections are reserved*, refused as "not yet supported" until they are built: a `budget` per hidden case (its instructions at most a factor of the reference's, judged pass or fail: the stable equivalent of a time limit exceeded), then `[memory]` (#adr("0007")) and `[speedup]` (#adr("0036")).
+Later sections are reserved and refused as "not yet supported" until they are built. The first is a `budget` per hidden case, which allows at most a factor of the reference's instructions and is judged pass or fail, as a stable equivalent of a time limit exceeded. Then come `[memory]` (#adr("0007")) and `[speedup]` (#adr("0036")).
 
 ==== Statement
 
-*The author writes the story; the platform writes the format.* When an exercise has a stub, its Input, Output and Constraints sections are generated from it (types, bounds, comments) and shown after the story, in the student's display language. #adr("0047") left this to a later decision: the format of the input now exists once. Without a stub, the author writes those sections in the statement.
+The author writes the story and the platform writes the format. When an exercise has a stub, its Input, Output and Constraints sections are generated from it (types, bounds, comments) and shown after the story, in the student's display language. #adr("0047") left this to a later decision, and with it the format of the input now exists in one place. Without a stub, the author writes those sections in the statement.
 
 ==== Languages
 
-*The source language is declared once*, `locale` in `course.toml`, and an exercise may override it in its manifest. It is never absent: `course.toml` requires it. `locale` is the language of the text; `languages` stays the list of packs (#adr("0046")).
+The source language is declared once, as `locale` in `course.toml`, and an exercise may override it in its manifest. It is never absent, because `course.toml` requires it. `locale` is the language of the text, while `languages` stays the list of packs (#adr("0046")).
 
-*A translation is a file beside its source*, named `<file>.<locale>.<extension>`: `statement.en.md`, `exercise.en.toml` (title), `assessment/visible/cases.en.toml` (titles by case name), `stub.en.toml`. It inherits the visibility of its directory, so the translation of a hidden title stays hidden. It may hold only keys that exist in its source; a missing key falls back to the source.
+A translation is a file beside its source, named `<file>.<locale>.<extension>`: `statement.en.md`, `exercise.en.toml` (title), `assessment/visible/cases.en.toml` (titles by case name), `stub.en.toml`. It inherits the visibility of its directory, so the translation of a hidden title stays hidden. It may hold only keys that exist in its source, and a missing key falls back to the source.
 
-*Stub comments are translated by key.* A comment at the end of a `read` line is translated by its first variable's name; any other comment that should be translated carries a key, `# [sort] Sort first`, and `stub.en.toml` maps variables and keys to their text. A translated key that the stub does not hold is refused. This amends grammar 1.0 of #adr("0047") before it is stable.
+Stub comments are translated by key. A comment at the end of a `read` line is translated by its first variable's name. Any other comment that should be translated carries a key, as in `# [sort] Sort first`, and `stub.en.toml` maps variables and keys to their text. A translated key that the stub does not hold is refused. This amends grammar 1.0 of #adr("0047") before it is stable.
 
 ==== Reserved for later
 
-*Interactive cases.* A case may name an `interactor`, an author program that talks with the submission over its standard streams or loopback, in place of an expected output. This covers sockets, a protocol against a reference peer and turn-by-turn games. The schema knows the field; `validate` refuses it as "not yet supported" until the ADR on matches (#adr("0047")) defines its contract.
+Interactive cases come later. A case may name an `interactor`, an author program that talks with the submission over its standard streams or loopback, in place of an expected output. This covers sockets, a protocol against a reference peer and turn-by-turn games. The schema knows the field, but `validate` refuses it as "not yet supported" until the ADR on matches (#adr("0047")) defines its contract.
 
-*What fits without a new concept.* Addressing and calculated networking questions are numerical or key-match items (#adr("0015")); trace analysis is a code exercise whose read-only input file is in `public/`, or an item; numerical and symbolic answers and written proofs are the `[numerical]`, `[math]` and `[essay]` families; a Lean proof is a code exercise of a Lean pack whose checker refuses `sorry` and any axiom outside an allowed list; parallel programs use `cpus` and `runs` (#adr("0036")). None of them is built by this decision.
+Several needs fit without a new concept. Addressing and calculated networking questions are numerical or key-match items (#adr("0015")). Trace analysis is either an item or a code exercise whose read-only input file is in `public/`. Numerical and symbolic answers and written proofs are the `[numerical]`, `[math]` and `[essay]` families. A Lean proof is a code exercise of a Lean pack whose checker refuses `sorry` and any axiom outside an allowed list, and parallel programs use `cpus` and `runs` (#adr("0036")). None of them is built by this decision.
 
-*Out of scope.* CodinGame's game modes (Shortest, Reverse, Fastest).
+CodinGame's game modes (Shortest, Reverse, Fastest) are out of scope.
 
 ==== Evolution
 
-*Authored files declare no version*, as stubs do not (#adr("0047")): an addition never changes the meaning of a valid file, so the latest schema reads every earlier one. A change of meaning is an edition, declared on its first line (`edition = 2`), with a `migrate` command that rewrites a file from one edition to the next. The versioned schemas of #adr("0014") (N and N-1) remain for machine contracts: the runner report, the release's projected files, the pack schema.
+Authored files declare no version, just as stubs do not (#adr("0047")). An addition never changes the meaning of a valid file, so the latest schema reads every earlier one. A change of meaning is an edition, declared on the file's first line (`edition = 2`), and comes with a `migrate` command that rewrites a file from one edition to the next. The versioned schemas of #adr("0014") (N and N-1) remain for machine contracts, namely the runner report, the release's projected files and the pack schema.
 
 ==== Import
 
-*Moodle XML and GIFT* (#adr("0029")) are the only deterministic importers, and they now write `exercises/<id>/` directories with a family table. CTester and CodinGame exercises are converted by agents against the schema and `validate --fix`; CodinGame's Test N / Validator N pairs map to a visible case and a hidden case that `validates` it.
+Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and they now write `exercises/<id>/` directories with a family table. Agents convert CTester and CodinGame exercises against the schema and `validate --fix`. CodinGame's Test N / Validator N pairs map to a visible case and a hidden case that `validates` it.
 
 === Consequences
 
-- Every item has one shape, one manifest schema and one validator; agents learn one format.
-- A case has a stable name and, if the instructor wants one, a title, in stdio and in unit tests alike; numbered files disappear.
-- The projection publishes directories whole; no field of a published file needs filtering.
-- An exercise without a reference can no longer be published; existing exercises gain a `solution/` before migration.
+- Every item has one shape, one manifest schema and one validator, so agents learn a single format.
+- A case has a stable name and, if the instructor wants one, a title, in stdio and in unit tests alike. Numbered files disappear.
+- The projection publishes directories whole, and no field of a published file needs filtering.
+- An exercise without a reference can no longer be published, so existing exercises gain a `solution/` before migration.
 - Tolerances and unordered outputs no longer need author code.
-- Large inputs cost a generator, not megabytes in Git; generated data are a private artifact of the release, which adds a store to the publication.
+- Large inputs cost a generator instead of megabytes in Git. Generated data are a private artifact of the release, which adds a store to the publication.
 - Statements no longer repeat the input format when a stub exists.
 - A course in a second language translates file by file, without copying cases or solutions.
-- Reserved fields (`interactor`, `budget`, `[memory]`, `[speedup]`, `loopback`, non-code families) appear in the schema before they work; an author who uses one gets "not yet supported", not "unknown field".
+- Reserved fields (`interactor`, `budget`, `[memory]`, `[speedup]`, `loopback`, non-code families) appear in the schema before they work, and an author who uses one gets "not yet supported", not "unknown field".
 - The current reader of numbered cases, the `exercise.json` of #course("TCH009") and the example exercise are rewritten.
 
 #validation(id: "V-0048")[
@@ -273,16 +273,16 @@ The generator receives the seed, chosen at measurement time (#adr("0007")), then
 )
 
 + The manifest reader in `packages/content`: `exercise.toml`, the `[code]` table, reserved families and fields, `course.toml` with `locale` and tags.
-+ The case reader: `cases.toml` per visibility, both-way check, names, titles, `visible_cases`, validators, groups; it replaces the reader of numbered files. The example exercise is rewritten.
-+ The publisher projects `visible/` and publishes the JSON Schemas; `validate` reports every error with its file and line.
-+ The reference runs through the judge at publication; `validate --fix` writes missing `.out` files.
++ The case reader (`cases.toml` per visibility, both-way check, names, titles, `visible_cases`, validators, groups), which replaces the reader of numbered files. The example exercise is rewritten.
++ The publisher projects `visible/` and publishes the JSON Schemas, and `validate` reports every error with its file and line.
++ The reference runs through the judge at publication, and `validate --fix` writes missing `.out` files.
 + The `compare` catalog in the judge.
 + Generators, their determinism check and the private artifact of generated cases.
-+ Complexity (#adr("0007")): the MVP of performance.
++ Complexity (#adr("0007")), the MVP of performance.
 + Course checkers (#adr("0032")).
 + Translations and their fallback.
 + Input, Output and Constraints generated from the stub, once the generator exists.
-+ The per-case budget: V1 of performance.
++ The per-case budget, V1 of performance.
 + The Moodle importer writes item directories.
 
-Steps 1 to 4 come first: they are the format itself. Memory, speedup, interactors and the non-code families each come with their own decision.
+Steps 1 to 4 come first, because they are the format itself. Memory, speedup, interactors and the non-code families each come with their own decision.

@@ -9,9 +9,9 @@
 
 The MVP serves one activity: the competitive programming sessions of #course("LOG200"). A session gives each student three problems to solve in two hours: one easy, one medium and one hard, each drawn from a bank. The problems are shown in random order, so their position says nothing about their difficulty. Students with an accommodation (ESH) get extra time.
 
-The grade does not depend on which problem is solved, only on how many are fully solved: the first gives 50 %, the second 40 % more, the third the last 10 %. #adr("0015") grades a mixed assessment by the sum of its item scores, which cannot express this.
+The grade does not depend on which problem is solved, only on how many are fully solved. The first gives 50 %, the second 40 % more, the third the last 10 %. #adr("0015") grades a mixed assessment by the sum of its item scores, which cannot express this.
 
-Until now an activity is a single exercise: a row of `schedules` names an exercise, and nothing groups three of them.
+Until now an activity is a single exercise. A row of `schedules` names an exercise, and nothing groups three of them.
 
 === Options considered
 
@@ -31,17 +31,17 @@ Until now an activity is a single exercise: a row of `schedules` names an exerci
 
 *A contest is an activity mode (#adr("0014")) and a file of the content*, `contests/<id>.toml`, published in the release. It holds exactly three slots, each a pool of exercise identifiers. A pool is not empty, an exercise belongs to at most one pool, and every exercise exists in the release. The `content` package refuses any other file.
 
-*The draw is deterministic*, as in #adr("0015"), and made per sitting. A sitting is the row of `schedules` that opens the contest to the student: their group's row, the offering's row, or their extension; it is identified by its group or student, never by its dates, so a postponement draws nothing new. Every student of a sitting gets the same three exercises, drawn one per slot from a seed of (offering, contest, sitting). The order they are shown in is drawn per student, from a seed of (offering, contest, sitting, student). A reload or a Safe Exam Browser restart shows the same problems in the same order. Each seed is SHA-256 over length-prefixed parts: never Rust's `DefaultHasher`, whose algorithm may change between releases.
+*The draw is deterministic*, as in #adr("0015"), and made per sitting. A sitting is the row of `schedules` that opens the contest to the student (their group's row, the offering's row, or their extension). It is identified by its group or student, never by its dates, so a postponement draws nothing new. Every student of a sitting gets the same three exercises, drawn one per slot from a seed of (offering, contest, sitting). The order they are shown in is drawn per student, from a seed of (offering, contest, sitting, student). A reload or a Safe Exam Browser restart shows the same problems in the same order. Each seed is SHA-256 over length-prefixed parts. Rust's `DefaultHasher` is never used, because its algorithm may change between releases.
 
-*A student reaches only their three exercises*, and only through the contest. The other exercises of the pools stay closed to them. The window is the contest's row in `schedules`, with the activity being the contest's identifier, and the single opening rule of #adr("0020") applies.
+A student reaches only their three exercises, and only through the contest. The other exercises of the pools stay closed to them. The window is the contest's row in `schedules`, with the activity being the contest's identifier, and the single opening rule of #adr("0020") applies.
 
-*Accommodations apply.* Each student's extra time is a percentage stored in the platform per offering and student, entered by staff, and applied by the opening rule (#adr("0020")). A student's drafts become final submissions at the close of their own window, not at the contest's row (#adr("0040")). An accommodated student starts with their sitting and only finishes later: they keep its exercises.
+Accommodations apply. Each student's extra time is a percentage stored in the platform per offering and student, entered by staff, and applied by the opening rule (#adr("0020")). A student's drafts become final submissions at the close of their own window, not at the contest's row (#adr("0040")). An accommodated student starts with their sitting and only finishes later, so they keep its exercises.
 
 *A problem is solved* when the final job of its exercise has every verdict `passed`, hidden cases included. A partial result, an empty draft or no draft counts as unsolved.
 
-*The grade is set by the number of problems solved*: 0, 1, 2 and 3 give 0, 50, 90 and 100 %. For the MVP, the three slots and this scale are fixed in the code. A contest's grade is computed only once every final job of the student is done; a job the judge failed is shown to staff and blocks that grade until it is judged again. Grades are released after the last accommodated window closes (#adr("0020")).
+*The grade is set by the number of problems solved.* Solving 0, 1, 2 and 3 problems gives 0, 50, 90 and 100 %. For the MVP, the three slots and this scale are fixed in the code. A contest's grade is computed only once every final job of the student is done; a job the judge failed is shown to staff and blocks that grade until it is judged again. Grades are released after the last accommodated window closes (#adr("0020")).
 
-*Out of scope for the MVP.* A configurable number of slots and scale, written in the contest file. Penalties for time or failed attempts. A live ranking.
+A configurable number of slots and scale, written in the contest file, penalties for time or failed attempts, and a live ranking are out of scope for the MVP.
 
 === Consequences
 
@@ -49,8 +49,8 @@ Until now an activity is a single exercise: a row of `schedules` names an exerci
 - Changing a contest's pools while a session is open draws other exercises for its students. Changes are published before the session; a guard is added if it happens.
 - A pool of one exercise gives every student the same problem for that slot.
 - Students of a sitting can help each other on the same problems; only the order and supervision prevent it.
-- Two groups at different times may draw the same exercises by chance: the draw reduces word of mouth between groups (#adr("0020")), it does not prevent it.
-- A contest holds no date: groups get their own rows in `schedules` (#adr("0020")), and the judge reservation follows them (#adr("0021")).
+- Two groups at different times may draw the same exercises by chance. The draw reduces word of mouth between groups (#adr("0020")) but does not prevent it.
+- A contest holds no date. Groups get their own rows in `schedules` (#adr("0020")), and the judge reservation follows them (#adr("0021")).
 - The accommodation table holds student data and must be included when an offering is purged (#adr("0012")).
 
 #validation(id: "V-0043")[

@@ -36,7 +36,7 @@ gVisor in Systrap mode, driven by a container runtime, is chosen for the first i
 
 === Consequences
 
-- The choice between Docker and #ext("podman")[Podman] becomes secondary: the OCI runtime carries the isolation.
+- The choice between Docker and #ext("podman")[Podman] becomes secondary, because the OCI runtime carries the isolation.
 - Limits must be verified by their *outcome* (the host is unaffected) rather than by their mechanism, since some cgroup controls cannot see inside the sandbox.
 - The judge's sandbox abstraction must remain independent of gVisor to allow the comparison.
 

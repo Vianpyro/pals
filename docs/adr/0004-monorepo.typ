@@ -18,9 +18,9 @@ The platform comprises a web interface, an API, a judge engine, an infrastructur
 
 A monorepo is chosen for the application, the judge, the infrastructure and the documentation.
 
-*Pedagogical content* stays in a separate repository: it contains private assessment data, it is edited by the teaching team and it is published without redeployment (see #arch("content-lifecycle")[Content lifecycle]).
+Pedagogical content stays in a separate repository, because it contains private assessment data, it is edited by the teaching team and it is published without redeployment (see #arch("content-lifecycle")[Content lifecycle]).
 
 === Consequences
 
-- Boundaries between components must remain explicit: a monorepo implies neither a common language nor a common deployment cycle.
+- Boundaries between components must remain explicit, since a monorepo implies neither a common language nor a common deployment cycle.
 - CI must build and test the modified components selectively.

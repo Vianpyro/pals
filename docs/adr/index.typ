@@ -70,7 +70,7 @@
   [#adr("0058", body: "0058")], [Teaching-team workflows], [Proposed, deferred],
 )
 
-Relations declared in the status of each ADR: a solid arrow refines, a thick arrow supersedes, a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown. One graph exceeds the diagram renderer's layout ceiling, so each graph holds the relations declared by a range of ADRs; a new ADR goes into the last one.
+The graphs below show the relations declared in the status of each ADR. A solid arrow refines, a thick arrow supersedes, and a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown. A single graph would exceed the diagram renderer's layout ceiling, so each graph holds the relations declared by a range of ADRs, and a new ADR goes into the last one.
 
 *Relations declared by ADR-0001 to ADR-0029.*
 

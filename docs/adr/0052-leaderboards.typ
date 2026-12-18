@@ -7,7 +7,7 @@
 
 === Context
 
-#adr("0044") put a live ranking out of scope, but #course("LOG200") ranks a lab during the term (#adr("0054")), and communities (#adr("0049")) want leaderboards as on #ext("codingame")[CodinGame] and #ext("hackerrank")[HackerRank], on several criteria: points, an #ext("icpc")[ICPC] contest, performance, code size, a game rating. A ranking shows a person's results to others; in a course, these are academic records under #ext("law25")[Law 25].
+#adr("0044") put a live ranking out of scope, but #course("LOG200") ranks a lab during the term (#adr("0054")), and communities (#adr("0049")) want leaderboards like those on #ext("codingame")[CodinGame] and #ext("hackerrank")[HackerRank], on several criteria: points, an #ext("icpc")[ICPC] contest, performance, code size, a game rating. A ranking shows a person's results to others, and in a course those results are academic records under #ext("law25")[Law 25].
 
 === Options considered
 
@@ -25,24 +25,24 @@
 *A leaderboard is a file of a source*, `leaderboards/<id>.toml`, published like an activity, with a published JSON Schema and unknown fields refused. It names one or more activities of its space, a rule and when it is shown. No leaderboard exists unless a file declares it.
 
 *The rule is a catalog entry or a formula.*
-- `points`: the activity grades summed; a tie goes to the earlier time of the last improvement.
-- `icpc`: items solved, then the sum of solve times plus a penalty per failed attempt, a failed attempt as defined by #adr("0044") (a `check` job `done` with a case not `passed`).
-- `instructions`: instructions counted by #adr("0007") on the passing submission, summed over items; fewer is better.
-- `size`: bytes of the passing submission's files; fewer is better.
+- `points`: the activity grades summed, with a tie going to the earlier time of the last improvement.
+- `icpc`: items solved, then the sum of solve times plus a penalty per failed attempt, where a failed attempt is as defined by #adr("0044") (a `check` job `done` with a case not `passed`).
+- `instructions`: instructions counted by #adr("0007") on the passing submission and summed over items. Fewer is better.
+- `size`: bytes of the passing submission's files. Fewer is better.
 - `elo` (with `initial` and `k`) over the matches of ladder activities, and `bracket`, a tournament's final standings (#adr("0054")). Other rules refuse a game activity, and these two refuse any other.
 - a formula in #adr("0044")'s bounded grammar, over points, items solved, failed attempts, solve times, instructions and size.
 
-Only a final verdict counts, hidden cases included; a `replaced` or `failed` job never counts. For games, only a checked match result counts; a match discarded by the judge never counts (#adr("0054")).
+Only a final verdict counts, hidden cases included, and a `replaced` or `failed` job never counts. For games, only a checked match result counts, and a match discarded by the judge never counts (#adr("0054")).
 
-*A row is a competitor.* A leaderboard ranks the competitors of its activities: accounts, or teams for a team activity (#adr("0053")).
+A row is a competitor. A leaderboard ranks the competitors of its activities, which are accounts, or teams for a team activity (#adr("0053")).
 
-*Languages are not compared.* `partition = "language" | "none"`. `instructions` and `size`, alone or in a formula, are refused with `"none"` unless every named activity allows exactly one language (#adr("0046")).
+*Languages are not compared.* The setting is `partition = "language" | "none"`. With `"none"`, `instructions` and `size`, alone or in a formula, are refused unless every named activity allows exactly one language (#adr("0046")).
 
-*When it is shown is a setting.* `reveal = "live" | "frozen" | "after_close"`; `"frozen"` requires `freeze_minutes`, the time before the close from which others see the ranking as it stood; a member always sees their own row live. The schema refuses `freeze_minutes` with any other value.
+When the ranking is shown is a setting, `reveal = "live" | "frozen" | "after_close"`. `"frozen"` requires `freeze_minutes`, the time before the close from which others see the ranking as it stood, while a member always sees their own row live. The schema refuses `freeze_minutes` with any other value.
 
-*Appearing is the member's choice.* Every member is ranked, but appears under their handle or a per-space pseudonym only if they opt in for that space; otherwise their row shows as anonymous to others and in full to themselves. The pseudonym is generated, stable within the space and unlinkable across spaces. The default is not to appear, in every space. Staff holding `view_results` read results through the dashboard, not the leaderboard. A team appears under its name only if every member opted in (#adr("0053")).
+*Appearing is the member's choice.* Every member is ranked, but appears under their handle or a per-space pseudonym only if they opt in for that space. Otherwise their row shows as anonymous to others and in full to themselves. The pseudonym is generated, stable within the space and unlinkable across spaces. The default is not to appear, in every space. Staff holding `view_results` read results through the dashboard instead of the leaderboard. A team appears under its name only if every member opted in (#adr("0053")).
 
-*Computation.* One row per leaderboard and competitor, updated when a final job or a match finishes; ordering at read time. Leaving a community turns its rows anonymous (#adr("0049")).
+Each leaderboard keeps one row per competitor, updated when a final job or a match finishes, and the ordering is done at read time. Leaving a community turns the member's rows in it anonymous (#adr("0049")).
 
 #mermaid(
   "
@@ -63,8 +63,8 @@ Only a final verdict counts, hidden cases included; a `replaced` or `failed` job
 
 === Consequences
 
-- A season, a monthly challenge or a single contest is one file; a new criterion is a catalog entry or a formula, never a mode.
-- `instructions` depends on #adr("0007") being built; the other rules need only verdicts, times and match results.
+- A season, a monthly challenge or a single contest is one file. A new criterion is a catalog entry or a formula, never a mode.
+- `instructions` depends on #adr("0007") being built, whereas the other rules need only verdicts, times and match results.
 - No one appears in a ranking without having chosen to.
 - #adr("0044")'s "a live ranking" leaves its out-of-scope list.
 - Leaderboards are part of the #course("LOG200") MVP, every rule but `instructions`.

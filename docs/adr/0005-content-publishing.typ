@@ -24,4 +24,4 @@ Content is published by projection into immutable releases. The active release i
 - Rolling back content is a pointer rewrite, with no redeployment.
 - The API can only expose what the projection wrote.
 - #ext("typst")[Typst] statements are compiled at publication time; nothing is compiled per request.
-- Editing goes through Git: the teaching team must be comfortable with this workflow, or an editing tool will have to produce it.
+- Editing goes through Git, so the teaching team must be comfortable with this workflow, or an editing tool will have to produce it.

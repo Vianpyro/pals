@@ -7,7 +7,7 @@
 
 === Context
 
-#adr("0044") left teams to their own ADR (D10). They are now needed: #course("LOG200")'s game labs rank teams, not people (#adr("0054")). Courses differ: some hand in individually, others in teams; some keep the same teams for the whole term, others form new ones for each activity. Spaces outside courses (#adr("0049")) want members to form teams themselves.
+#adr("0044") left teams to their own ADR (D10). They are now needed, because #course("LOG200")'s game labs rank teams instead of people (#adr("0054")). Courses differ. Some hand in individually and others in teams, and some keep the same teams for the whole term while others form new ones for each activity. Spaces outside courses (#adr("0049")) want members to form teams themselves.
 
 === Options considered
 
@@ -24,17 +24,17 @@
 
 *The file says whether; the database says who.* An activity sets `competitor = "individual" | "team"` (default `individual`). Teams never appear in a file.
 
-*A team belongs to a team set.* A team set is a database entity of a space, with its formation rule and sizes; a team belongs to one set, and an account is in at most one team of a set. A schedule row of a team activity names the set it uses; the schedule import refuses a team activity without a set, and an individual activity with one. One set bound to every lab of a term gives teams for the term; a set bound to one activity gives teams for that activity. No scope setting exists.
+*A team belongs to a team set.* A team set is a database entity of a space, with its formation rule and sizes. A team belongs to one set, and an account is in at most one team of a set. A schedule row of a team activity names the set it uses, and the schedule import refuses a team activity without a set, as well as an individual activity with one. One set bound to every lab of a term gives teams for the term, and a set bound to one activity gives teams for that activity. No scope setting exists.
 
-*Formation is a setting of the set.* `formation = "staff" | "members" | "both"`, `min_size`, `max_size` and `locks_at`. Staff (`manage_members`) create teams through the interface or a CSV import. Members create a team, invite by handle and accept. After `locks_at`, only staff change a team. A team below `min_size` at the lock cannot submit, and the dashboard lists it.
+Formation is a setting of the set, made of `formation = "staff" | "members" | "both"`, `min_size`, `max_size` and `locks_at`. Staff (`manage_members`) create teams through the interface or a CSV import. Members create a team, invite by handle and accept. After `locks_at`, only staff change a team. A team below `min_size` at the lock cannot submit, and the dashboard lists it.
 
-*A team shares its competition, not its workspace.* Submissions, results, grade and leaderboard row belong to the team; any member submits for it, and every job records the member who submitted. Drafts stay personal (#adr("0038")): there is no shared editing. Every member receives the team's grade.
+*A team shares its competition, not its workspace.* Submissions, results, grade and leaderboard row belong to the team. Any member submits for it, and every job records the member who submitted. Drafts stay personal (#adr("0038")), so there is no shared editing. Every member receives the team's grade.
 
-*Windows.* A team activity's window comes from the rows that target the team's group, the set, or the team itself: an extension can target a team. Individual accommodations do not apply to a team activity, since applying one would reveal it to teammates; staff grant a team extension instead.
+A team activity's window comes from the rows that target the team's group, the set, or the team itself, which means an extension can target a team. Individual accommodations do not apply to a team activity, since applying one would reveal it to teammates. Staff grant a team extension instead.
 
-*Names and leaderboards.* A team has a name, unique in its set, shown as plain text. It ranks as one row (#adr("0052")); members are not listed. The row shows the team's name only if every member opted in for that space; otherwise it is anonymous.
+A team has a name, unique in its set and shown as plain text. It ranks as one row (#adr("0052")) and its members are not listed. The row shows the team's name only if every member opted in for that space, and is anonymous otherwise.
 
-*Departures.* A member leaving a space leaves its teams. The team keeps its submissions and results, with the submitter shown as a former member; they are purged with the set's space (#adr("0049")).
+A member leaving a space leaves its teams. The team keeps its submissions and results, with the submitter shown as a former member, and they are purged with the set's space (#adr("0049")).
 
 #mermaid(
   "
@@ -58,8 +58,8 @@
 
 === Consequences
 
-- Teams for a term and teams for one activity are one model: the difference is how many rows bind the set.
-- A grade, a leaderboard row and an entry in a game (#adr("0054")) have one owner type, the competitor: an account or a team.
+- Teams for a term and teams for one activity are one model. The only difference is how many rows bind the set.
+- A grade, a leaderboard row and an entry in a game (#adr("0054")) have one owner type, the competitor, which is an account or a team.
 - Accommodations stay private in team activities, at the cost of a team extension when one is needed.
 - Out of scope: shared drafts, collaborative editing, peer evaluation.
 

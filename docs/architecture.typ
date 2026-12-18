@@ -115,7 +115,7 @@ This separation reduces the main application's attack surface and allows differe
 Zero trust also covers the teaching team. Statements, templates, tests, reference solutions and judge configurations are written by many instructors, lecturers and lab instructors, any of whom may be malicious or have a compromised account.
 
 #decision(id: "ADR-0023")[
-  Course content is untrusted input. The blast radius of a content author is their own offering: what they do to their own course is traced, and anything outside it is impossible by construction. Content is data, author code only runs in the judge's sandbox, and the publisher, the sandbox mounts, the caches and the quotas are confined to one course (#arch("hostile-content-author")[Hostile content author]).
+  Course content is untrusted input. The blast radius of a content author is their own offering. What they do to their own course is traced, and anything outside it is impossible by construction. Content is data, author code only runs in the judge's sandbox, and the publisher, the sandbox mounts, the caches and the quotas are confined to one course (#arch("hostile-content-author")[Hostile content author]).
 ]
 
 == Separation between application and judging <arch-separation-between-application-and-judging>
@@ -251,7 +251,7 @@ The envisioned overall architecture is as follows:
 
 This diagram describes responsibilities rather than a final deployment topology.
 
-Pedagogical content follows a path separate from submissions: it is published from its own repository, without going through the API or the queue.
+Pedagogical content follows a path separate from submissions. It is published from its own repository and goes through neither the API nor the queue.
 
 #decision[
   The API only sees the public projection of the content. Only the judge engine reads the assessment data. The content lifecycle is detailed in its own section.
@@ -292,7 +292,7 @@ An #ext("nginx")[nginx] reverse proxy is the platform's only HTTP entry point. I
   nginx is chosen for its small memory footprint, its native rate limiting and its availability in the Ubuntu repositories.
 ]
 
-The student site, like the dashboard (#adr("0019")), is reachable only through the ÉTS VPN, an ÉTS hosting constraint (#plan("scope")[project plan]). Practising from home therefore requires the VPN: in the #arch("appendix-student-survey")[student survey], 10 of 50 students say having to turn it on would discourage them, and 7 have never installed it.
+The student site, like the dashboard (#adr("0019")), is reachable only through the ÉTS VPN, an ÉTS hosting constraint (#plan("scope")[project plan]). Practising from home therefore requires the VPN. In the #arch("appendix-student-survey")[student survey], 10 of 50 students say having to turn it on would discourage them, and 7 have never installed it.
 
 #decision[
   Nothing is served without a valid session except the sign-in page (with a short presentation of the platform), the interface's static files and the ACME challenge. Every API route checks the session; the default is closed.
@@ -309,7 +309,7 @@ No dedicated load balancer is planned as long as the API fits on one VM.
 - On the HTTP side, the API is one process per `web` VM whose asynchronous runtime (#ext("tokio")[tokio]) spreads connections over every core.
 - On the judging side, judges _pull_ jobs from the queue rather than having them pushed. The queue therefore acts as the dispatcher itself, and capacity is adjusted by changing the number of judges.
 
-Since several API instances may run at once (one per `web` VM, two during an update), none of them holds state in memory that another would need: quotas, presence and sessions live in PostgreSQL. CTester runs a single #ext("uvicorn")[uvicorn] worker precisely because its quotas and presence are held in memory. The same property lets a new API instance take over from the old one during an update, without interrupting the service (#adr("0024")).
+Since several API instances may run at once (one per `web` VM, two during an update), none of them holds state in memory that another would need. Quotas, presence and sessions live in PostgreSQL. CTester runs a single #ext("uvicorn")[uvicorn] worker precisely because its quotas and presence are held in memory. The same property lets a new API instance take over from the old one during an update, without interrupting the service (#adr("0024")).
 
 #decision[
   If the API is spread over several `web` VMs, an nginx #ext("nginx-upstream")[`upstream`] block balances the load and removes a failed instance; this choice will be settled based on load tests (#adr("0010")).
@@ -337,7 +337,7 @@ It will eventually need to support:
 ]
 
 #decision(id: "ADR-0022")[
-  Exam jobs are always claimed first. Other jobs are ordered by a base priority taken from their activity mode, plus a bonus for waiting time, minus a penalty for the judging time their author has used recently while others were waiting. The values are spaced so a new mode fits between two others. The policy is the claim query itself: no scheduler process is added.
+  Exam jobs are always claimed first. Other jobs are ordered by a base priority taken from their activity mode, plus a bonus for waiting time, minus a penalty for the judging time their author has used recently while others were waiting. The values are spaced so a new mode fits between two others. The policy is the claim query itself, so no scheduler process is added.
 ]
 
 #decision[
@@ -446,7 +446,7 @@ LOG200 aims for as many languages as possible, prioritized by industry use and i
 
 Within P1, the LOG200 priority is Java, then Python, then JavaScript/TypeScript. Python is delivered first to build the end-to-end path, then Java (#adr("0013")).
 
-Standard I/O is the default test format for LOG200: one set of tests is valid for every language. A function-signature harness requires a driver per language and is only added per exercise.
+Standard I/O is the default test format for LOG200, because one set of tests is then valid for every language. A function-signature harness requires a driver per language and is only added per exercise.
 
 == Implementation language <arch-implementation-language>
 
@@ -466,7 +466,7 @@ It is also the only privileged process, and it receives hostile input: student c
   All server code, the judge engine included, is written in #ext("rust")[Rust], in one #ext("cargo")[Cargo] workspace that forbids `unsafe` code. Rust is the only language that both the author and the instructor who takes over the platform rank above Python; a single server language keeps it maintainable by them and by the ÉTS IT service.
 ]
 
-Speed is not the reason: the dominant cost of a submission is expected in sandbox startup and compilation, not in the orchestrator (see #arch("cache")[Cache]).
+Speed is not the reason. The dominant cost of a submission is expected to lie in sandbox startup and compilation, not in the orchestrator (see #arch("cache")[Cache]).
 
 The web interface runs in the browser, so it is written apart from the server code.
 
@@ -548,14 +548,14 @@ On the other hand, the microVM lifecycle and the integration with the judge engi
 
 WebAssembly is another possibility thanks to its strongly sandboxed execution model.
 
-However, using it for a general multi-language platform raises a different question: the student program must be runnable in a WebAssembly environment compatible with its language and libraries.
+However, using it for a general multi-language platform raises a different question, since the student program must be runnable in a WebAssembly environment compatible with its language and libraries.
 
 #decision[
   WebAssembly is considered a complementary avenue rather than the platform's
   initial universal environment.
 ]
 
-This avenue is adopted on the client side: in languages where it is easy, visible tests run in the browser before anything is sent to the server (#adr("0008")). The judge remains the only reference.
+This avenue is adopted on the client side. In languages where it is easy, visible tests run in the browser before anything is sent to the server (#adr("0008")). The judge remains the only reference.
 
 == Container runtime <arch-container-runtime>
 
@@ -609,7 +609,7 @@ These limits must be enforced regardless of the program's correctness.
 
 A program stuck in an infinite loop must produce a timeout rather than consume a system resource indefinitely.
 
-Under gVisor, the process limit also counts the threads of the sandbox's own kernel: in CTester, a sandbox with `--pids-limit` below 64 does not start, and fork bombs are stopped by the memory limit instead. Process limits are therefore set per language pack and checked by the conformance suite (#adr("0013")).
+Under gVisor, the process limit also counts the threads of the sandbox's own kernel. In CTester, a sandbox with `--pids-limit` below 64 does not start, and fork bombs are stopped by the memory limit instead. Process limits are therefore set per language pack and checked by the conformance suite (#adr("0013")).
 
 == Performance measurement <arch-performance-measurement>
 
@@ -623,7 +623,7 @@ Execution time is a safeguard, not a measurement. It varies with the VM's load a
 
 == Target load <arch-target-load>
 
-The MVP targets the final exam of one course: about 250 students (5 groups of 50). At the scale of the department, that is not the peak: a final exam is common to every group of a course, and several courses share the same final exam slot. The peak load is therefore the sum of the sessions that overlap in the busiest slot.
+The MVP targets the final exam of one course, about 250 students (5 groups of 50). At the scale of the department, that is not the peak, because a final exam is common to every group of a course, and several courses share the same final exam slot. The peak load is therefore the sum of the sessions that overlap in the busiest slot.
 
 The final exam schedule changes every term; only its shape matters. On a draft schedule, counting 250 students per course in the busiest slot gives:
 
@@ -638,7 +638,7 @@ The final exam schedule changes every term; only its shape matters. On a draft s
 )
 
 #decision[
-  The platform is sized for 1250 students in concurrent exams. 6000 is a theoretical ceiling, documented but not load-tested: it assumes that mechanical or electrical engineering courses hold programming exams on the platform. Graduate courses never have 250 students, so 1250 already includes a margin. The MVP load test targets 250 students.
+  The platform is sized for 1250 students in concurrent exams. 6000 is a theoretical ceiling, documented but not load-tested. It assumes that mechanical or electrical engineering courses hold programming exams on the platform. Graduate courses never have 250 students, so 1250 already includes a margin. The MVP load test targets 250 students.
 ]
 
 It would, however, be incorrect to model the load as so many concurrent HTTP requests.
@@ -674,10 +674,10 @@ The actual load therefore depends heavily on the students' behavior over time.
     [6000], [≈ 2400], [≈ 33], [≈ 67],
   )
 
-  Reporting each visible case as it ends (#adr("0030")) adds at most about 0.06 writes per second per student: ten visible cases, every 3 minutes. PostgreSQL stays within its range even at the ceiling; the number of judge VMs is what varies. The load tests measure the two rates assumed here.
+  Reporting each visible case as it ends (#adr("0030")) adds at most about 0.06 writes per second per student (ten visible cases every 3 minutes). PostgreSQL stays within its range even at the ceiling; the number of judge VMs is what varies. The load tests measure the two rates assumed here.
 ]
 
-A first measure already refutes the duration for Java, and judges do not add up: a job takes longer when more of them share a machine (#adr("0039")). The table above is therefore a lower bound, kept to show how the load is reasoned about.
+A first measure already refutes the duration for Java, and judges do not add up, since a job takes longer when more of them share a machine (#adr("0039")). The table above is therefore a lower bound, kept to show how the load is reasoned about.
 
 == Sizing <arch-sizing>
 
@@ -731,7 +731,7 @@ No dedicated cache server (Redis, #ext("memcached")[Memcached]) is planned initi
   [Preloaded images and toolchains, sandboxes prepared in advance and, possibly, compiled artifacts of the private tests.],
 )
 
-Authentication is an #ext("ldap")[LDAP] bind against the ÉTS Active Directory (#adr("0017")). The session is a random identifier in a cookie, stored in PostgreSQL, which every API instance already shares: no dedicated session store.
+Authentication is an #ext("ldap")[LDAP] bind against the ÉTS Active Directory (#adr("0017")). The session is a random identifier in a cookie, stored in PostgreSQL, which every API instance already shares, so no dedicated session store is needed.
 
 #hypothesis[
   The dominant cost of a submission lies in sandbox startup and compilation rather than in data access. Judge-side caching should therefore have a greater impact than any application cache.
@@ -882,13 +882,13 @@ SEB mainly controls the environment of the student's computer, while the platfor
 === Constraints imposed by SEB <arch-constraints-imposed-by-seb>
 
 - *Access.* For the MVP, the platform is added to the URL filter of the instructor's existing `.seb` file, like the documentation sites allowed today. Server-side verification of the SEB configuration is deferred as defense in depth (#adr("0009")).
-- *Authentication.* The sign-in page is served by the platform (#adr("0017")): no external identity domain to allow and no phone-based multi-factor authentication, which the ban on phones would prevent.
-- *Resources.* No CDN: browser runtimes (#ext("pyodide")[Pyodide], #ext("esbuild")[esbuild-wasm], etc.) are served by the platform.
-- *Navigation.* No new windows and no downloads: statements are rendered as HTML or SVG, not PDF. Automatic submission redirects to SEB's "Quit URL".
+- *Authentication.* The sign-in page is served by the platform (#adr("0017")), so there is no external identity domain to allow and no phone-based multi-factor authentication, which the ban on phones would prevent.
+- *Resources.* There is no CDN, and browser runtimes (#ext("pyodide")[Pyodide], #ext("esbuild")[esbuild-wasm], etc.) are served by the platform.
+- *Navigation.* SEB opens no new windows and allows no downloads, so statements are rendered as HTML or SVG, not PDF. Automatic submission redirects to SEB's "Quit URL".
 - *Recovery.* If SEB is restarted, the student gets their autosaved drafts back, time is computed by the server and the SSE stream resumes using `Last-Event-ID`.
 - *Editor.* Keyboard shortcuts and the clipboard, which SEB may restrict, are tested (#adr("0034")).
-- *Engines.* SEB for Windows relies on Chromium; SEB for macOS and iOS rely on WebKit, where #ext("service-workers")[service workers] are limited. Fallback: the HTTP cache.
-- *Language.* SEB does not pass on a language choice: the interface language is set in the platform itself (#adr("0011")).
+- *Engines.* SEB for Windows relies on Chromium; SEB for macOS and iOS rely on WebKit, where #ext("service-workers")[service workers] are limited, so the fallback there is the HTTP cache.
+- *Language.* SEB does not pass on a language choice, so the interface language is set in the platform itself (#adr("0011")).
 
 == Reserved resources <arch-reserved-resources>
 
@@ -914,7 +914,7 @@ The platform serves several courses, each taught every term by several people in
 - *Grades per activity*: a course splits its activities between Moodle and the platform, never mirroring all of them. An activity sends its grades to Moodle only if a Moodle LTI activity with a grade item points to it; the launch then carries its AGS `lineitem`. Any other activity keeps its results in the platform (results per group, CSV export). An activity that exists only in Moodle is unknown to the platform.
 - *Schedules per group*: groups do not have their lectures, labs or contests at the same time. Opening and closing dates are entered per group by the instructor, in the platform, and never in the content (#adr("0020")).
 - *Shared capacity*: exams are scheduled in advance and reserve judges for each group's time slot; outside exams, each offering has a queue quota.
-- *Accommodations*: extra time and a shifted time slot, per student and per offering, relative to the group's window and applied by the activity mode; computed by the server. Only the measure is stored, never its reason.
+- *Accommodations*: extra time and a shifted time slot, per student and per offering, relative to the group's window and applied by the activity mode and computed by the server. Only the measure is stored, never its reason.
 - *Instructor tools* (minimum): dates per group, results per group, CSV export, re-judging an exercise after a test is fixed, individual extensions, preview.
 - *Personal data*: an instructor only sees their offerings; retention is purged per completed offering (#ext("law25")[Law 25]).
 - *Accessibility*: the interface targets #ext("wcag")[WCAG 2.2 AA] (#adr("0055")), including a keyboard-navigable editor.
@@ -1006,7 +1006,7 @@ A code exercise is one kind of item among others. The platform must offer every 
   [Manual], [Essay, file upload, UML diagram, code review (rubric)],
 )
 
-The full catalog and the Q1–Q3 tiers are given in #adr("0015"). Non-code graders are pure functions over data: they run in the judge, which remains the only reader of assessment data, but without a sandbox. Regular expressions run on a linear-time engine (#ext("re2")[RE2]).
+The full catalog and the Q1–Q3 tiers are given in #adr("0015"). Non-code graders are pure functions over data. They run in the judge, which remains the only reader of assessment data, but without a sandbox. Regular expressions run on a linear-time engine (#ext("re2")[RE2]).
 
 == Mixed assessments <arch-mixed-assessments>
 
@@ -1118,17 +1118,17 @@ A second check then re-reads the produced projection and refuses to publish if a
 The published catalog contains *all* exercises. The API shows each student every exercise, including those not yet open, with the dates of their own group (#adr("0020")). An exercise's details (statement, templates, questions) are only served through the access gate.
 
 #hypothesis[
-  Showing a locked exercise with its date is better than hiding it: in CTester, an exercise missing from the menu was perceived by students as an outage.
+  Showing a locked exercise with its date is better than hiding it, because in CTester an exercise missing from the menu was perceived by students as an outage.
 ]
 
 == Releases and rollback <arch-releases-and-rollback>
 
-Each publication produces a release directory whose identifier is the hash of its content. Republishing unchanged content creates nothing, and a change creates a new release that coexists with the previous ones. The hash also covers the assessment data, which the release does not hold: the judges keep the content of each release, so going back to a release also goes back to its tests (#adr("0044")).
+Each publication produces a release directory whose identifier is the hash of its content. Republishing unchanged content creates nothing, and a change creates a new release that coexists with the previous ones. The hash also covers the assessment data, which the release does not hold. The judges keep the content of each release, so going back to a release also goes back to its tests (#adr("0044")).
 
 The active release is designated by a pointer, a file rather than a symbolic link. A container mount resolves the link at startup, so a change of link would only be visible after a restart.
 
 #decision[
-  Rolling back content consists of rewriting the pointer to a previous release. It is instantaneous and redeploys no component. Each course has its own content repository and its own pointer: rolling back one course leaves the others unchanged (#adr("0012")).
+  Rolling back content consists of rewriting the pointer to a previous release. It is instantaneous and redeploys no component. Each course has its own content repository and its own pointer, so rolling back one course leaves the others unchanged (#adr("0012")).
 ]
 
 A publication, with the cases where it stops:
@@ -1151,13 +1151,13 @@ A publication, with the cases where it stops:
   document-context: true,
 )
 
-CTester made the opposite choice when it gained a second course: every content repository is merged into one release, published all or nothing, so a bad commit in one course blocks the publication of every course. A pointer per course avoids exactly this.
+CTester made the opposite choice when it gained a second course. Every content repository is merged into one release, published all or nothing, so a bad commit in one course blocks the publication of every course. A pointer per course avoids exactly this.
 
 Pruning keeps the latest releases according to a publication date written in their manifest, not according to the file system's modification time. In CTester, the latter had a different granularity on Windows and on Linux, which caused a release that was supposed to be kept to be deleted.
 
 == Opening over time <arch-opening-over-time>
 
-The content only carries a state (`draft`, `archived`). Dates belong to the offering's schedule: groups of the same course do not have their labs, assignments or contests at the same time, and one content repository serves every group and every term (#adr("0012")).
+The content only carries a state (`draft`, `archived`). Dates belong to the offering's schedule, because groups of the same course do not have their labs, assignments or contests at the same time, and one content repository serves every group and every term (#adr("0012")).
 
 #decision(id: "ADR-0020")[
   A single function decides whether an exercise is accessible to a student at a given instant: the student's extension, otherwise their group's dates, otherwise the offering's; then the student's accommodation (extra time, shifted start) if the activity mode applies it. A session closes at its last student's window. Without dates for the student's group, the exercise is closed. An exercise opens when its date passes, without any commit or scheduled task on the morning of the class, and an instructor's postponement applies without publication.
@@ -1256,12 +1256,12 @@ A programming statement contains text, code, formulas and sometimes tables, figu
 
 == Markdown <arch-markdown>
 
-Markdown is rendered client-side by a deliberately restricted grammar: paragraphs, headings, lists, tables, inline code, code blocks and emphasis. A general-purpose library is not used. Tables are simple ones, one line per row: a first course's statements use them to pair calls with results. Code blocks are highlighted with the code editor's grammars (#adr("0034")).
+Markdown is rendered client-side by a deliberately restricted grammar: paragraphs, headings, lists, tables, inline code, code blocks and emphasis. A general-purpose library is not used. Tables are simple ones, one line per row, which a first course's statements use to pair calls with results. Code blocks are highlighted with the code editor's grammars (#adr("0034")).
 
 This decision stems from two observations made in CTester:
 
 - a full Markdown library and its sanitizer weighed several times the rest of the page, on the path of students who are not logged in;
-- #ext("commonmark")[CommonMark]'s rules are poorly suited to C: the asterisk is also the dereference and multiplication operator, and `*quotient and *remainder` becomes italics, losing both asterisks.
+- #ext("commonmark")[CommonMark]'s rules are poorly suited to C, because the asterisk is also the dereference and multiplication operator, so `*quotient and *remainder` becomes italics and loses both asterisks.
 
 #decision[
   Emphasis is only recognized when the delimiter touches a word on the inner side and is separated from the text on the outer side. The underscore `_` is not an emphasis syntax, since it appears in most identifiers.
@@ -1272,15 +1272,15 @@ Formulas are explicitly delimited by `$…$`, written in a subset of LaTeX, and 
 #decision[
   A formula is never guessed. In C, `z/4` is an integer division and not a fraction, and a fraction bar would teach the opposite. A formula that does not parse is displayed as inline code, never as an error.
 
-  LaTeX is the only notation, the one #adr("0028") and #adr("0029") already produce. Typst's is not accepted beside it: `x_10` or `pi` mean different things in each. What would be misread is refused, such as a name without its backslash or an index of several characters without braces.
+  LaTeX is the only notation, the one #adr("0028") and #adr("0029") already produce. Typst's notation is not accepted beside it, because `x_10` or `pi` mean different things in each. What would be misread is refused, such as a name without its backslash or an index of several characters without braces.
 ]
 
-A heading of the statement sits below the exercise's title, which comes from its manifest (#adr("0048")): the statement does not repeat it.
+A heading of the statement sits below the exercise's title, which comes from its manifest (#adr("0048")), so the statement does not repeat it.
 
 Markdown content comes from the course's content repository, which is untrusted (#adr("0023")). The grammar has no raw HTML and no links, and the page is built from parsed nodes, never from HTML.
 
 #hypothesis[
-  Content written by students (forum, discussions) requires a different pipeline: escaping before parsing and allow-list sanitization on every display. The two pipelines must not be merged.
+  Content written by students (forum, discussions) requires a different pipeline, with escaping before parsing and allow-list sanitization on every display. The two pipelines must not be merged.
 ]
 
 == Typst <arch-typst>
@@ -1313,9 +1313,9 @@ Compilation treats the document as untrusted, even if it is written by the teach
 - the copy is exported from Git objects, and symbolic links, submodules and non-regular files are refused;
 - the container runs under #ext("gvisor")[gVisor], has no network access, and the packages used (course template, #ext("mermaid")[Mermaid]) are vendored;
 - a maximum timeout and a memory limit bound a heavy document that would block publishing;
-- the produced HTML and SVG go through an allow-list sanitizer: Typst's HTML export accepts any element, `script` included (#adr("0023")).
+- the produced HTML and SVG go through an allow-list sanitizer, because Typst's HTML export accepts any element, `script` included (#adr("0023")).
 
-The course template is distributed as a local Typst package. The instructor writes no preamble: the platform applies the template, then includes the statement.
+The course template is distributed as a local Typst package. The instructor writes no preamble. The platform applies the template, then includes the statement.
 
 === Themes and formats <arch-themes-and-formats>
 
@@ -1355,7 +1355,7 @@ Rendered files are part of the release hash. A template change therefore produce
 
 === Accessibility limitation <arch-accessibility-limitation>
 
-Typst vectorizes its glyphs in the SVG: the text there is not selectable, not searchable and not readable by a screen reader. HTML does not have this limitation, but it is not always available.
+Typst vectorizes its glyphs in the SVG, so the text there is not selectable, not searchable and not readable by a screen reader. HTML does not have this limitation, but it is not always available.
 
 #decision[
   Markdown remains the default format. Typst is only used for content that cannot be expressed otherwise.
@@ -1367,10 +1367,10 @@ Typst vectorizes its glyphs in the SVG: the text there is not selectable, not se
 
 == LaTeX <arch-latex>
 
-An exercise statement may be a `statement.tex`, for instructors who already write LaTeX. No TeX engine runs: #ext("pandoc")[pandoc] converts the body to HTML and MathML at publication time, in the rendering container, then the output goes through the same sanitizer as Typst's.
+An exercise statement may be a `statement.tex`, for instructors who already write LaTeX. No TeX engine runs. Instead, #ext("pandoc")[pandoc] converts the body to HTML and MathML at publication time, in the rendering container, then the output goes through the same sanitizer as Typst's.
 
 #decision(id: "ADR-0028")[
-  LaTeX is accepted as a subset, converted without executing TeX. Anything pandoc would skip, a preamble, `\input` or TikZ stops publishing and names the exercise and the command, rather than reaching students with missing content.
+  LaTeX is accepted as a subset, converted without executing TeX. Anything pandoc would skip (a preamble, `\input` or TikZ) stops publishing and names the exercise and the command, rather than reaching students with missing content.
 ]
 
 == Mermaid <arch-mermaid>
@@ -1378,7 +1378,7 @@ An exercise statement may be a `statement.tex`, for instructors who already writ
 Diagrams (flowcharts, sequence, class and state diagrams) are written in Mermaid in both formats. In Typst, the course template exposes `mermaid(...)`, as in this documentation. In Markdown, a fenced block tagged `mermaid` is extracted during publishing and wrapped in a one-line Typst document.
 
 #decision(id: "ADR-0016")[
-  Mermaid is rendered at publication time by the #ext("merman")[merman] Typst package, in the existing Typst container, to light and dark SVG. No diagram library is sent to the browser: nothing to serve under Safe Exam Browser and no exception to the CSP.
+  Mermaid is rendered at publication time by the #ext("merman")[merman] Typst package, in the existing Typst container, to light and dark SVG. No diagram library is sent to the browser, so there is nothing to serve under Safe Exam Browser and no exception to the CSP.
 ]
 
 #mermaid(
@@ -1404,10 +1404,10 @@ The Mermaid source is kept as the SVG's text alternative. A diagram type merman 
 The platform's interface is multilingual, while the project itself (code, documentation) is written in English only.
 
 #decision(id: "ADR-0011")[
-  Every interface string goes through a message key, with one translation file per language. English is the source language; English and French are maintained by the project and kept complete by CI. Other languages are contributed externally and may be partial: a missing key falls back to English. The API and the judge return codes, never sentences, and the interface translates them.
+  Every interface string goes through a message key, with one translation file per language. English is the source language; English and French are maintained by the project and kept complete by CI. Other languages are contributed externally and may be partial, in which case a missing key falls back to English. The API and the judge return codes, never sentences, and the interface translates them.
 ]
 
-Pedagogical content is not translated by the platform: a statement is displayed in the language its author wrote it in.
+Pedagogical content is not translated by the platform. A statement is displayed in the language its author wrote it in.
 
 = Infrastructure <arch-infrastructure>
 
@@ -1654,7 +1654,7 @@ For operators, #ext("grafana")[Grafana] shows the queue, read in PostgreSQL by a
 
 == Logs <arch-logs>
 
-Every component writes one JSON object per line to stderr, following the #ext("otel-logs")[OpenTelemetry Logs data model], with no SDK and no collector: journald and Docker keep them. Event names (`job.enqueued`, `job.reclaimed`, `db.unavailable`…) are stable identifiers, since queries depend on them. A collector can read these lines later without any change.
+Every component writes one JSON object per line to stderr, following the #ext("otel-logs")[OpenTelemetry Logs data model], with no SDK and no collector. They are kept by journald and Docker. Event names (`job.enqueued`, `job.reclaimed`, `db.unavailable`…) are stable identifiers, since queries depend on them. A collector can read these lines later without any change.
 
 #decision[
   No identity enters a log: no account, name, password, token, address, request body or code. Attributes outside an allow-list are dropped, a stack trace keeps its frames but not the exception's message, and a request is logged by its route template, never its path. A test scans every logging call.
@@ -1688,7 +1688,7 @@ While a flag file exists on the `web` VMs, every open tab shows that an update i
 
 = Code organization <arch-code-organization>
 
-A monorepo is currently preferred in order to keep a consistent view of the project's various components.
+A monorepo is currently preferred to keep a consistent view of the project's various components.
 
 The layout only contains what the MVP needs:
 
@@ -1720,7 +1720,7 @@ rust-toolchain.toml   Rust version, read by rustup everywhere
 
 The `infrastructure/ansible/` directory contains the configuration of the machines administered by the project as well as the administrative operations. A `terraform/` directory is only added if the hosting environment offers a provisioning interface.
 
-Language packs sit outside `apps/judge/`: adding one is adding data, not changing the judge (#adr("0013")). The opening rule lives in `packages/content/` because the API, the judge and the publisher must apply the same one.
+Language packs sit outside `apps/judge/` because adding one means adding data, not changing the judge (#adr("0013")). The opening rule lives in `packages/content/` because the API, the judge and the publisher must apply the same one.
 
 #mermaid(
   "
@@ -1755,7 +1755,7 @@ Language packs sit outside `apps/judge/`: adding one is adding data, not changin
 A dependency between the API and the judge, or from a shared crate to an application, makes the architecture test fail; it reads the crate graph rather than the imports (#adr("0014"), #adr("0025")). Packs are data read at run time, never compiled into the core.
 
 #decision[
-  The monorepo is preferred in order to keep a consistent version of the application, the judge engine and the infrastructure. Pedagogical content lives in its own repository (#adr("0004")); `examples/content/` only serves development.
+  The monorepo is preferred to keep a consistent version of the application, the judge engine and the infrastructure. Pedagogical content lives in its own repository (#adr("0004")); `examples/content/` only serves development.
 ]
 
 Boundaries between components must nevertheless remain explicit.
@@ -1872,7 +1872,7 @@ Student code normally has no reason to access the Internet or the institution's 
 
 Network and firewall configuration must be considered part of the declarative infrastructure and not a manual configuration of the machine.
 
-Docker inserts its own rules ahead of ufw: a `ufw deny` on a published port looks effective and does nothing, as CTester found. Rules that concern containers are therefore written in the `DOCKER-USER` chain by the Ansible role, and checked from outside the VM.
+Docker inserts its own rules ahead of ufw, so a `ufw deny` on a published port looks effective but does nothing, as CTester found. Rules that concern containers are therefore written in the `DOCKER-USER` chain by the Ansible role, and checked from outside the VM.
 
 == Resources <arch-resources>
 
@@ -2124,7 +2124,7 @@ Out of scope: courses without judged code (#course("GTI510"), #course("LOG410"),
 
 = Appendix: LOG200 student survey <arch-appendix-student-survey>
 
-An anonymous #ext("log200-survey")[survey] was sent to #course("LOG200") students from 3 to 5 November 2026. It received 50 answers: 47 students taking the course this session, 2 who had taken it and 1 who will. Not every student answered every question, so totals vary. These answers inform the decisions; they do not make them. Defaults that change what an exam measures stay with the instructor.
+An anonymous #ext("log200-survey")[survey] was sent to #course("LOG200") students from 3 to 5 November 2026. It received 50 answers: 47 students taking the course this session, 2 who had taken it and 1 who will. Not every student answered every question, so totals vary. These answers inform the decisions without making them. Defaults that change what an exam measures stay with the instructor.
 
 *Languages* (#adr("0013")).
 
@@ -2178,4 +2178,4 @@ One student chose assembly as their exam language.
 - Interface language: indifferent 24, French 19, English 7.
 - The ÉTS VPN: installed but rarely used 27, would discourage practice from home 10, never installed 7, already used regularly 6.
 
-*Frustrations with current tools* (Moodle, CodeRunner under #ext("seb")[Safe Exam Browser], paper exams). Copy and paste is by far the most cited: it fails in the Moodle editor, and under SEB a multi-line paste needs an extra key press and keeps only its first two lines. Next come the lack of completion and of error underlining, compiler messages that do not point at the right line, hidden tests that fail without any clue, no undo after submitting, no middle-click scrolling under SEB, and writing code on paper.
+*Frustrations with current tools* (Moodle, CodeRunner under #ext("seb")[Safe Exam Browser], paper exams). Copy and paste is by far the most cited. It fails in the Moodle editor, and under SEB a multi-line paste needs an extra key press and keeps only its first two lines. Next come the lack of completion and of error underlining, compiler messages that do not point at the right line, hidden tests that fail without any clue, no undo after submitting, no middle-click scrolling under SEB, and writing code on paper.

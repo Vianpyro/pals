@@ -9,7 +9,7 @@
 
 #adr("0008") gives the student one "test" button: it runs the visible tests, then the hidden ones until the first failure. Every click that passes the visible tests takes a place in the queue, and when the student only wants to know about the visible tests, the server runs the hidden ones anyway. During an exam, each click also tells the student whether a hidden test fails, which they can use to probe those tests.
 
-Students already know two separate actions from #ext("coderunner")[CodeRunner] in #ext("moodle")[Moodle]: "Précontrôle" (precheck) and "Vérifier" (check). What the final submission is, and when its grade appears, is not written down either: #adr("0008") only says that it happens automatically at the end of the exam.
+Students already know two separate actions from #ext("coderunner")[CodeRunner] in #ext("moodle")[Moodle]: "Précontrôle" (precheck) and "Vérifier" (check). What the final submission is, and when its grade appears, is not written down either, since #adr("0008") only says that it happens automatically at the end of the exam.
 
 === Options considered
 
@@ -30,15 +30,15 @@ Students already know two separate actions from #ext("coderunner")[CodeRunner] i
   [Final submission], [Every case. A deferred `final` job (#adr("0022")).], [Nothing on screen; the grade, according to the activity.],
 )
 
-*A check always passes the visible tests first, without a second click.* For a retained language, the browser runs them and sends nothing if one fails. The judge applies the same rule: a request that bypasses the browser learns nothing about hidden tests while a visible test fails.
+*A check always passes the visible tests first, without a second click.* For a retained language, the browser runs them and sends nothing if one fails. The judge applies the same rule, so a request that bypasses the browser learns nothing about hidden tests while a visible test fails.
 
-*A precheck in the browser starts no job.* When it passes, the draft is sent at once through the protocol of #adr("0038"), with its revisions and conflicts. A discrepancy between the browser and the judge therefore appears on a check.
+A precheck in the browser starts no job. When it passes, the draft is sent at once through the protocol of #adr("0038"), with its revisions and conflicts. A discrepancy between the browser and the judge therefore appears on a check.
 
-*The instructor decides per activity.* Whether a check is allowed is a setting of the mode's feedback policy (#adr("0014")), exams included, and the API refuses a `check` job when it is not. The "no test run" setting of #adr("0032") turns off both actions. An exercise without a visible case offers no precheck: only a check when allowed, otherwise it is judged at the final submission.
+The instructor decides per activity. Whether a check is allowed is a setting of the mode's feedback policy (#adr("0014")), exams included, and the API refuses a `check` job when it is not. The "no test run" setting of #adr("0032") turns off both actions. An exercise without a visible case offers no precheck. It offers only a check when one is allowed, and is otherwise judged at the final submission.
 
-*The final submission is the last saved draft.* It is the server's draft when the student's window closes (#adr("0020")), grace period included (#adr("0038")). No button triggers grading, and no check is needed: a student edits until the close. An unresolved conflict leaves the server's revision, and an item without a draft scores zero without a job. Performance measurement then uses this submission (#adr("0007")). A practice activity has no final submission: its check is its feedback.
+*The final submission is the last saved draft.* It is the server's draft when the student's window closes (#adr("0020")), grace period included (#adr("0038")). No button triggers grading and no check is needed, since a student edits until the close. An unresolved conflict leaves the server's revision, and an item without a draft scores zero without a job. Performance measurement then uses this submission (#adr("0007")). A practice activity has no final submission, and its check is its feedback.
 
-*The grade appears after the final submission, and only if the instructor allows it.* This is part of the mode's feedback policy, and it waits for the end of the session as in #adr("0020").
+The grade appears after the final submission, and only if the instructor allows it. This is part of the mode's feedback policy, and it waits for the end of the session as in #adr("0020").
 
 *Clicks cost no points and have no limit.* The only cost is the usage penalty of #adr("0022"), which acts on the order in the queue. Both kinds take the base priority of the activity: a check takes longer because it runs more cases, not because it waits behind a precheck. A student keeps one run in progress, and a new run of either kind replaces a waiting one (#adr("0030")).
 

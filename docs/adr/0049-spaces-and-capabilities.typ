@@ -7,11 +7,11 @@
 
 === Context
 
-Student groups want to use the platform outside courses. Their needs are those of #ext("codingame")[CodinGame] or #ext("hackerrank")[HackerRank] inside a #ext("discord")[Discord] server: anyone creates a group as easily as a group chat, the group is open or closed, its managers have fine-grained control, its members propose exercises and compete on leaderboards.
+Student groups want to use the platform outside courses. What they need looks like #ext("codingame")[CodinGame] or #ext("hackerrank")[HackerRank] inside a #ext("discord")[Discord] server. Anyone creates a group as easily as a group chat, and the group is open or closed. Its managers have fine-grained control, and its members propose exercises and compete on leaderboards.
 
-The model of #adr("0012") cannot hold it. The offering is the tenant of everything (access gate, queue quota, retention, the blast radius of a content author under #adr("0023")), but only an `admin` creates one, and it is tied to a course and a term. Roles are a closed enumeration of four (`student`, `ta`, `instructor`, `coordinator`), one per person and offering, so neither a group nor an instructor can shape them. An account is an #ext("ldap")[LDAP] identifier (#adr("0017")), so no second identity provider can ever join without migrating every row that names an account.
+The model of #adr("0012") cannot hold this. The offering is the tenant of everything (access gate, queue quota, retention, the blast radius of a content author under #adr("0023")), but only an `admin` creates one, and it is tied to a course and a term. Roles are a closed enumeration of four (`student`, `ta`, `instructor`, `coordinator`), one per person and offering, so neither a group nor an instructor can shape them. An account is an #ext("ldap")[LDAP] identifier (#adr("0017")), so no second identity provider can ever join without migrating every row that names an account.
 
-No #course("LOG200") data exists yet: changing the model now costs one migration, later it costs a data migration.
+No #course("LOG200") data exists yet. Changing the model now costs one migration, whereas later it would cost a data migration.
 
 === Options considered
 
@@ -21,34 +21,34 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
   [*Option*], [*Pros*], [*Cons*],
   [A group is a course with a perpetual offering, created by an `admin`], [No new code.], [No self-service, no control for the group; the four roles stay fixed.],
   [A community concept beside the offering], [Courses untouched.], [A second access gate, quota, retention and content boundary to keep identical to the first.],
-  [The offering generalized into a space of typed kinds], [One gate, one quota, one boundary; courses gain configurable roles too.], [Every table keyed by offering is renamed; a capability model to test against escalation.],
+  [The offering generalized into a space of typed kinds], [A single gate, quota and content boundary; courses gain configurable roles too.], [Every table keyed by offering is renamed; a capability model to test against escalation.],
 )
 
 === Decision
 
-*A space generalizes the offering.* Everything an offering owned (activities, schedules, runs, results, sources, quota, retention) belongs to a space, and the blast radius of #adr("0023") is the space. A space has one kind, a sum type in Rust and a check in SQL, so that no invalid combination exists:
+*A space generalizes the offering.* Everything an offering owned (activities, schedules, runs, results, sources, quota, retention) now belongs to a space, and the blast radius of #adr("0023") becomes the space. Each space has exactly one kind, written as a sum type in Rust and checked in SQL so that no invalid combination can be stored:
 
-- `offering { course, term }`: created by an `admin` or by binding an #ext("lti")[LTI] context (#adr("0012")); membership comes from enrollment sources; purged with its term.
-- `community { admission }`: created by any account; permanent; membership by admission.
-- `commons`: the single platform-wide catalog of #adr("0050").
+- `offering { course, term }` is created by an `admin` or by binding an #ext("lti")[LTI] context (#adr("0012")). Its membership comes from enrollment sources, and it is purged with its term.
+- `community { admission }` is created by any account and is permanent. Membership comes by admission.
+- `commons` is the single platform-wide catalog of #adr("0050").
 
-*An account is not an identity.* `accounts` hold a stable identifier, a unique `handle` and a display name; `identities (provider, subject)` point to an account. Providers are declared by each host (#adr("0057")); another one is a new provider row, never a migration. An account is created the first time the platform meets an identity, at sign-in or at enrollment, and an LDAP directory, which ignores case, gives its subjects in lowercase. Communities and the commons show handles; real names are shown only inside offering spaces.
+*An account is not an identity.* `accounts` hold a stable identifier, a unique `handle` and a display name, and `identities (provider, subject)` point to an account. Providers are declared by each host (#adr("0057")), so adding one is a new provider row and never a migration. An account is created the first time the platform meets an identity, at sign-in or at enrollment. An LDAP directory ignores case, so it gives its subjects in lowercase. Communities and the commons show handles, and real names are shown only inside offering spaces.
 
-*Capabilities are a closed set; roles are sets of capabilities.* The catalog is an enumeration in Rust and SQL, extended only by a reviewed change to the platform: `run`, `view_results`, `view_private_content`, `manage_sources`, `manage_schedules`, `manage_members`, `manage_invitations`, `manage_roles`, `rejudge`, `view_accommodations`, `manage_accommodations`, `all_groups`, `moderate`. Without `all_groups`, the other capabilities reach only the groups of their holder (#adr("0020")). A role is a named set of capabilities with a rank inside its space; a member holds one or more roles and their capabilities add up. Every access check reads "this capability in this space".
+*Capabilities are a closed set; roles are sets of capabilities.* The catalog is an enumeration in Rust and SQL, and only a reviewed change to the platform extends it. It holds `run`, `view_results`, `view_private_content`, `manage_sources`, `manage_schedules`, `manage_members`, `manage_invitations`, `manage_roles`, `rejudge`, `view_accommodations`, `manage_accommodations`, `all_groups`, `moderate`. Without `all_groups`, the other capabilities reach only the groups of their holder (#adr("0020")). A role is a named set of capabilities with a rank inside its space. A member holds one or more roles, and their capabilities add up. Every access check asks for "this capability in this space".
 
-*No escalation, by rule.* A member edits, grants or revokes only roles ranked strictly below their highest role, and adds to a role only capabilities they hold themselves. A space has exactly one owner, a column and not a role: the owner holds every capability, cannot be removed, transfers ownership explicitly and cannot leave before doing so.
+*No escalation, by rule.* A member edits, grants or revokes only roles ranked strictly below their highest role, and adds to a role only capabilities they hold themselves. A space has exactly one owner, stored as a column and not as a role. The owner holds every capability and cannot be removed; ownership is transferred explicitly, and the owner cannot leave before doing so.
 
-*Presets and frozen copies.* The platform ships presets: for offerings, `student`, `ta`, `instructor` and `coordinator` with today's meaning (#adr("0012")); for communities, `member`, `author` and `moderator`. Creating a space, or later on request, copies the roles of a preset or of a space where the actor holds `manage_roles`. The copy keeps no link: editing the source changes no other space, which would cross the boundary of #adr("0023").
+The platform ships presets. For offerings these are `student`, `ta`, `instructor` and `coordinator`, with today's meaning (#adr("0012")), and for communities `member`, `author` and `moderator`. Creating a space, or a later request, copies the roles of a preset or of a space where the actor holds `manage_roles`. The copy keeps no link to its source, so editing the source changes no other space (a link would cross the boundary of #adr("0023")).
 
-*Enrollment sources map to roles.* An offering space maps each LTI role (`Learner`, `TeachingAssistant`, `Instructor`, ...) to one of its roles; a CSV import names roles of the space and grants only roles ranked below the importer's (#adr("0023")). `view_accommodations` and `manage_accommodations` exist only in offering spaces and can never be held by a role mapped from `Learner`. `admin` stays global and never comes from an enrollment source.
+Enrollment sources map to roles. An offering space maps each LTI role (`Learner`, `TeachingAssistant`, `Instructor`, ...) to one of its own roles, and a CSV import names roles of the space and grants only roles ranked below the importer's (#adr("0023")). `view_accommodations` and `manage_accommodations` exist only in offering spaces and can never be held by a role mapped from `Learner`. `admin` stays global and never comes from an enrollment source.
 
-*Admission is one typed setting; invitations are grants.* A community's `admission` is `open` (a click), `on_request` (a holder of `manage_members` accepts) or `invite_only`. In any mode, a holder of `manage_invitations` creates invitation links (stored hashed, with an expiry, a maximum number of uses and the role granted, which ranks at most the creator's; revocable) and nominative invitations by handle or ÉTS identifier. The join page lists which roles can see a member's results before they join.
+Admission is one typed setting, and invitations are grants. A community's `admission` is `open` (a click), `on_request` (a holder of `manage_members` accepts) or `invite_only`. In any mode, a holder of `manage_invitations` creates invitation links and nominative invitations by handle or ÉTS identifier. A link is stored hashed and is revocable; it has an expiry, a maximum number of uses and the role it grants, which ranks at most the creator's. Before someone joins, the join page lists which roles can see a member's results.
 
-*Creation is free and bounded.* Any account owns at most a platform-set number of communities. Everything a community starts (runs, publications, reference runs) is charged to its quota and to a budget aggregated over its owner's spaces, runs in the lowest priority class (#adr("0022")) and never uses judges reserved for an exam (#adr("0021")). Any member can report a space; an `admin` can freeze a space (publications, runs and joins) and suspend its quota without gaining any access to its results.
+*Creation is free and bounded.* Any account owns at most a platform-set number of communities. Everything a community starts (runs, publications, reference runs) is charged to its quota and to a budget aggregated over its owner's spaces. It runs in the lowest priority class (#adr("0022")) and never uses judges reserved for an exam (#adr("0021")). Any member can report a space. An `admin` can freeze a space (publications, runs and joins) and suspend its quota without gaining any access to its results.
 
-*Retention.* An offering space is purged with its term (#adr("0012")). Leaving a community deletes the member's drafts, runs and results there; their leaderboard rows become anonymous (#adr("0052")); approvals and ratings they gave stay as anonymous events (#adr("0051")). Membership of an offering comes from enrollment, so it cannot be left. A community with no run, publication or join for 12 months is archived, its owner notified, and purged 90 days later unless reactivated. Deleting one's account removes identities, sessions and community data; offering data follows its term.
+An offering space is purged with its term (#adr("0012")). Leaving a community deletes the member's drafts, runs and results there. Their leaderboard rows become anonymous (#adr("0052")), and the approvals and ratings they gave stay as anonymous events (#adr("0051")). Membership of an offering comes from enrollment, so it cannot be left. A community with no run, publication or join for 12 months is archived and its owner notified, and it is purged 90 days later unless reactivated. Deleting one's account removes identities, sessions and community data, while offering data follows its term.
 
-*Hosting.* Communities live on the ÉTS instance, behind the VPN, beside the courses.
+Communities are hosted on the ÉTS instance, behind the VPN, beside the courses.
 
 #mermaid(
   "
@@ -81,11 +81,11 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
 
 === Consequences
 
-- `offerings` becomes `spaces`, `offering_role` and `offering_roles` disappear, and sessions name an account, not a directory identifier. Done before #course("LOG200") holds data.
-- #adr("0012")'s guarantee that a TA cannot read private tests becomes a property of the `ta` preset: an instructor can change it in their own space, which is governance under #adr("0023"), not a breach.
-- A group starts in minutes without an `admin`: a community needs nothing more than this ADR and #adr("0050").
-- Free creation is bounded by caps and budgets, not by review: abuse costs its owner's budget and can be frozen.
-- The catalog of capabilities is a platform decision: a need it cannot express is a change to this repository (#adr("0014")).
+- `offerings` becomes `spaces`, `offering_role` and `offering_roles` disappear, and sessions name an account instead of a directory identifier. This is done before #course("LOG200") holds data.
+- #adr("0012")'s guarantee that a TA cannot read private tests becomes a property of the `ta` preset. An instructor can change it in their own space, which is governance under #adr("0023") and not a breach.
+- A group starts in minutes without an `admin`, since a community needs nothing more than this ADR and #adr("0050").
+- Free creation is bounded by caps and budgets instead of review. Abuse costs its owner's budget, and the space can be frozen.
+- The catalog of capabilities is a platform decision, so a need it cannot express is a change to this repository (#adr("0014")).
 
 #validation(id: "V-0049")[
   A member holding `manage_roles` cannot add a capability they lack, edit a role at or above their rank, or remove the owner. An invitation link granting a role above its creator's is refused. Mapping `Learner` to a role holding `view_accommodations` is refused. A copied role set is unchanged after its source space edits its roles. An account at the community cap cannot create another. A frozen space refuses runs, publications and joins, and its `admin` still reads no result. A member leaving a community loses their drafts and runs there, and their leaderboard row turns anonymous. A community idle for 12 months is archived. The `ta` preset reproduces V-0012. A test provider linked to an existing account signs in to it with no migration.
@@ -123,7 +123,7 @@ No #course("LOG200") data exists yet: changing the model now costs one migration
 
 === Dependency Graph & Implementation Order
 
-Across #adr("0049") to #adr("0052"):
+The order below spans #adr("0049") to #adr("0052"):
 
 #mermaid(
   "
@@ -143,12 +143,12 @@ Across #adr("0049") to #adr("0052"):
   width: 100%,
 )
 
-+ Accounts and identities; sessions name an account.
-+ Spaces replace offerings; every key renamed.
-+ Capabilities, roles and presets; the gate checks a capability in a space; the offering presets reproduce #adr("0012").
++ Accounts and identities, with sessions that name an account.
++ Spaces replace offerings, and every key is renamed.
++ Capabilities, roles and presets. The gate checks a capability in a space, and the offering presets reproduce #adr("0012").
 + LTI and CSV mapping to the space's roles, with the guarded capabilities.
-+ Communities: creation and its cap, admission, invitations, requests.
++ Communities, with creation and its cap, admission, invitations and requests.
 + Budget per owner, priority class, freeze and reports.
-+ Retention: leaving, idle archive, account deletion.
++ Retention, covering leaving, the idle archive and account deletion.
 
-Steps 1 to 3 come before #course("LOG200") holds data (D10); the rest follows the MVP without changing the model.
+Steps 1 to 3 come before #course("LOG200") holds data (D10). The rest follows the MVP without changing the model.

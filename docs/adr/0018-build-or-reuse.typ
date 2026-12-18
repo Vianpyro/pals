@@ -32,16 +32,16 @@ The judge is built in the workspace (`apps/judge`) by porting CTester's judge mo
 - *Replaced*: the spool and the result tree by the PostgreSQL queue and its claim query (#adr("0001"), #adr("0022")); CTester's gate by the shared opening rule in `packages/content` (#adr("0020")); the C-only build scripts by language packs (#adr("0013")), Python first, then Java.
 - *Deferred*: the verdict cache (#arch("cache")[Cache]) and the interactive console.
 
-A module is ported, with its tests, when the first end-to-end path needs it, not ahead of time.
+A module is ported, with its tests, when the first end-to-end path needs it, and not ahead of time.
 
-Each external judge breaks at least two decisions already taken: the API never sees assessment data (#adr("0023")), exam priority is the claim query (#adr("0022")), isolation is gVisor (#adr("0002")), and the server has one language (#adr("0025")). CTester only lacks several languages, which #adr("0013") already covers.
+Each external judge breaks at least two of the decisions already taken. The API never sees assessment data (#adr("0023")), exam priority is the claim query (#adr("0022")), isolation is gVisor (#adr("0002")), and the server has one language (#adr("0025")). CTester only lacks several languages, which #adr("0013") already covers.
 
 === Consequences
 
-- The judge stays in the project's scope, the main risk for one person (R4); porting tested code rather than writing it reduces that cost.
-- No external project to follow for security fixes: only gVisor and Docker.
-- The judge only runs on Linux (`openat2`, Unix process interfaces): it is built and tested in the dev container and in CI, not on a Windows host.
-- CTester and the platform diverge after the port; a fix in one is not carried to the other automatically.
+- The judge stays in the project's scope, which is the main risk for one person (R4). Porting tested code instead of writing it from scratch reduces that cost.
+- Apart from gVisor and Docker, there is no external project to follow for security fixes.
+- The judge only runs on Linux (`openat2`, Unix process interfaces), so it is built and tested in the dev container and in CI, not on a Windows host.
+- CTester and the platform diverge after the port, and a fix in one is not carried to the other automatically.
 
 #validation(id: "V-0018")[
   The retained option judges the same standard I/O exercise in Java and Python under the exam load of the #arch("target-load")[target load].

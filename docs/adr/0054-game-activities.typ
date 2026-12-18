@@ -9,7 +9,7 @@
 
 #course("LOG200") ranks its Isolation lab with #ext("log200-scoreboard")[LOG200-Scoreboard]. Teams submit a Java jar. A ladder makes the teams play each other around the clock, in #ext("gvisor")[gVisor] sandboxes under a referee. An Elo ranking, replays and a live view of the games in progress follow. A double-elimination tournament is rehearsed every week, then decides the final standings. A second #course("LOG200") game is known.
 
-Nothing in the platform fits: an item is judged against cases, a job judges one submission, and a leaderboard ranks verdicts (#adr("0052")). Running the Scoreboard beside the platform would mean two queues, two databases and team tokens outside accounts, with a load that escapes exam priority (#adr("0022")).
+Nothing in the platform fits this, since an item is judged against cases, a job judges one submission, and a leaderboard ranks verdicts (#adr("0052")). Running the Scoreboard beside the platform would mean two queues, two databases and team tokens outside accounts, with a load that escapes exam priority (#adr("0022")).
 
 === Options considered
 
@@ -24,10 +24,10 @@ Nothing in the platform fits: an item is judged against cases, a job judges one 
 
 === Decision
 
-*A game is a family of item.* `exercises/<id>/exercise.toml` holds a `[game]` table (#adr("0048")): `pack`, `players`, `move_ms` and the options the pack's schema allows. The statement and public files are those of any item; there are no cases. The reference solution is a player that must complete a game against the pack's baseline bot at publication.
+*A game is a family of item.* `exercises/<id>/exercise.toml` holds a `[game]` table (#adr("0048")): `pack`, `players`, `move_ms` and the options the pack's schema allows. The statement and public files are those of any item, but there are no cases. The reference solution is a player that must complete a game against the pack's baseline bot at publication.
 
 *A game pack is an extension point* (#adr("0014")), justified by two known games. `packs/games/<id>/` holds:
-- a referee, run in the sandbox. Its contract is the Scoreboard's referee contract v1, generalized to N seats: it writes a ready marker; players connect in seat order; it may write one-line event objects, flushed as written; it ends with one result object (version, outcome per seat, reason, the game record, time per move) and exit code 0;
+- a referee, run in the sandbox. Its contract is the Scoreboard's referee contract v1, generalized to N seats. The referee writes a ready marker, then players connect in seat order. It may write one-line event objects, flushed as written, and it ends with one result object (version, outcome per seat, reason, the game record, time per move) and exit code 0;
 - the schema of its options and of its records;
 - a baseline bot for the acceptance check;
 - a viewer component that renders a record and a live event stream as data;
@@ -35,19 +35,19 @@ Nothing in the platform fits: an item is judged against cases, a job judges one 
 
 The Scoreboard's `isolation-core` and referee become the Isolation pack.
 
-*Entries.* A competitor, an account or a team (#adr("0053")), submits a program built by its language pack (#adr("0013"), #adr("0046")). An acceptance check plays it against the baseline bot; only an accepted build becomes the competitor's entry, and its latest accepted build is its current entry.
+A competitor, which is an account or a team (#adr("0053")), submits a program built by its language pack (#adr("0013"), #adr("0046")). An acceptance check plays it against the baseline bot. Only an accepted build becomes the competitor's entry, and its latest accepted build is its current entry.
 
-*A match is a job kind.* It names its entries, their seats, an opening and `move_ms`. The judge starts the referee and one sandbox per player, each on its own dedicated cores so that every player has the same computing power. A private network joins each player to the referee only; there is no other network. The result is untrusted (#adr("0023")): its schema and size are checked before it is stored. A match that fails on the judge's side is discarded and never counted.
+*A match is a job kind.* It names its entries, their seats, an opening and `move_ms`. The judge starts the referee and one sandbox per player, each on its own dedicated cores so that every player has the same computing power. A private network joins each player to the referee only, and there is no other network. The result is untrusted (#adr("0023")), so its schema and size are checked before it is stored. A match that fails on the judge's side is discarded and never counted.
 
 *An activity runs a ladder or a tournament, one table or the other.*
-- `[ladder]`: during the activity's window, the scheduler pairs entries continuously, in pairs that share an opening with seats swapped. An entry plays one pair at a time. Ladder matches run in the background priority class and never use judges reserved for an exam (#adr("0021"), #adr("0022")).
-- `[tournament]`: `format` from a catalog (first `double_elimination`), `best_of`, `final_best_of`, `move_ms`, and `seeds`, the leaderboard whose order seeds the bracket. Schedule rows say when (#adr("0020")): a weekly rehearsal is one row per week. At its start, a tournament pins each competitor's current entry, as a sitting pins its releases (#adr("0044")). Its judges are reserved from its number of entries, as for an exam but below exams.
+- `[ladder]`: during the activity's window, the scheduler keeps pairing entries, in pairs that share an opening with seats swapped. An entry plays one pair at a time. Ladder matches run in the background priority class and never use judges reserved for an exam (#adr("0021"), #adr("0022")).
+- `[tournament]`: `format` from a catalog (first `double_elimination`), `best_of`, `final_best_of`, `move_ms`, and `seeds`, the leaderboard whose order seeds the bracket. Schedule rows say when it runs (#adr("0020")), so a weekly rehearsal is one row per week. At its start, a tournament pins each competitor's current entry, as a sitting pins its releases (#adr("0044")). Its judges are reserved from its number of entries, as for an exam but below exams.
 
-*Live and replays.* Referee event lines are streamed to the browser as the run pipeline is (#adr("0030")); every match stores its record; the pack's viewer shows both. What is visible follows the leaderboard's `reveal` (#adr("0052")).
+Referee event lines are streamed to the browser in the same way as the run pipeline (#adr("0030")), and every match stores its record. The pack's viewer shows both the live stream and the replay. What is visible follows the leaderboard's `reveal` (#adr("0052")).
 
-*Rankings.* #adr("0052") gains two rules: `elo` (with `initial` and `k`) over the matches of ladder activities, and `bracket`, a tournament's final standings. A tournament's matches never change a ladder's Elo.
+#adr("0052") gains two rules: `elo` (with `initial` and `k`) over the matches of ladder activities, and `bracket`, a tournament's final standings. A tournament's matches never change a ladder's Elo.
 
-*Out of scope.* Remote play: the platform would check neither the code nor the hardware. Analysis, profiling and head-to-head statistics, which can come back as viewer features.
+Remote play is out of scope, because the platform would check neither the code nor the hardware. So are analysis, profiling and head-to-head statistics, which can come back as viewer features.
 
 #mermaid(
   "
@@ -72,10 +72,10 @@ The Scoreboard's `isolation-core` and referee become the Isolation pack.
 
 === Consequences
 
-- The judge gains a job kind and slots of dedicated cores; #adr("0039")'s sizing must include a ladder running all day beside the exams.
-- The Scoreboard's SQLite store, pages and team tokens are replaced by the platform's queue, database, accounts and interface; its game crates live on as the Isolation pack.
+- The judge gains a job kind and slots of dedicated cores, and #adr("0039")'s sizing must include a ladder running all day beside the exams.
+- The platform's queue, database, accounts and interface replace the Scoreboard's SQLite store, pages and team tokens. Its game crates live on as the Isolation pack.
 - A new game is a pack, never a change to the core.
-- How a lab's grade follows from its ranking remains to be decided with the instructor; the grading formula of #adr("0044") can take rank and rating as inputs without a schema change.
+- How a lab's grade follows from its ranking remains to be decided with the instructor. The grading formula of #adr("0044") can take rank and rating as inputs without a schema change.
 
 #validation(id: "V-0054")[
   The Isolation pack passes its conformance suite, and so does the second #course("LOG200") game. A jar that loses on time to the baseline bot is not accepted. In a match, a player can reach the referee and nothing else, and both players get the same cores. A referee result over the size limit, or failing its schema, is discarded and counts nowhere. Under a simulated exam, no exam job waits behind a ladder match. A tournament started on Wednesday plays the entries current at its start, even if a team submits during it. A tournament's matches leave the ladder's Elo unchanged. A game in progress shows in the live view move by move, and its replay matches the live moves.

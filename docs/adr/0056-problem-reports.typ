@@ -9,7 +9,7 @@
 
 A student who finds an error in an exercise (an ambiguous statement, a wrong expected output, a verdict that looks wrong) has no way to say so on the platform. They write an e-mail without the release, the language or the run, and the staff must ask for each. The error costs most during an exam, where it falls on every student at once.
 
-#ext("leetcode")[LeetCode] puts four things under each problem: votes, comments, favourites and a feedback form. Votes are decided in #adr("0051"). Only the form answers the need above.
+#ext("leetcode")[LeetCode] puts four things under each problem: votes, comments, favourites and a feedback form. Votes are already decided in #adr("0051"), and of the rest only the form answers the need above.
 
 === Options considered
 
@@ -24,27 +24,27 @@ A student who finds an error in an exercise (an ambiguous statement, a wrong exp
 
 === Decision
 
-*A report names one problem of one exercise.* Its reason is a closed set: the statement is ambiguous or wrong, a visible test is wrong, the verdict looks wrong, the time limit is too strict, or another problem. A text may go with it and is required for "another problem", which says nothing by itself. One reason per report, so that each can be settled alone. Opinions, such as a difficulty found too high, are not reasons: they call for no correction, and votes (#adr("0051")) carry them.
+*A report names one problem of one exercise.* Its reason comes from a closed set: the statement is ambiguous or wrong, a visible test is wrong, the verdict looks wrong, the time limit is too strict, or another problem. A text may go with it, and is required for "another problem", which says nothing by itself. Each report has one reason, so that each can be settled alone. Opinions, such as a difficulty found too high, are not reasons. They call for no correction, and votes (#adr("0051")) carry them.
 
 *The context is recorded by the server.* With the report, the API stores the active release (#adr("0005")) and the author's latest run of the exercise, if any. The browser sends only the reason, the text and the language pack in use. The staff therefore find what the student saw, even after a new release.
 
-*Reporting goes through the gate* of #adr("0020"), like a draft: only while the exercise is open, exams included. The form says that nobody answers live, and that an urgent problem goes to the invigilator. Whether LOG200 wants it during exams is to be confirmed with its instructor.
+Reporting goes through the gate of #adr("0020"), like a draft, which means it is possible only while the exercise is open, exams included. The form says that nobody answers live, and that an urgent problem goes to the invigilator. Whether LOG200 wants it during exams is to be confirmed with its instructor.
 
 *A report is not anonymous, and the form says so before it is sent.* The staff may have to write to the student or correct a grade.
 
-*The staff read and settle reports in the web application*, beside the activity's results: the dashboard of #adr("0019") is read-only. It takes `view_results` (#adr("0049")), within the same groups as the results, so no new capability is needed. A report is `open`, then `fixed` or `dismissed`, and can be opened again. The list is grouped by exercise.
+The staff read and settle reports in the web application, beside the activity's results, since the dashboard of #adr("0019") is read-only. This takes `view_results` (#adr("0049")), within the same groups as the results, so no new capability is needed. A report is `open`, then `fixed` or `dismissed`, and can be opened again. The list is grouped by exercise.
 
-*Bounds.* The text holds at most 2000 characters, without a NUL byte, and a student has at most 10 open reports per exercise; the API answers `422` beyond. The text is shown as text, never as HTML or Markdown (#adr("0023")), and never reaches the logs.
+The text holds at most 2000 characters, without a NUL byte, and a student has at most 10 open reports per exercise. Beyond that, the API answers `422`. The text is shown as text, never as HTML or Markdown (#adr("0023")), and it never reaches the logs.
 
-*Retention.* Reports are purged with their space, and with their author's account where #adr("0049") deletes its data.
+Reports are purged with their space, and with their author's account where #adr("0049") deletes its data.
 
-*Out of scope.* Replies and threads, which would make a messaging system; comments between students; favourites, of little use while an instructor chooses the exercises, and worth another look once the commons (#adr("0050")) has a large catalog.
+Out of scope are replies and threads, which would make a messaging system, and comments between students. Favourites are out of scope too: they are of little use while an instructor chooses the exercises, and are worth another look once the commons (#adr("0050")) has a large catalog.
 
 === Consequences
 
 - A reported error can be fixed in the next release, and the runs it touched judged again by a holder of `rejudge`.
 - A new table holds personal data under #ext("law25")[Law 25] and joins the purge of an offering (#adr("0012")).
-- A student learns that their report was received, not what came of it: the staff answer through their usual channel.
+- A student learns that their report was received but not what came of it, since the staff answer through their usual channel.
 - The labels go through the interface's translations (#adr("0011")).
 
 #validation(id: "V-0056")[

@@ -9,7 +9,7 @@
 
 During an exam, the time a student spends waiting on the queue is lost from their exam time. Giving it back is not a goal, since #ext("moodle")[Moodle] and #ext("ena")[Enaquiz] most likely do not allow it. The project instead aims to reduce the waiting caused by the platform itself.
 
-Each exercise is submitted automatically at the end of the exam. During the exam, the server therefore only receives *test runs*, started when the student clicks "precheck" or "check" (#adr("0040")). The final submission does not wait for an immediate answer: its grading and its measurement (#adr("0007")) are deferred.
+Each exercise is submitted automatically at the end of the exam. During the exam, the server therefore only receives *test runs*, started when the student clicks "precheck" or "check" (#adr("0040")). The final submission does not wait for an immediate answer, because its grading and its measurement (#adr("0007")) are deferred.
 
 Each exercise has about ten visible tests and some hidden tests. For each visible test, the student sees the expected output and the actual output. For hidden tests, they only see whether at least one fails.
 
@@ -93,7 +93,7 @@ Flow of a test run:
   width: 100%,
 )
 
-On a check, the code is sent to the server *only if all visible tests pass*, and a precheck that passes only saves the draft. Most attempts fail on a visible test and therefore never reach the server. On a check, the server runs the visible tests as well: the main cost is sandbox startup and compilation, so they add little, and they make it possible to detect a discrepancy between the browser and the judge, which is reported to the student.
+On a check, the code is sent to the server *only if all visible tests pass*, and a precheck that passes only saves the draft. Most attempts fail on a visible test and therefore never reach the server. On a check, the server runs the visible tests as well. Since the main cost is sandbox startup and compilation, they add little, and they make it possible to detect a discrepancy between the browser and the judge, which is reported to the student.
 
 Server results arrive through *#ext("sse")[Server-Sent Events]*, in a single stream per student, each visible case as soon as it ends (#adr("0030")). The judge notifies the API through #ext("postgresql")[PostgreSQL]'s #ext("listen-notify")[`LISTEN`/`NOTIFY`]. No new component is added.
 
@@ -101,12 +101,12 @@ On the server side, test runs share the same sandbox and a single compilation. S
 
 === Consequences
 
-- For each retained language, the judge's runtime has the same version as the browser's; for example, the Pyodide version pins the CPython version. The allowed packages are the same on both sides.
-- The server remains the reference: the browser's result is presented as indicative.
+- For each retained language, the judge's runtime has the same version as the browser's. For example, the Pyodide version pins the CPython version. The allowed packages are the same on both sides.
+- The server remains the reference, and the browser's result is presented as indicative.
 - Runtimes are preloaded at the start of the exam by a #ext("service-workers")[service worker]. An infinite loop is interrupted by `terminate()` on the Web Worker.
-- The SSE stream requires disabling buffering in #ext("nginx")[nginx]. After a disconnection, it resumes using `Last-Event-ID`; if the stream does not work, the client polls the server periodically.
+- The SSE stream requires disabling buffering in #ext("nginx")[nginx]. After a disconnection, it resumes using `Last-Event-ID`. If the stream does not work, the client polls the server periodically.
 - Compatibility with #ext("seb")[Safe Exam Browser] (WebAssembly, Web Workers, service workers) must be verified.
 
 #validation(id: "V-0008")[
-  Exam load test (about 250 students): compare the 95#super[th] percentile of the delay between clicking "check" and the server's answer, with and without in-browser execution. Measure, for each retained language, the rate of discrepancy between the browser and the judge. Verify that it works under Safe Exam Browser.
+  In an exam load test (about 250 students), compare the 95#super[th] percentile of the delay between clicking "check" and the server's answer, with and without in-browser execution. Measure, for each retained language, the rate of discrepancy between the browser and the judge. Verify that it works under Safe Exam Browser.
 ]

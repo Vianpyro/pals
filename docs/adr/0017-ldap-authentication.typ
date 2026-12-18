@@ -7,7 +7,7 @@
 
 === Context
 
-The architecture assumed #ext("oidc")[OIDC] sign-in through #ext("entra")[Microsoft Entra ID]. The ÉTS IT service suggests #ext("ldap")[LDAP] instead: it connects directly to the school's Active Directory and needs no application registration. Under #ext("seb")[Safe Exam Browser], Entra also required allowing `login.microsoftonline.com` and ran into phone-based multi-factor authentication, which conflicts with the ban on phones during exams.
+The architecture assumed #ext("oidc")[OIDC] sign-in through #ext("entra")[Microsoft Entra ID]. The ÉTS IT service suggests #ext("ldap")[LDAP] instead, because it connects directly to the school's Active Directory and needs no application registration. Under #ext("seb")[Safe Exam Browser], Entra also required allowing `login.microsoftonline.com` and ran into phone-based multi-factor authentication, which conflicts with the ban on phones during exams.
 
 === Options considered
 
@@ -26,7 +26,7 @@ The architecture assumed #ext("oidc")[OIDC] sign-in through #ext("entra")[Micros
 
 === Decision
 
-The API authenticates a user by an LDAP bind against the ÉTS Active Directory, over LDAPS (or StartTLS) only, with the directory's CA certificate pinned in the Ansible configuration. The directory provides identity (identifier, name, e-mail) and nothing else: roles stay per offering (#adr("0012")).
+The API authenticates a user by an LDAP bind against the ÉTS Active Directory, over LDAPS (or StartTLS) only, with the directory's CA certificate pinned in the Ansible configuration. The directory provides identity (identifier, name, e-mail) and nothing else, since roles stay per offering (#adr("0012")).
 
 The session is a random identifier in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie, stored in #ext("postgresql")[PostgreSQL], which every API instance already shares (#adr("0010")). A session can therefore be revoked, and no dedicated session store is added.
 
@@ -54,15 +54,15 @@ The session is a random identifier in an `HttpOnly`, `Secure`, `SameSite=Lax` co
   width: 100%,
 )
 
-There is a single identity implementation here, so no identity-provider extension point (#adr("0014")): all LDAP code lives in one module. #adr("0057") adds OpenID Connect beside it as a closed set of protocols that each host configures, still not an extension point.
+There is a single identity implementation here, so there is no identity-provider extension point (#adr("0014")) and all LDAP code lives in one module. #adr("0057") adds OpenID Connect beside it, as a closed set of protocols that each host configures; that is still not an extension point.
 
 === Consequences
 
-- The password is never stored nor logged, including in error traces; the sign-in route is rate-limited by #ext("nginx-limit-req")[`limit_req`].
+- The password is never stored nor logged, including in error traces, and the sign-in route is rate-limited by #ext("nginx-limit-req")[`limit_req`].
 - The sign-in route is the only API route reachable without a session (#arch("entry-layer")[Entry layer]).
 - The threat model must cover the password transiting through the API.
 - Under SEB, only the platform's domain has to be allowed.
-- A directory outage prevents new sign-ins, but not sessions already open: students sign in before the exam starts.
+- A directory outage prevents new sign-ins but leaves sessions already open untouched, since students sign in before the exam starts.
 
 #validation(id: "V-0017")[
   Confirm with the IT service the LDAPS URL and CA, the base DN, the identifier attribute, whether a service account is needed for the search, and whether AD groups distinguish students and staff. Check that a wrong password, an expired account and an unreachable directory each produce a distinct error code, and that no password appears in the logs.

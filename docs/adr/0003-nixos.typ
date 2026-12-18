@@ -34,9 +34,9 @@ NixOS is the preferred system for the main VM if the institution allows it. Ansi
 
 === Consequences
 
-- A single source of truth for a machine's state.
+- A machine's state has a single source of truth.
 - Rolling back a system update means switching to a previous generation, which reduces risk ahead of an exam.
-- If NixOS is refused, this decision is superseded by a new ADR; the others do not depend on it.
+- If NixOS is refused, this decision is superseded by a new ADR. The others do not depend on it.
 
 #validation(id: "V-0003")[
   Obtain the position of the ÉTS infrastructure team and check gVisor compatibility with the chosen NixOS version.

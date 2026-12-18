@@ -9,22 +9,22 @@
 
 A program that passes every test but the first must not get zero. Today:
 
-- The standard I/O runner already judges every case, each in its own sandbox: a crash or a timeout marks that case and the next one runs. But each case pays a sandbox start, and a compiled language would pay one compilation per case, whereas #adr("0008") plans a single compilation per run.
-- A unit-test runner (#ext("junit")[JUnit], #ext("pytest")[pytest], a C framework) runs the whole suite in one process. A segmentation fault, a `System.exit`, an `os._exit` or a stack overflow in one test kills the process: the report is lost, and every test with it.
+- The standard I/O runner already judges every case, each in its own sandbox, so a crash or a timeout marks that case and the next one runs. But each case pays a sandbox start, and a compiled language would pay one compilation per case, whereas #adr("0008") plans a single compilation per run.
+- A unit-test runner (#ext("junit")[JUnit], #ext("pytest")[pytest], a C framework) runs the whole suite in one process. A segmentation fault, a `System.exit`, an `os._exit` or a stack overflow in one test kills the process, and the report is lost along with every test in it.
 - #adr("0008") stops hidden tests at the first failure. This is right for a check (#adr("0040")), where the student only learns whether at least one hidden test fails, and wrong for grading.
-- How an item's points follow from its case verdicts is not decided: #adr("0015") only says that a code item keeps its full verdict.
+- How an item's points follow from its case verdicts is not decided either, since #adr("0015") only says that a code item keeps its full verdict.
 
 Running the cases in parallel was also suggested, to answer faster.
 
 === Options considered
 
-- *Stop at the first failure*: cheapest, and the zero described above.
-- *Cases in parallel inside a job*: faster when judges are idle. Under exam load every judge is already busy with other jobs (#adr("0013")); a sandbox has one CPU, so parallel cases take capacity from other students and do not raise throughput. Contention also makes wall-clock limits noisier.
+- *Stop at the first failure*, the cheapest, which gives the zero described above.
+- *Cases in parallel inside a job*, faster when judges are idle. Under exam load every judge is already busy with other jobs (#adr("0013")); a sandbox has one CPU, so parallel cases take capacity from other students and do not raise throughput. Contention also makes wall-clock limits noisier.
 - *Cases in sequence, each one isolated, in one sandbox per job*.
 
 === Decision
 
-*One compilation per job, one sandbox per case.* The judge compiles once, in a sandbox of its own that writes the job's build; each case then runs as a new process in a new sandbox that mounts this build read-only, with its own time and output limits. A crash or timeout ends that case's sandbox and gives that case its verdict; the next case starts. Under gVisor a memory overrun stops the whole sandbox, not only the process, and a case sharing its sandbox could leave files or processes to the next one; a new sandbox starts in 0.1 to 0.16 s (measured 2026-12-03). Concurrency stays between jobs, as #adr("0013") sizes it.
+*One compilation per job, one sandbox per case.* The judge compiles once, in a sandbox of its own that writes the job's build; each case then runs as a new process in a new sandbox that mounts this build read-only, with its own time and output limits. A crash or timeout ends that case's sandbox and gives that case its verdict; the next case starts. Under gVisor a memory overrun stops the whole sandbox, not only the process, and a case sharing its sandbox could leave files or processes to the next one. A new sandbox starts in 0.1 to 0.16 s (measured 2026-12-03). Concurrency stays between jobs, as #adr("0013") sizes it.
 
 *A unit-test suite resumes after a crash.* The runner writes one result line per test as it ends. If the process dies, the test in progress gets `crashed`, and the runner starts the suite again without the tests already done. A suite of $n$ tests restarts at most $n$ times, and a program that does not crash pays nothing extra.
 
@@ -40,7 +40,7 @@ Running the cases in parallel was also suggested, to answer faster.
   width: 100%,
 )
 
-*What runs depends on the job.*
+What runs depends on the job:
 
 #table(
   columns: (3.2cm, 1fr),
@@ -53,14 +53,14 @@ Running the cases in parallel was also suggested, to answer faster.
 
 *Partial credit.* In the exercise schema, each case has a weight, 1 by default. Cases may also be gathered in named groups, each with its own weight, that score all or nothing: a group counts only if every one of its cases passes. A case belongs to at most one group. A code item scores its points times the weight passed, ungrouped cases and groups together, over the total weight. A compilation error passes no case. A single group holding every case makes the item all or nothing.
 
-*An infrastructure failure is not a case verdict.* If the sandbox itself cannot be started or is lost, the job is not graded: it is claimed again, as in #adr("0001").
+An infrastructure failure is not a case verdict. If the sandbox itself cannot be started or is lost, the job is not graded but claimed again, as in #adr("0001").
 
 === Consequences
 
 - The grade reflects the share of cases a program passes; one crash costs one case.
 - A program that times out on every case costs the sum of the case limits. This is bounded by the exercise's limits, and the usage penalty of #adr("0022") charges it to its author.
 - The standard I/O runner keeps one sandbox per case, and a pack that compiles adds one compilation sandbox per job; the runner contract of #adr("0013") does not change.
-- A visible case of a test run is reported as soon as it ends (#adr("0030")); one compilation per job is what lets the first one arrive quickly.
+- A visible case of a test run is reported as soon as it ends (#adr("0030")). Compiling once per job is what lets the first one arrive quickly.
 - Each case's verdict is kept, so the weights can be changed and the item re-graded without running anything again.
 - Parallel cases inside a job stay possible later, for deferred jobs on idle judges, if the measurements of #adr("0013") show that it helps.
 

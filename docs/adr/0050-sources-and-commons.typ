@@ -7,9 +7,9 @@
 
 === Context
 
-Each course has one content repository, configured by an `admin` with a read-only deploy key and an HMAC-signed webhook, and one `current` pointer (#adr("0005"), #adr("0023")). Communities (#adr("0049")) need two things this does not give: exercises open to everyone that any space can use, and custom exercises from one or more repositories they plug in themselves, on #ext("github-deploy-keys")[GitHub], a GitLab or elsewhere.
+Each course has one content repository, configured by an `admin` with a read-only deploy key and an HMAC-signed webhook, and one `current` pointer (#adr("0005"), #adr("0023")). Communities (#adr("0049")) need two things this does not give them. One is exercises open to everyone that any space can use. The other is custom exercises from one or more repositories they plug in themselves, on #ext("github-deploy-keys")[GitHub], a GitLab or elsewhere.
 
-The platform stays behind the ÉTS VPN (#adr("0049")): a webhook sent by a public Git host cannot reach it.
+The platform stays behind the ÉTS VPN (#adr("0049")), so a webhook sent by a public Git host cannot reach it.
 
 === Options considered
 
@@ -24,27 +24,27 @@ The platform stays behind the ÉTS VPN (#adr("0049")): a webhook sent by a publi
 
 === Decision
 
-*A source is an external Git repository bound to one space.* A holder of `manage_sources` binds it; a space holds several, up to a platform cap for communities. The source's identifier (`[a-z0-9-]+`, unique in its space) is chosen at binding and stored by the server, never read from the content (#adr("0023")). Courses take the same path: a course repository is the single source of an offering space. There is one ingestion path.
+*A source is an external Git repository bound to one space.* A holder of `manage_sources` binds it, and a space may hold several, up to a platform cap for communities. The source's identifier (`[a-z0-9-]+`, unique in its space) is chosen at binding and stored by the server, never read from the content (#adr("0023")). Courses take the same path, since a course repository is the single source of an offering space, so there is one ingestion path.
 
-*Binding proves control.* The platform generates a deploy key per source and binding completes only after a fetch succeeds with it, public repositories included: only an administrator of the repository can add the key, so nobody binds someone else's repository. Private keys and webhook secrets are held by the fetch service on the publisher's machine, encrypted at rest; the database stores only public keys and fingerprints, and the API never reads a secret.
+*Binding proves control.* The platform generates a deploy key per source, and binding completes only after a fetch succeeds with it, public repositories included. Only an administrator of the repository can add the key, so nobody binds someone else's repository. Private keys and webhook secrets are held by the fetch service on the publisher's machine and encrypted at rest. The database stores only public keys and fingerprints, and the API never reads a secret.
 
-*Polling, with an optional webhook.* Every source is fetched every few minutes, outbound only; a holder of `manage_sources` can ask for a fetch now, rate-limited. A source whose host can reach the platform (a GitLab inside ÉTS) can add a signed webhook, which only shortens the wait and carries no data. Polling stays on, so a lost webhook costs latency, never a publication.
+Every source is polled every few minutes, outbound only, and a holder of `manage_sources` can ask for an immediate fetch, which is rate-limited. A source whose host can reach the platform (a GitLab inside ÉTS) can add a signed webhook. The webhook only shortens the wait and carries no data. Polling stays on, so a lost webhook costs latency but never a publication.
 
-*A pointer per source.* Each source has its own `current` pointer, release area and rendering cache, prefixed by space and source on the server side. A bad push to one source leaves the others published.
+Each source has its own `current` pointer, release area and rendering cache, prefixed by space and source on the server side. A bad push to one source therefore leaves the others published.
 
-*Qualified identifiers.* Inside a source, an identifier names that source's item. Elsewhere it is `<source>/<id>` for a source of the same space, or `commons/<id>@<version>` for the catalog. A reference to another space's source is refused at publication.
+Inside a source, an identifier names that source's item. Elsewhere it is qualified, as `<source>/<id>` for a source of the same space or `commons/<id>@<version>` for the catalog. A reference to another space's source is refused at publication.
 
-*The commons is the public catalog.* It is the `commons` space of #adr("0049"): its content is the approved versions of contributions (#adr("0051")), each version immutable. Any space, offerings included, may use a commons exercise in its activities, always pinned to a version: a fix by its author reaches an activity only through an edit of that activity, so a release still says what an activity holds (#adr("0005"), #adr("0044")).
+*The commons is the public catalog.* It is the `commons` space of #adr("0049"), and its content is the approved versions of contributions (#adr("0051")), each version immutable. Any space, offerings included, may use a commons exercise in its activities, always pinned to a version. A fix by its author reaches an activity only through an edit of that activity, so a release still says what an activity holds (#adr("0005"), #adr("0044")).
 
-*Capabilities over content are checked where the content lives.* Referencing an exercise grants running and submitting it, nothing more. `view_private_content` in a community never reaches the hidden tests or solution of a commons exercise or of another space's source; those are governed by the space that owns the source.
+*Capabilities over content are checked where the content lives.* Referencing an exercise grants running and submitting it, and nothing more. `view_private_content` in a community never reaches the hidden tests or solution of a commons exercise or of another space's source, because those are governed by the space that owns the source.
 
-*A sitting pins every release it uses.* #adr("0044")'s pinned release becomes the set of `(source, release)` the activity resolves to when the sitting first opens; commons exercises are already pinned by version.
+A sitting pins every release it uses. The pinned release of #adr("0044") becomes the set of `(source, release)` the activity resolves to when the sitting first opens, while commons exercises are already pinned by version.
 
-*Graded use of the commons is warned, not refused.* An activity that releases grades or requires #ext("seb")[Safe Exam Browser] and references the commons gets a warning in the publication report and in `validate`: the hidden tests of a commons exercise are known to its author, its moderators and possibly other students. The instructor decides, in their own space.
+Graded use of the commons is warned, not refused. An activity that releases grades or requires #ext("seb")[Safe Exam Browser] and references the commons gets a warning in the publication report and in `validate`, because the hidden tests of a commons exercise are known to its author, its moderators and possibly other students. The instructor decides, in their own space.
 
-*Withdrawal.* A moderator of the commons can withdraw a version (plagiarism, offensive content, a broken test): its statement is hidden and new runs are refused; verdicts and grades already obtained stay; the spaces referencing it are notified and their next publication reports it.
+A moderator of the commons can withdraw a version (plagiarism, offensive content, a broken test). Its statement is then hidden and new runs are refused, but verdicts and grades already obtained stay. The spaces referencing it are notified, and their next publication reports it.
 
-*Budget.* Fetches, publications and reference runs are charged to the space and its owner's budget (#adr("0049")), rate-limited per source, and run in the space's priority class.
+Fetches, publications and reference runs are charged to the space and its owner's budget (#adr("0049")). They are rate-limited per source and run in the space's priority class.
 
 #mermaid(
   "
@@ -72,8 +72,8 @@ The platform stays behind the ÉTS VPN (#adr("0049")): a webhook sent by a publi
 === Consequences
 
 - #adr("0023")'s admin-configured deploy key and webhook become a source binding that an instructor or a community does alone.
-- The publication log no longer has a push identity from the Git host under polling: it records the commit fetched and the account that bound the source, who answers for it. Open question 23 narrows to which hosts the VM may reach outbound.
-- An activity resolves exercises across several releases; the identifier rule of #adr("0044") (activities and exercises disjoint) applies inside each source.
+- Under polling, the publication log no longer has a push identity from the Git host. It records the commit fetched and the account that bound the source, who answers for it. Open question 23 narrows to which hosts the VM may reach outbound.
+- An activity resolves exercises across several releases, and the identifier rule of #adr("0044") (activities and exercises disjoint) applies inside each source.
 - The commons makes a catalog that #ext("codingame")[CodinGame] users expect without copying content between spaces.
 
 #validation(id: "V-0050")[
@@ -115,11 +115,11 @@ The platform stays behind the ÉTS VPN (#adr("0049")): a webhook sent by a publi
   width: 100%,
 )
 
-+ Source binding with a generated deploy key, the fetch service and polling; the course repository becomes a source.
++ Source binding with a generated deploy key, the fetch service and polling. The course repository becomes a source.
 + Pointer, release area and cache per source.
 + Qualified identifiers in the reader and the publisher.
 + A sitting pins the releases of every source it uses.
 + The commons space and version-pinned references.
 + The publication warning and withdrawal.
 
-Steps 1 and 2 replace #adr("0023")'s configured repository; they can follow #adr("0049")'s step 2 directly.
+Steps 1 and 2 replace #adr("0023")'s configured repository, and they can follow #adr("0049")'s step 2 directly.

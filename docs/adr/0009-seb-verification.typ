@@ -7,9 +7,9 @@
 
 === Context
 
-During an exam, the platform must reject any browser other than #ext("seb")[Safe Exam Browser] (SEB), or a SEB launched with a different configuration. The exam may start in #ext("moodle")[Moodle] and then move to the platform through #ext("lti")[LTI]: the check performed by Moodle then does not cover requests sent to the platform.
+During an exam, the platform must reject any browser other than #ext("seb")[Safe Exam Browser] (SEB), or a SEB launched with a different configuration. The exam may start in #ext("moodle")[Moodle] and then move to the platform through #ext("lti")[LTI], in which case the check performed by Moodle does not cover requests sent to the platform.
 
-For the MVP, the instructor may simply add the platform to the URL filter of the `.seb` file already used for exams, as is done today for the Java documentation. The platform then needs no SEB integration, and this verification becomes defense in depth: SEB also sends the header to an allowed site, so it can be added later without changing anything else.
+For the MVP, the instructor may simply add the platform to the URL filter of the `.seb` file already used for exams, as is done today for the Java documentation. The platform then needs no SEB integration, and this verification becomes defense in depth. Since SEB also sends the header to an allowed site, it can be added later without changing anything else.
 
 === Options considered
 
@@ -55,7 +55,7 @@ On exam routes, the API checks the `X-SafeExamBrowser-ConfigKeyHash` header, equ
   width: 100%,
 )
 
-The expected Config Key is stored with the exam in #ext("postgresql")[PostgreSQL] and provided by the instructor. The `.seb` file stays with the instructor, who distributes it through Moodle or encrypts it with a password. The repository, which may be public, contains no `.seb` file and no Config Key: anyone who knows the key can forge the header.
+The expected Config Key is stored with the exam in #ext("postgresql")[PostgreSQL] and provided by the instructor. The `.seb` file stays with the instructor, who distributes it through Moodle or encrypts it with a password. The repository, which may be public, contains no `.seb` file and no Config Key, because anyone who knows the key can forge the header.
 
 === Consequences
 
@@ -65,5 +65,5 @@ The expected Config Key is stored with the exam in #ext("postgresql")[PostgreSQL
 - An exam request without a valid hash is rejected.
 
 #validation(id: "V-0009")[
-  Under SEB for Windows with the exam's `.seb` file: access works. Outside SEB or with a different configuration, it is refused. Also verify that sign-in, #ext("pyodide")[Pyodide] execution and the SSE stream work.
+  Check that access works under SEB for Windows with the exam's `.seb` file, and that it is refused outside SEB or with a different configuration. Also verify that sign-in, #ext("pyodide")[Pyodide] execution and the SSE stream work.
 ]

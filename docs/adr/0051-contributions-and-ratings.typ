@@ -7,9 +7,9 @@
 
 === Context
 
-The commons (#adr("0050")) needs content. As in #ext("codingame")[CodinGame]'s community contributions, any account should be able to propose an exercise on the platform, without a Git repository; it starts as a draft and becomes official only once other users approve it. Every exercise can also be rated up or down.
+The commons (#adr("0050")) needs content. As with #ext("codingame")[CodinGame]'s community contributions, any account should be able to propose an exercise on the platform without a Git repository. The exercise starts as a draft and becomes official only once other users approve it. Every exercise can also be rated up or down.
 
-#adr("0044") refuses definitions stored in the database, since the release must say what it holds; and the publisher reads trees from Git objects under #adr("0023")'s refusals. The API runs on several machines (#adr("0010")), so a repository on one machine's disk cannot be its working copy.
+#adr("0044") refuses definitions stored in the database, since the release must say what it holds, and the publisher reads trees from Git objects under #adr("0023")'s refusals. Because the API runs on several machines (#adr("0010")), a repository on one machine's disk cannot serve as its working copy.
 
 === Options considered
 
@@ -26,17 +26,17 @@ The commons (#adr("0050")) needs content. As in #ext("codingame")[CodinGame]'s c
 
 *A contribution is an exercise in #adr("0048")'s format proposed for the commons.* Its working copy is a draft (#adr("0038")), stored in #ext("postgresql")[PostgreSQL] and edited in the web editor, or filled from an uploaded archive. The archive goes through #adr("0023")'s refusals before anything is stored: no link, no `..`, no special file, and file, size and count limits.
 
-*Submitting creates a version.* The publisher, the only writer, commits the draft into the contributions repository, an internal Git store with no exposed server, backed up with the database. It validates the version as any source: schema, sanitizer, and the reference solution run through the real judge on every case, charged to the commons budget and to the contributor's.
+Submitting creates a version. The publisher, which is the only writer, commits the draft into the contributions repository, an internal Git store with no exposed server that is backed up with the database. It then validates the version as it would any source, checking the schema and the sanitizer and running the reference solution through the real judge on every case. That run is charged to the commons budget and to the contributor's.
 
-*A version has one state.* A typed state machine: `in_review`, then `official` or `rejected`; `official` can become `withdrawn` (#adr("0050")). Editing an official exercise opens a new version in review; the previous version stays official, and pinned references keep it, until the new one is approved.
+*A version has one state.* The states form a typed state machine. A version starts `in_review` and then becomes `official` or `rejected`, and an `official` version can become `withdrawn` (#adr("0050")). Editing an official exercise opens a new version in review. Until the new one is approved, the previous version stays official and pinned references keep it.
 
 *Approval needs N qualified approvals.* N is a platform setting. An approval counts only from an account that solved that version (every case passed, hidden ones included) and is not its author. Reviewers see the statement and visible cases and run the exercise; hidden cases and the solution are visible only to the author and to holders of `view_private_content` in the commons. A holder of `moderate` in the commons can reject a version, veto its approval or withdraw it.
 
-*Ratings are one vote per account and exercise.* `+1` or `−1`, changeable, open only after the account has at least one judged submission on that exercise. In an activity that releases grades, voting opens when that activity closes for the student. Only totals are shown; a vote is stored to keep it unique and deleted with its account. Ratings exist in every space: a commons exercise's total is platform-wide, a source exercise's total is shown inside its space.
+*Ratings are one vote per account and exercise.* A vote is `+1` or `−1` and can be changed. Voting opens only after the account has at least one judged submission on that exercise, and in an activity that releases grades, it opens when that activity closes for the student. Only totals are shown. A vote is stored so that it stays unique, and it is deleted with its account. Ratings exist in every space. A commons exercise's total is platform-wide, while a source exercise's total is shown inside its space.
 
-*Licence.* Submitting accepts #ext("cc-by-sa")[CC BY-SA 4.0] for statements and prose, and the #ext("mit")[MIT] licence for code (stub, templates, tests, solution). When an author deletes their account, the attribution becomes "former member" and the exercise stays. Approvals given by a deleted account stay, anonymous.
+Submitting accepts #ext("cc-by-sa")[CC BY-SA 4.0] for statements and prose, and the #ext("mit")[MIT] licence for code (stub, templates, tests, solution). When an author deletes their account, the attribution becomes "former member" and the exercise stays. Approvals given by a deleted account stay, anonymous.
 
-*Bounds.* An account has a maximum number of versions in review; each submission is charged as a publication.
+An account has a maximum number of versions in review, and each submission is charged as a publication.
 
 #mermaid(
   "
@@ -55,10 +55,10 @@ The commons (#adr("0050")) needs content. As in #ext("codingame")[CodinGame]'s c
 
 === Consequences
 
-- Anyone can grow the commons without Git; the publisher remains the only path into a release.
+- Anyone can grow the commons without Git, and the publisher remains the only path into a release.
 - A new kind of platform data, the contributions repository, joins the backups (#adr("0010")).
-- Approvals reflect people who solved the exercise; a group of friends can still approve together, which moderation answers.
-- Ratings give the commons a quality signal and authors feedback, without exposing who voted.
+- Approvals come from people who solved the exercise. A group of friends can still approve together, and moderation is there for that case.
+- Ratings give the commons a quality signal and give authors feedback, without exposing who voted.
 
 #validation(id: "V-0051")[
   An archive holding a symbolic link, a `../` path or a 10 GB file is refused before storage. A version whose reference solution fails a case does not enter review. An approval from the author or from an account that did not solve the version does not count. A moderator's veto keeps a version out of the commons. A new version in review leaves activities pinned to the previous one unchanged. A vote before any judged submission, or during a graded activity, is refused. A deleted author's exercise stays, credited to a former member. A second API machine edits the same contribution's draft.
