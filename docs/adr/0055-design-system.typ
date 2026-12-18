@@ -51,7 +51,9 @@ Several constraints are fixed elsewhere:
 - The code alone keeps the results beside it, since a submission must show its verdict: without the statement, width abounds and height is scarce, and the editor stays as tall with the results open. They start folded to a rail that names the verdict with an icon and a word; a divider shares the width. The panes then find the results as they were, unless they were opened or folded meanwhile.
 - A 21:9 screen has the width for three columns: statement, code, results. It takes a workbench at least 2208 px wide and more than 2.4 times wider than high; every other screen keeps the results under the code.
 
-*Institution brand.* An institution may show its name and logo in the header and on sign-in, in a fixed slot; PALS is shown by default. Colours, type and motion are never configurable per institution, so every check above holds for every deployment.
+*Institution brand.* An institution may show its name and logo in the header and on sign-in, in a fixed slot; P.A.L.S. is shown by default, as its name alone. Colours, type and motion are never configurable per institution, so every check above holds for every deployment.
+
+*Brand mark.* P.A.L.S. is a white P with a square point on a dark tile (`apps/web/src/public/favicon.svg`): tile `text-1` of the light theme, P `accent-fg`, point `accent-text` of the dark theme, on a 32-unit grid whose every edge is a whole pixel at 16 and 32 px. One version serves both themes. The blue stays in the point: a white P on a blue square reads as a parking sign, and an accent tile would compete with the one accent-filled element of a view, so the mark is a favicon (app, demo, documentation site) and never a header logo. It is not configurable per institution. `apps/web/scripts/brand.sh` derives `favicon.ico` and `apple-touch-icon.png` with the pinned Typst, and CI fails when the committed files differ.
 
 *Depth by surfaces, not shadows.* Elevation is a step on the surface scale with a 1 px border; only floating layers (menus, popovers, dialogs) get a shadow.
 
@@ -106,6 +108,7 @@ Several constraints are fixed elsewhere:
   [D17], [Exercise screen], [Fills the window; results folded until a submission; one pane can take all the room], [Submitting and the verdict stay in sight; two scroll bars fewer to tell apart], [User request], [2026-12-11],
   [D18], [Results beside the code], [When the code is alone, and on 21:9 screens; under it everywhere else], [Uses the dimension that abounds; three columns are too narrow on a laptop], [Interview], [2026-12-11],
   [D19], [Colours of code], [One per role, nine instead of four; the rest of the interface stays sober], [Code has to be readable, not sober: functions and properties had no colour], [User request], [2026-12-11],
+  [D20], [Brand mark], [White P and blue point on a dark tile; favicon only, the same for every institution], [A white P on blue reads as a parking sign; an accent tile would compete with the primary action], [Interview], [2026-12-17],
 )
 
 === Dependency Graph & Implementation Order

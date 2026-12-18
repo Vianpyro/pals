@@ -44,6 +44,12 @@ jobs:
           key: typst-packages-${{ env.TYPST_VERSION }}-${{ hashFiles('**/*.typ') }}
           restore-keys: typst-packages-${{ env.TYPST_VERSION }}-
 
+      # The committed icons must be what the master gives with the pinned typst
+      - name: Icons
+        run: |
+          sh apps/web/scripts/brand.sh
+          git diff --exit-code -- apps/web/src/public
+
       - name: Build
         run: sh site/build.sh
 

@@ -43,6 +43,12 @@ expect / 200 "no-cache"
 # A route of the page, not a file: the fallback serves the page
 expect /exercises/sum 200 "no-cache"
 expect "$asset" 200 "public, max-age=31536000, immutable"
+# The icons are files, not the page the fallback would serve
+for icon in /favicon.ico:image/x-icon /favicon.svg:image/svg+xml /apple-touch-icon.png:image/png; do
+  expect "${icon%%:*}" 200 "no-cache"
+  type=$(curl -sk -o /dev/null -w '%{content_type}' "$base${icon%%:*}")
+  [ "$type" = "${icon#*:}" ] || { echo "FAIL  ${icon%%:*}: Content-Type $type"; failed=1; }
+done
 # A missing hashed file is a real 404, never the page, and is not cached (D21)
 expect /assets/missing-0000.js 404 ""
 expect /runtimes/missing/0.0.0/missing.wasm 404 ""

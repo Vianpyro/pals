@@ -11,12 +11,17 @@ out=_site
 rm -rf "$out"
 mkdir -p "$out"
 cp site/index.html site/style.css "$out/"
+cp apps/web/src/public/favicon.svg apps/web/src/public/favicon.ico apps/web/src/public/apple-touch-icon.png "$out/"
+icons='<link rel="icon" href="favicon.ico" sizes="32x32"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
 
 while read -r slug src; do
   [ -z "$slug" ] && continue
   echo "== $slug ($src)"
   typst compile --root . "$src" "$out/$slug.pdf"
   typst compile --root . --features html --format html "$src" "$out/$slug.html"
+  # Typst writes the document's elements into <body>, where browsers ignore an icon link
+  sed -i "s#</head>#$icons</head>#" "$out/$slug.html"
+  grep -q 'rel="icon"' "$out/$slug.html" || { echo "no </head> in $slug.html for the icons" >&2; exit 1; }
 done <<LIST
 project-plan   docs/pdf/project-plan.typ
 architecture   docs/pdf/architecture.typ
