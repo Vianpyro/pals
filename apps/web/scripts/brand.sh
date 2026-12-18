@@ -19,7 +19,7 @@ png 180 'rgb("#171b20")' "$dir/apple-touch-icon.png"
 png 32 none "$tmp/32.png"
 
 # byte N: one byte, from its decimal value
-byte() { printf "\\$(printf %o "$1")"; }
+byte() { printf '%b' "\\0$(printf %o "$1")"; }
 
 # An ICO holding one PNG entry: ICONDIR, then ICONDIRENTRY (32 x 32, 32 bpp, its length, offset 22)
 n=$(wc -c <"$tmp/32.png")
