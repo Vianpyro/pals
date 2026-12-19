@@ -178,7 +178,7 @@ async fn revoke_account(pool: &PgPool, key: &IdentityKey) -> Result<(), Box<dyn 
 
 async fn delete_account(pool: &PgPool, key: &IdentityKey) -> Result<(), Box<dyn Error>> {
     let mut connection = pool.acquire().await?;
-    match accounts::erase(&mut connection, &key).await? {
+    match accounts::erase(&mut connection, key).await? {
         Erasure::Unknown => Err("no account has this identity".into()),
         Erasure::Holds(spaces) => {
             let spaces: Vec<&str> = spaces.iter().map(Id::as_str).collect();
