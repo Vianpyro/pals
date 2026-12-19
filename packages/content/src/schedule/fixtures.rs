@@ -1,5 +1,3 @@
-//! Test fixtures shared by the schedule modules.
-
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::Window;

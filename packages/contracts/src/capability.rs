@@ -1,4 +1,4 @@
-//! What a member may do in a space: a closed catalog, changed only with the platform (ADR-0049)
+//! What a member may do in a space. The catalog is closed and changes only with the platform (ADR-0049)
 
 use serde::Serialize;
 use ts_rs::TS;

@@ -14,14 +14,14 @@ npm run build:demo -w apps/web --silent >/dev/null
 
 echo "==> Lighthouse, from tests/lighthouse/package-lock.json"
 npm ci --prefix tests/lighthouse --no-audit --no-fund --silent
-# As apps/web/Dockerfile does for the page's packages: each one as the registry signed it
+# Checks each package's registry signature, as apps/web/Dockerfile does for the page's packages
 npm audit signatures --prefix tests/lighthouse | grep -v '^$'
 
 echo "==> verdict logic"
 node --test tests/lighthouse/evaluate.test.mjs
 
-# The Chromium the e2e journeys run in, pinned by @playwright/test: a runner image update cannot
-# move the scores with no commit here
+# The Chromium the e2e journeys run in, pinned by @playwright/test, so a runner image update cannot
+# move the scores without a commit here
 if [ -z "${CHROME_PATH:-}" ]; then
   CHROME_PATH=$(node -p 'require("@playwright/test").chromium.executablePath()')
 fi

@@ -4,9 +4,9 @@ name: pals
 services:
   dev:
     build: .
-    # Configures the dockerd that the docker-in-docker feature starts. runsc: the host's Docker
-    # Desktop cannot be given it, the inner daemon can. The MTU of this container's network: at
-    # 1500 under a host network's smaller one, large downloads in nested builds stall.
+    # Configures the inner dockerd. runsc goes here because the host's Docker Desktop cannot take it.
+    # The MTU follows this container's network, since at 1500 under a smaller host MTU large
+    # downloads in nested builds stall.
     entrypoint:
       - /bin/sh
       - -c
@@ -18,11 +18,11 @@ services:
     command: sleep infinity
     volumes:
       - ..:/workspaces/PALS:cached
-      # Thousands of small files: slow on the bind mount, like the Cargo target below
+      # A volume because thousands of small files are slow on the bind mount, like the Cargo target below
       - node_modules:/workspaces/PALS/node_modules
       - tls:/tls:ro
     environment:
-      # Outside the bind mount: many small files there are slow under Docker Desktop,
+      # Outside the bind mount, where many small files are slow under Docker Desktop
       # and builds from the host would invalidate the container's.
       CARGO_TARGET_DIR: /home/vscode/target
       DATABASE_URL: postgresql://pals:pals@postgres:5432/pals
@@ -83,8 +83,8 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # The OpenID provider, as Rauthy or another one is in production (ADR-0057). Signed by the dev CA,
-  # which the API pins here as a host may; its name, dex, is the one both the API and the tests' browsers reach.
+  # Stands in for Rauthy or another production OpenID provider (ADR-0057). Its certificate comes from the dev CA,
+  # which the API pins here as a host may, and both the API and the tests' browsers reach it as dex.
   dex:
     image: ghcr.io/dexidp/dex:v2.46.0
     command: ["dex", "serve", "/etc/dex/config.yaml"]
@@ -99,10 +99,10 @@ services:
       tls:
         condition: service_completed_successfully
 
-  # The page and the API on one origin, as nginx does in production.
-  # In the dev container's network: the page is http://localhost there, a secure context, so the
-  # browsers of the tests keep the Secure session cookie as a student's browser does.
-  # apps/web, not apps/web/dist: Docker would create a missing dist/ as root, and the build could not write it.
+  # The page and the API on one origin, as nginx serves them in production.
+  # It shares the dev container's network, where http://localhost is a secure context, so the
+  # tests' browsers keep the Secure session cookie as a student's browser does.
+  # It mounts apps/web rather than apps/web/dist because Docker would create a missing dist/ as root.
   web:
     image: nginx:1.31.8-alpine
     network_mode: service:dev
@@ -115,11 +115,11 @@ services:
       tls:
         condition: service_completed_successfully
 
-  # Certificates made once. A self-signed one for https://localhost: WebKit drops a Secure cookie over
-  # plain HTTP even on localhost, and the session cookie is __Host- (Secure). A CA and the directory's
-  # certificate it signs, so the API pins a CA here as it does the ÉTS one (ADR-0017); the key is
-  # readable for lldap, a development value like every password here. The postgres image is the
-  # one here that ships openssl.
+  # Certificates, made once. A self-signed one for https://localhost, because WebKit drops a Secure
+  # cookie over plain HTTP even on localhost and the session cookie is __Host- (Secure). A CA and the
+  # directory's certificate it signs, so the API pins a CA here as it does the ÉTS one (ADR-0017).
+  # The key is world-readable for lldap, a development value like every password here. The postgres
+  # image runs this because it is the one here that ships openssl.
   tls:
     image: postgres:18.6
     entrypoint:

@@ -23,7 +23,7 @@ pub(super) async fn catalog(
         gate::course_dir(&pool, &courses, &space, session.account, Capability::Run).await?;
     let release = Release::active(&course_dir).map_err(gate::status_of)?;
     let ids = content::activities(&release).map_err(gate::status_of)?;
-    // One instant for the whole list: two activities never disagree about what time it is
+    // One instant for the whole list, so two activities never disagree about the time
     let now = SystemTime::now();
 
     let mut entries = Vec::with_capacity(ids.len());

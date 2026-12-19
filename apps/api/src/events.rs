@@ -29,7 +29,7 @@ pub(super) async fn events(
     ),
     StatusCode,
 > {
-    // Before the snapshot: a change made while it is read still arrives
+    // Subscribe before the snapshot so a change made while it is read still arrives
     let changes = changes.subscribe();
     let snapshot = snapshot(&pool, author).await?;
 

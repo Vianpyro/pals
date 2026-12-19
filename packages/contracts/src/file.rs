@@ -5,7 +5,7 @@ use std::{collections::HashSet, error::Error, fmt, str::FromStr};
 use serde::{Deserialize, Deserializer, Serialize, de};
 use ts_rs::TS;
 
-/// The total of an item's sources
+/// Cap on the total size of an item's sources
 pub const MAX_SOURCE: usize = 1024 * 1024;
 pub const MAX_FILES: usize = 64;
 const MAX_DEPTH: usize = 8;
@@ -92,7 +92,7 @@ impl Files {
         self.0.iter()
     }
 
-    /// Nothing to judge (ADR-0041): a submission holds at least one non-empty file
+    /// Nothing to judge, since a submission must hold at least one non-empty file (ADR-0041)
     pub fn is_blank(&self) -> bool {
         self.0.iter().all(|file| file.source.is_empty())
     }

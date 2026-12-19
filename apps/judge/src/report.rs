@@ -29,14 +29,14 @@ impl CaseReport {
     }
 }
 
-/// What a job reports as it goes: its build, then each visible case as it ends (ADR-0030)
+/// The build first, then each visible case as it ends (ADR-0030)
 #[derive(Debug)]
 pub enum Reported<T> {
     Build(BuildReport),
     Case(T),
 }
 
-/// What a student is told of the job's compilation before its first case (ADR-0030)
+/// Shown to the student before the first case (ADR-0030)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildReport {
     Built {
@@ -78,8 +78,8 @@ pub struct TestReport {
     pub result: TestResult,
 }
 
-// PostgreSQL `text` refuses NULL and invalid UTF-8 and a database error stops the judge:
-// Without this, a program printing `\0` could stop it
+// PostgreSQL `text` refuses NUL and invalid UTF-8, and a database error stops the judge, so a
+// program printing `\0` could otherwise stop it
 pub(crate) fn shown(output: &[u8]) -> (String, bool) {
     let kept = &output[..output.len().min(MAX_SHOWN)];
     let mut text = String::from_utf8_lossy(kept).replace('\0', "\u{FFFD}");

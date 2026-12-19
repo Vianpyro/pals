@@ -1,5 +1,5 @@
-# The fuzz targets, run by ClusterFuzzLite (.clusterfuzzlite/, fuzz.yml). A workspace of their own:
-# libFuzzer and the sanitizers need cargo fuzz, which the workspace's builds never run.
+# Fuzz targets run by ClusterFuzzLite (.clusterfuzzlite/, fuzz.yml). A separate workspace because
+# libFuzzer and the sanitizers need cargo fuzz, which the main workspace never runs.
 [package]
 name = "fuzz"
 version = "0.0.0"

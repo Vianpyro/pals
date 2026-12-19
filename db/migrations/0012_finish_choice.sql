@@ -1,4 +1,4 @@
--- A choice item gets a score: a check shows only whether it is right (ADR-0030, ADR-0040)
+-- A choice item gets a score. A check shows only whether it is right (ADR-0030, ADR-0040)
 
 CREATE FUNCTION finish_choice(job uuid, score smallint)
 RETURNS boolean

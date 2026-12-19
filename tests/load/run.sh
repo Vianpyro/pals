@@ -56,7 +56,7 @@ docker image inspect "$pack_image" >/dev/null 2>&1 || docker pull -q "$pack_imag
 SQLX_OFFLINE=true cargo build --release --locked -p api -p judge -p publisher
 
 # Docker removes its parent cgroup with the last container, and with it the counters of the
-# sandboxes that have ended: this one holds it for the whole measure.
+# sandboxes that have ended, so this one holds it for the whole measure.
 docker rm --force load-postgres load-keepalive >/dev/null 2>&1 || true
 docker run -d --name load-keepalive --entrypoint sleep "$image" infinity >/dev/null
 # Outside that parent, so the sandboxes' counters do not include PostgreSQL
@@ -75,7 +75,7 @@ ln -s "$PWD/examples/content" "$work/content/log200/$(basename "$release")"
 DATABASE_URL=$database "$bin/api" migrate
 DATABASE_URL=$database "$bin/api" create-offering log200-a26 log200 a26 dev:teacher >/dev/null
 sql "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL)"
-# The space opens only to the accounts on its roster (ADR-0012); not seq -f %g, which writes 1e+06
+# The space opens only to the accounts on its roster (ADR-0012). Not seq -f %g, which writes 1e+06
 { echo provider,subject,email,role; seq "$students" | sed "s/.*/dev,student&,,student/"; } |
   DATABASE_URL=$database "$bin/api" enroll log200-a26 >/dev/null
 sql "INSERT INTO sessions (token_hash, account)
@@ -139,7 +139,7 @@ done
 overhead_each=$(awk -v c="$judges" '$1 > peak { peak = $1 } END { printf "%d", peak / 1024 / c }' "$work/samples")
 sandboxes_peak=$(awk '$2 > peak { peak = $2 } END { printf "%d", peak / 1048576 }' "$work/samples")
 
-# All the numbers above are this script's own: none comes from the load's responses
+# Every number above is this script's own measure; none comes from the load's responses
 sql "
   SELECT json_build_object(
     'students', $students, 'judges', $judges, 'mode', '$mode', 'pack', '$pack', 'host_cores', $(nproc),

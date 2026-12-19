@@ -2,7 +2,7 @@
     import { prefersReducedMotion, type Spring } from "svelte/motion";
     import { clampSplit, moveSplit, nextPreset, stretch, type Range } from "./split.ts";
 
-    // Between two panes side by side: the first one's share of their width
+    // Between two panes side by side, bound to the first one's share of their width
     let {
         label,
         hint,
@@ -20,7 +20,6 @@
         onsettle: (split: number) => void;
     } = $props();
 
-    // Null when no pointer holds the divider
     let drag: { from: number; moved: boolean } | null = null;
 
     function settle(target: number) {

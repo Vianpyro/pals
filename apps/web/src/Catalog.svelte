@@ -15,11 +15,11 @@
         t: Translate;
         entries: CatalogEntry[];
         onOpen: (entry: CatalogEntry) => void;
-        // Only for who may read them (ADR-0049); a closed activity has them too
+        // Only for those who may read them (ADR-0049); a closed activity has them too
         onResults?: (entry: CatalogEntry) => void;
     } = $props();
 
-    // One instant per list: two activities never disagree about what time it is
+    // One instant per list, so two activities never disagree about the time
     const now = $derived.by(() => {
         void entries;
         return new Date();
@@ -43,7 +43,7 @@
     {#if entries.length === 0}
         <p class="empty">{t("catalog.empty")}</p>
     {:else}
-        <!-- Titles come from course content: Svelte inserts them as text, never as HTML (ADR-0023) -->
+        <!-- Titles come from course content. Svelte inserts them as text, never as HTML (ADR-0023) -->
         <RowList items={entries} key={(entry) => entry.id} labelledBy="catalog-title" name="catalog">
             {#snippet row(entry)}
                 {@const state = availability(entry, now)}
@@ -84,7 +84,7 @@
         white-space: nowrap;
     }
 
-    /* A line of its own under the title, the status first: every row reads the same, whatever its length */
+    /* The status first, on a line of its own under the title, so every row reads the same whatever its length */
     @media (width < 40rem) {
         .meta {
             order: 1;

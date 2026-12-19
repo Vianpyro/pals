@@ -20,16 +20,15 @@ pub struct Pack {
     #[serde(default)]
     pub(crate) env: BTreeMap<String, String>,
     pub(crate) stdio: StdioRunner,
-    /// Absent when the pack offers no unit-test runner
     pub(crate) unit: Option<UnitRunner>,
 }
 
-/// The standard I/O runner: one program, run on each case's input (ADR-0013)
+/// One program, run on each case's input (ADR-0013)
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StdioRunner {
     pub(crate) source: FilePath,
-    /// Run once per job before its cases, writing into `/build`, which each run reads (ADR-0033)
+    /// Runs once per job before its cases, writing into `/build`, which each run reads (ADR-0033)
     #[serde(default)]
     pub(crate) compile: Vec<String>,
     pub(crate) run: Vec<String>,
@@ -38,7 +37,7 @@ pub struct StdioRunner {
     compiler: Option<PathBuf>,
 }
 
-/// The unit-test runner: the student's files compiled alone, then one program per test file (ADR-0045)
+/// Compiles the student's files alone, then links one program per test file (ADR-0045)
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnitRunner {
@@ -66,7 +65,7 @@ impl Pack {
 }
 
 impl StdioRunner {
-    /// The file the standard I/O runner starts
+    /// The file the runner starts
     pub fn source(&self) -> &FilePath {
         &self.source
     }
@@ -139,7 +138,7 @@ fn quoted_name(text: &str) -> &str {
     word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_')
 }
 
-/// The compile command, each pattern replaced by the files it names in path order (ADR-0041)
+/// Replaces each pattern with the files it matches, in path order (ADR-0041)
 pub(crate) fn expand(args: &[String], files: &Files) -> Vec<String> {
     args.iter()
         .flat_map(|arg| match pattern(arg) {
@@ -154,7 +153,7 @@ pub(crate) fn expand(args: &[String], files: &Files) -> Vec<String> {
         .collect()
 }
 
-// `**/*.c` names every `.c` file, whatever its directory: the judge expands it, never a shell
+// `**/*.c` matches every `.c` file in any directory. The judge expands it since no shell runs
 fn pattern(arg: &str) -> Option<&str> {
     let extension = arg.strip_prefix("**/*")?;
     let name = extension.strip_prefix('.')?;
@@ -203,7 +202,7 @@ fn read_pack(dir: &Path) -> io::Result<(Id, Pack)> {
     Ok((id, pack))
 }
 
-// Each placeholder is a whole argument, in the command the judge fills it in
+// Each placeholder must be a whole argument of the one command the judge fills it in
 fn check_unit(file: &Path, unit: &UnitRunner) -> io::Result<()> {
     let names = |args: &[String], placeholder: &str| args.iter().any(|arg| arg == placeholder);
     let only = |args: &[String], allowed: &[&str]| {

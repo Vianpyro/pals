@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$SRC/pals"
 
-# Same Rust as everywhere else (rust-toolchain.toml); RUSTC_BOOTSTRAP lets it take the -Z flags of
-# the sanitizers, which only a nightly accepts otherwise
+# Same Rust as everywhere else (rust-toolchain.toml). RUSTC_BOOTSTRAP lets it take the sanitizers'
+# -Z flags, which otherwise only a nightly accepts
 unset RUSTUP_TOOLCHAIN
 export RUSTC_BOOTSTRAP=1 SQLX_OFFLINE=true
 cargo fuzz build --release --debug-assertions

@@ -21,8 +21,8 @@ pub(super) enum JobState {
     Failed,
 }
 
-/// What the student sees of a job. None for a done job without a result, which the
-/// `jobs_result_when_done` constraint forbids: a broken database is a 500 not a guess
+/// What the student sees of a job. None for a done job without a result, which
+/// `jobs_result_when_done` forbids, so a broken database becomes a 500 rather than a guess
 fn status(state: JobState, passed: Option<bool>) -> Option<RunStatus> {
     Some(match state {
         JobState::Waiting => RunStatus::Waiting,
@@ -98,12 +98,12 @@ pub(super) async fn progress(
     State(pool): State<PgPool>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<RunStatus>, StatusCode> {
-    // Someone else's job is not found rather than forbidden: a 403 would confirm it exists
+    // Someone else's job is not found rather than forbidden, because a 403 would confirm it exists
     let run = one(&pool, id, author).await?.ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(run.status))
 }
 
-// No gate: the student's own runs, not content; they stay readable once the exercise closes
+// No gate, because these are the student's own runs and stay readable once the exercise closes
 pub(super) async fn history(
     Account(author): Account,
     State(pool): State<PgPool>,

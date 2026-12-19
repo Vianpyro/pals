@@ -1,5 +1,5 @@
-// One set of grammars for the editor and the code blocks of statements (ADR-0034, spec D50), each a chunk of
-// its own, loaded by the first code in that language. The catalog (ADR-0013) is covered by name: adding a
+// One set of grammars for the editor and the code blocks of statements (ADR-0034, spec D50), each its own
+// chunk, loaded by the first code in that language. The catalog (ADR-0013) is covered by name, so adding a
 // language changes nothing here.
 import { LanguageDescription, LanguageSupport, LRLanguage } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
@@ -34,7 +34,7 @@ const roles = tagHighlighter([
     { tag: tags.comment, class: "tok-comment" },
 ]);
 
-// The simpler grammars (Kotlin, C#) tell a definition, but not of what: better one colour than none
+// The simpler grammars (Kotlin, C#) mark a definition without saying of what; one colour beats none
 const definitions = tagHighlighter([{ tag: definition(tags.variableName), class: "tok-function" }], { scope: ({ name }) => name === "Document" });
 
 export const HIGHLIGHTERS: readonly Highlighter[] = [roles, definitions];
@@ -62,7 +62,7 @@ async function load(known: LanguageDescription): Promise<LanguageSupport> {
     return new LanguageSupport(support.language.configure({ props: [styleTags(precisions)] }), support.support);
 }
 
-/** By name, alias or file extension, as the fence of a statement may write it. Null is plain text: unknown, or a grammar that did not arrive. */
+/** By name, alias or file extension, as a statement's fence may write it. Null means plain text, either unknown or a grammar that did not arrive. */
 export async function loadLanguage(name: string): Promise<LanguageSupport | null> {
     const tag = name.toLowerCase();
     const known = LanguageDescription.matchLanguageName(languages, tag, false) ?? LanguageDescription.matchFilename(languages, `.${tag}`);

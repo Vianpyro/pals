@@ -1,7 +1,7 @@
 ---
-# Publishing needs no restart: the API reads the current release on each request, the judge the
-# release of each job (ADR-0005, ADR-0044). The artifacts role published everything on the
-# operator's machine; hidden.yml gives the judges their hidden tests; switch.yml moves the
+# Publishing needs no restart, because the API reads the current release on each request and the
+# judge the release of each job (ADR-0005, ADR-0044). The artifacts role already published on the
+# operator's machine. hidden.yml gives the judges their hidden tests, and switch.yml moves the
 # pointer once every host holds the new releases.
 
 - name: Copy the releases

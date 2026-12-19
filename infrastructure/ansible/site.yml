@@ -1,11 +1,11 @@
 ---
 # The whole platform, from an operator's machine on the ÉTS VPN (ADR-0006, ADR-0010):
 #   ansible-playbook -i inventory/ets site.yml
-# Rerunning it changes nothing. The plays run in this order on purpose: the database before
-# the API migrates it, the migration before a judge built for the new schema starts, and every
-# release on the judges before a web host offers it.
-# Each play runs the handlers its tasks notified even when a later task fails: the next run sees
-# nothing changed, and would never notify them again.
+# Rerunning it changes nothing. The play order matters. The database comes before the API
+# migrates it, the migration before a judge built for the new schema starts, and every release
+# on the judges before a web host offers it.
+# force_handlers because after a failed task the next run sees nothing changed and would never
+# notify them again.
 
 - name: The operator's machine verifies the images and publishes the courses
   hosts: localhost
@@ -61,8 +61,8 @@
   roles:
     - monitoring
 
-# Last: a job records the release its student saw, so the web hosts offer a release only once
-# every judge holds its hidden tests (ADR-0044)
+# Last, because a job records the release its student saw, so web hosts offer a release only
+# once every judge holds its hidden tests (ADR-0044)
 - name: Every host switches to the new releases
   hosts: web:judge
   become: true

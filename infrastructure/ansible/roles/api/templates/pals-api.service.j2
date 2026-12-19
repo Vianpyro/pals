@@ -12,7 +12,7 @@ ExecStart={{ pals_bin }}/api
 Restart=on-failure
 RestartSec=2
 
-# It reads releases and talks to PostgreSQL, the directory and nginx: nothing else
+# It only reads releases and talks to PostgreSQL, the directory and nginx
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict

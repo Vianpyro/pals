@@ -53,11 +53,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             continue;
         };
 
-        // A database error stops the judge: the job is reclaimed once its lease expires
+        // A database error stops the judge, and the job is reclaimed once its lease expires
         let schedule =
             read_schedule(&mut connection, &job.space, &job.activity, job.author).await?;
 
-        // Job cannot be judged: failed so it is never reclaimed
+        // A job that cannot be judged is failed, so it is never reclaimed
         let exercise = match exercise(content.as_ref(), courses.as_ref(), &job, &schedule) {
             Ok(exercise) => exercise,
             Err(error) => {
@@ -86,7 +86,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 }
                 continue;
             }
-            // No choice key: the exercise is judged code
+            // Without a choice key the exercise is judged as code
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => {
                 reject(&mut connection, job.id, error).await?;
@@ -283,7 +283,7 @@ fn choice_score(key: &ChoiceKey, work: &Work) -> io::Result<u8> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("{error:?}")))
 }
 
-/// An exercise open to the job: as published in a release, and as authored in the same release
+/// An exercise open to the job, as published and as authored in the same release
 #[derive(Debug)]
 struct Exercise {
     released: PathBuf,

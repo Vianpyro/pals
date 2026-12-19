@@ -7,7 +7,7 @@ pals_database_api_user: pals_api
 pals_database_judge_user: pals_judge
 pals_database_metrics_user: pals_metrics
 
-# The address other VMs reach this host at: pals_address in the inventory, otherwise its
+# The address other VMs reach this host at, pals_address in the inventory or else its
 # default route's. Read through hostvars, it is computed for the host it belongs to.
 pals_ip: "{{ pals_address | default(ansible_facts['default_ipv4']['address']) }}"
 pals_database_host: "{{ hostvars[groups['db'][0]]['pals_ip'] }}"

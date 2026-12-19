@@ -1,4 +1,4 @@
--- When an activity opens: entered in the platform, never in the content (ADR-0020)
+-- When an activity opens is entered in the platform, never in the content (ADR-0020)
 
 -- A subgroup splits a group for labs; only a group can be a parent, so subgroups never nest (ADR-0044)
 CREATE TABLE groups (
@@ -13,7 +13,7 @@ CREATE TABLE groups (
     FOREIGN KEY (space, parent, parent_depth) REFERENCES groups (space, id, depth) ON DELETE CASCADE
 );
 
--- A student is in one group per space: the subgroup when they have one
+-- A student is in one group per space, their subgroup when they have one
 CREATE TABLE group_members (
     space identifier NOT NULL,
     account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,

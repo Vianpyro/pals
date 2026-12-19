@@ -1,5 +1,5 @@
-// The staff's side of an activity: who may read its results reaches them from the catalog, a student
-// never sees the way in (ADR-0049). enseignant1 owns the space (.devcontainer/demo.sh).
+// The staff's side of an activity. Whoever may read its results reaches them from the catalog, and a
+// student never sees the way in (ADR-0049). enseignant1 owns the space (.devcontainer/demo.sh).
 import { expect, expectAccessible, signIn, test } from "./fixtures.js";
 
 test("the staff reads an activity's results, accessibly", async ({ page }) => {
@@ -16,7 +16,7 @@ test("the staff reads an activity's results, accessibly", async ({ page }) => {
     await expectAccessible(page);
 });
 
-// The grades simulated: real ones only change once an activity closes and its finals are judged
+// Simulated grades, because real ones only change once an activity closes and its finals are judged
 const RESULTS = "**/api/spaces/log200-a26/activities/sum/results";
 const REFRESH = { timeout: 10_000 }; // a read every 5 s (apps/web/src/lib/follow.ts)
 

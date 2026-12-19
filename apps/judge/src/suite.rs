@@ -1,4 +1,4 @@
-//! What one run of a unit-test suite said, and the test its end charges (ADR-0045)
+//! What one run of a unit-test suite said, and which test its end is charged to (ADR-0045)
 
 use std::io;
 
@@ -6,11 +6,11 @@ use content::{Suite, TestName};
 
 use crate::{Verdict, report::shown, sandbox::TESTS};
 
-/// Starts each line of the tests' main, so that a line the student's code prints is not read (ADR-0045)
+/// Prefixes each line the tests' main writes, so lines the student's code prints are ignored (ADR-0045)
 pub(crate) struct Nonce(String);
 
 impl Nonce {
-    /// 128 bits from the system's CSPRNG, as 32 hexadecimal digits
+    /// 128 bits from the OS CSPRNG, so the student's code cannot guess it
     pub(crate) fn new() -> io::Result<Self> {
         let mut random = [0; 16];
         getrandom::fill(&mut random).map_err(io::Error::other)?;
@@ -25,11 +25,11 @@ impl Nonce {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TestResult {
     Passed,
-    /// The assertion's message, as the framework wrote it, cut to fit a case's row (ADR-0042)
+    /// The assertion's message as the framework wrote it, cut to fit a case's row (ADR-0042)
     Failed(String),
     Crashed,
     TimedOut,
-    /// Left out: past a failure, a check runs no more hidden test (ADR-0040)
+    /// A check runs no more hidden tests after a failure (ADR-0040)
     NotRun,
 }
 
@@ -52,7 +52,6 @@ impl TestResult {
     }
 }
 
-/// How a run of the tests' program ended
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum End {
     Exited,
@@ -75,7 +74,7 @@ impl<'a> RunReader<'a> {
         }
     }
 
-    /// The result of a complete line, without its `\n`, gives the running test
+    /// Takes a complete line without its `\n`. Only the running test can get a result
     pub(crate) fn line(&mut self, line: &[u8]) -> Option<(&'a TestName, TestResult)> {
         let running = self.asked.get(self.done)?;
         let said = line
@@ -86,8 +85,7 @@ impl<'a> RunReader<'a> {
         Some((running, result))
     }
 
-    /// What the run's end charges to the running test, if one is left:
-    /// the tests after it are left for the next run
+    /// Charges the run's end to the running test, if any. The tests after it wait for the next run
     pub(crate) fn end(self, end: End) -> Option<(&'a TestName, TestResult)> {
         let charged = match end {
             End::Exited => TestResult::Crashed,
@@ -112,7 +110,7 @@ fn result_of(line: &str, name: &TestName) -> Option<TestResult> {
     }
 }
 
-/// One test file's program: the file, then the table of its tests that the pack's `main` runs
+/// The test file, then the table of its tests that the pack's `main` runs
 pub(crate) fn suite_source(suite: &Suite) -> String {
     let table: String = suite
         .tests()
@@ -140,7 +138,6 @@ mod tests {
         names.iter().map(|name| name.parse().unwrap()).collect()
     }
 
-    // What the tests' main writes: one line per test, after the nonce
     fn said(nonce: &Nonce, lines: &[&str]) -> Vec<u8> {
         lines
             .iter()
@@ -149,7 +146,6 @@ mod tests {
             .into_bytes()
     }
 
-    // A run's output as the sandbox gives it: complete lines, then its end
     fn read(nonce: &Nonce, asked: &[TestName], output: &[u8], end: End) -> Vec<TestResult> {
         let mut reader = RunReader::new(nonce, asked);
         let mut results: Vec<TestResult> = output

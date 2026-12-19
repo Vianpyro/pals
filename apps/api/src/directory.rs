@@ -24,7 +24,7 @@ use super::{
     providers::{ConfigError, read_secret},
 };
 
-// For the whole sign-in: a directory that does not answer refuses it instead of holding the request
+// Covers the whole sign-in, so a silent directory refuses it instead of holding the request
 const TIMEOUT: Duration = Duration::from_secs(5);
 // Bind result codes (RFC 4511, appendix A)
 const SUCCESS: u32 = 0;
@@ -50,7 +50,7 @@ pub(super) struct LdapConfig {
     accounts: AccountPolicy,
 }
 
-// No Debug: it holds the service account's password
+// No Debug, because it holds the service account's password
 pub(super) struct Directory {
     slug: ProviderSlug,
     label: ProviderLabel,
@@ -71,7 +71,7 @@ pub(super) enum SignInError {
     Unavailable,
 }
 
-// The error is dropped: its text can carry the user's DN, which logs must not (Logs)
+// The error is dropped because its text can carry the user's DN, which logs must not (Logs)
 impl From<LdapError> for SignInError {
     fn from(_: LdapError) -> Self {
         Self::Unavailable
@@ -116,7 +116,6 @@ impl Directory {
         self
     }
 
-    /// How the sign-in page offers it
     pub(super) fn offered(&self) -> SignInProvider {
         SignInProvider {
             slug: self.slug.clone(),
@@ -124,7 +123,7 @@ impl Directory {
         }
     }
 
-    /// What the slug designates: this directory's tree, in the RFC 4516 form
+    /// What the slug designates, this directory's tree in the RFC 4516 form
     pub(super) fn anchor(&self) -> String {
         format!("{}/{}", self.url, self.base_dn)
     }
@@ -202,7 +201,7 @@ impl Directory {
             .search(&self.base_dn, Scope::Subtree, &filter, attributes)
             .await?
             .success()?;
-        // No account or several: refused like a wrong password
+        // No account or several is refused like a wrong password
         let [entry]: [ResultEntry; 1] = entries.try_into().map_err(|_| SignInError::Refused)?;
         Ok(SearchEntry::construct(entry))
     }
@@ -213,7 +212,7 @@ fn ldaps(url: String) -> Result<String, ConfigError> {
     let Some(authority) = url.strip_prefix("ldaps://") else {
         return Err(ConfigError::NotLdaps(url));
     };
-    // The anchor a provider is pinned to appends the base DN: a path would make two spellings of one directory
+    // The pinned anchor appends the base DN, so a path would make two spellings of one directory
     if authority.contains('/') {
         return Err(ConfigError::UrlPath(url));
     }
@@ -253,7 +252,7 @@ fn password_verdict(rc: u32) -> Result<(), SignInError> {
     }
 }
 
-// LDAP attributes are multi-valued: the first value is kept
+// LDAP attributes are multi-valued; the first value is kept
 fn take_first(entry: &mut SearchEntry, attribute: &str) -> Option<String> {
     entry.attrs.remove(attribute)?.into_iter().next()
 }

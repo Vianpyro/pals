@@ -1,4 +1,4 @@
-// The code editor (ADR-0034): CodeMirror, dressed in the tokens. CodeField.svelte is its only user.
+// The code editor (ADR-0034), CodeMirror styled with the tokens. CodeField.svelte is its only user.
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { Annotation, Compartment, EditorState } from "@codemirror/state";
@@ -60,8 +60,8 @@ const theme = EditorView.theme({
 /** Put there by the page, not by the student */
 const shown = Annotation.define<true>();
 
-// Tab indents, so the keyboard must have a way out (WCAG 2.1.2). CodeMirror's own lasts two seconds after
-// Escape: too short for some. This one lasts until another key, or until the editor is left.
+// Tab indents, so the keyboard needs a way out (WCAG 2.1.2). CodeMirror's own lasts two seconds after
+// Escape, which is too short for some. This one lasts until another key, or until the editor is left.
 const leaveWithTab = [
     keymap.of([
         {
@@ -103,7 +103,7 @@ export function openEditor(parent: HTMLElement, { t, source, language, labelledB
             grammar.of([]),
             theme,
             EditorState.phrases.of({ "Selection deleted": t("editor.deleted") }),
-            // A tabindex says to checkers and older browsers what contenteditable implies: the keyboard scrolls it
+            // A tabindex tells checkers and older browsers what contenteditable implies, that the keyboard scrolls it
             EditorView.contentAttributes.of({ tabindex: "0", "aria-labelledby": labelledBy, "aria-describedby": describedBy, "aria-required": "true" }),
             EditorView.updateListener.of(({ docChanged, transactions, state }) => {
                 if (docChanged && !transactions.some((transaction) => transaction.annotation(shown))) onEdit(state.doc.toString());

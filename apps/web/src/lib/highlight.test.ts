@@ -11,7 +11,6 @@ test("colours code in the language its fence names", async () => {
     assert.equal(await classOf("class Main {}", "java", "class"), "tok-keyword");
 });
 
-/** Each coloured word of `text` with its role; a word seen twice keeps every role it had */
 async function rolesOf(text: string, language: string) {
     const found: Record<string, string> = {};
     for (const { text: part, classes } of await highlight(text, language)) {
@@ -75,6 +74,5 @@ test("keeps every character, whatever the language", async () => {
 test("plain at once without a language, and plain in one nobody knows", async () => {
     assert.deepEqual(highlight("return", null), [{ text: "return", classes: "" }]);
     assert.deepEqual(await highlight("return", "console"), [{ text: "return", classes: "" }]);
-    // Not guessed from a part of the name
     assert.equal(await loadLanguage("not-python"), null);
 });

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints "area=true|false" for every area of the paths file ($1), from the changed files on stdin.
-# A script rather than a path-filter action: one less third-party action holding the token
+# A script rather than a path-filter action, so one less third-party action holds the token
 # (tj-actions/changed-files, March 2025). ALL=1, or a change under .github/, selects every area.
 # Usage: git diff --name-only BASE...HEAD | bash .github/changes.sh .github/paths >> "$GITHUB_OUTPUT"
 set -euo pipefail

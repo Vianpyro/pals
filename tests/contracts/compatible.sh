@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# The API of a release must work with the web interface of the release before (ADR-0024, spec D22):
-# a tab opened before an update keeps running the old interface against the new API.
-# The TypeScript compiler compares packages/contracts/bindings with the previous release's:
-# - a type the API sends: the old interface must read the new one (New extends Old), so it may
-#   gain fields but not lose them, nor gain a state the old interface does not know;
-# - a type the API receives: it must accept what the old interface sends (Old extends New).
-# A break made on purpose (a new state the old interface shows with its fallback text, spec D22) is
+# The API of a release must work with the web interface of the release before (ADR-0024, spec D22),
+# because a tab opened before an update keeps running the old interface against the new API.
+# The TypeScript compiler compares packages/contracts/bindings with the previous release's.
+# - The old interface must read each type the API sends (New extends Old), so a type may
+#   gain fields but not lose them, nor gain a state the old interface does not know.
+# - Each type the API receives must accept what the old interface sends (Old extends New).
+# A deliberate break (a new state the old interface shows with its fallback text, spec D22) is
 # listed in tests/contracts/accepted with its reason, and the list is emptied after the release.
 #
 # Usage, from the repository root: bash tests/contracts/compatible.sh [OLD_BINDINGS NEW_BINDINGS]
-# Without arguments: the latest release before HEAD against the working tree. Needs the npm workspace.
+# Without arguments, compares the latest release before HEAD with the working tree. Needs the npm workspace.
 set -euo pipefail
 
 # Types the API receives; it sends every other one. Id goes both ways.

@@ -1,4 +1,4 @@
 ---
-# Where Prometheus scrapes from and Grafana reads the queue from (ADR-0019): the only addresses
-# the exporters and PostgreSQL's metrics user accept
+# Where Prometheus scrapes from and Grafana reads the queue from (ADR-0019), and the only
+# addresses the exporters and PostgreSQL's metrics user accept
 pals_monitoring_addresses: "{{ groups['monitoring'] | default([]) | map('extract', hostvars, 'pals_ip') | unique | list }}"

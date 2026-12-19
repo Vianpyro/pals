@@ -1,4 +1,4 @@
-//! An activity: the exercises a student is given, in which order (ADR-0044)
+//! An activity, the exercises a student is given and their order (ADR-0044)
 
 use std::{collections::HashSet, fs, io, num::NonZeroU32, str::FromStr};
 
@@ -123,7 +123,7 @@ pub enum Sitting<'a> {
 }
 
 impl<'a> Sitting<'a> {
-    // Prefixed: a group and a student never share a draw
+    // Prefixed so a group and a student never share a draw
     fn seed(self) -> String {
         match self {
             Sitting::Space => "space".to_owned(),
@@ -159,7 +159,7 @@ impl Activity {
         !matches!(self.grading, Grading::Practice)
     }
 
-    /// One exercise per slot, in slot order: what staff see of a sitting
+    /// One exercise per slot, in slot order, as staff see a sitting
     pub fn drawn(&self, seat: Seat<'_>) -> Vec<&Id> {
         let sitting = match self.draw {
             Draw::Sitting => seat.sitting,
@@ -181,7 +181,7 @@ impl Activity {
             .collect()
     }
 
-    /// What the student sees: the sitting's exercises, in their own order
+    /// The sitting's exercises in the student's own order, as the student sees them
     pub fn draw(&self, seat: Seat<'_>) -> Vec<&Id> {
         let mut drawn = self.drawn(seat);
         match self.order {
@@ -223,7 +223,7 @@ impl Activity {
     }
 }
 
-// Recomputed on every request, never stored: SHA-256, not DefaultHasher, so the draw never changes (ADR-0043)
+// The draw is recomputed on every request and never stored, so SHA-256 rather than DefaultHasher keeps it stable (ADR-0043)
 fn word(parts: &[&str]) -> u64 {
     let mut hasher = Sha256::new();
     for part in parts {

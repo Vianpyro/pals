@@ -1,4 +1,4 @@
--- An account is not an identity: another provider is a new value, never a migration (ADR-0049)
+-- An account is not an identity, so another provider is a new value, never a migration (ADR-0049)
 
 CREATE TYPE theme_preference AS ENUM ('system', 'light', 'dark');
 
@@ -25,20 +25,20 @@ CREATE TABLE identity_providers (
 CREATE TABLE identities (
     provider identifier NOT NULL,
     protocol identity_protocol NOT NULL,
-    -- 255 bytes: the most an OpenID provider may send as its sub claim
+    -- 255 bytes is the most an OpenID provider may send as its sub claim
     subject text NOT NULL CHECK (subject <> '' AND octet_length(subject) <= 255),
     account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
-    -- The profile, as the provider last told it: refreshed at each sign-in
+    -- The profile as the provider last sent it, refreshed at each sign-in
     name text,
     email text CHECK (email = lower(email)),
 
     PRIMARY KEY (provider, subject),
     FOREIGN KEY (provider, protocol) REFERENCES identity_providers (slug, protocol),
-    -- The directory ignores case: one spelling per person
+    -- The directory ignores case, so one spelling per person
     CONSTRAINT identities_ldap_lowercase CHECK (protocol <> 'ldap' OR subject = lower(subject))
 );
 
--- What everything belongs to: for now, a course given in one term (ADR-0049)
+-- What everything belongs to. For now, a course given in one term (ADR-0049)
 
 CREATE TABLE spaces (
     id identifier PRIMARY KEY,

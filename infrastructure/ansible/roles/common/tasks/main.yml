@@ -14,7 +14,7 @@
       - acl
     update_cache: true
     cache_valid_time: 3600
-  # Ubuntu's mirrors serve lists that disagree with their index while they sync, for minutes:
+  # Ubuntu's mirrors serve lists that disagree with their index for minutes while they sync, so
   # every task that refreshes the lists retries
   register: common_packages
   until: common_packages is succeeded
@@ -33,7 +33,7 @@
     - "{{ pals_config }}"
     - /srv/pals
 
-# SSH before the default policy: enabling the firewall must not cut the operator's connection
+# SSH before the default policy, so enabling the firewall does not cut the operator's connection
 - name: Let the operator in over SSH
   community.general.ufw:
     rule: allow

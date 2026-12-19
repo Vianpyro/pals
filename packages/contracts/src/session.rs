@@ -1,5 +1,4 @@
-//! Signing in: the ways the page offers, what the student types, and who the provider says they are
-//! (ADR-0057)
+//! Signing in, from the ways the page offers to who the provider says the person is (ADR-0057)
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -49,7 +48,7 @@ impl SignInFailure {
     }
 }
 
-// No Debug: it holds the password
+// No Debug, because it holds the password
 #[derive(Deserialize, TS)]
 #[ts(export)]
 pub struct Credentials {

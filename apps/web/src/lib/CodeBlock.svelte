@@ -3,7 +3,7 @@
     import { scrollable } from "./scrollable.ts";
     import "./syntax.css";
 
-    // Text, never HTML: what it shows comes from a program, a compiler or course content (ADR-0023)
+    // Text, never HTML, because what it shows comes from a program, a compiler or course content (ADR-0023)
     let { text, language = null }: { text: string; language?: string | null } = $props();
 </script>
 
@@ -24,7 +24,7 @@
         tab-size: 4;
     }
 
-    /* Inside: a scrolling box around it would cut it */
+    /* Inside, because a scrolling box around it would cut it */
     pre:focus-visible {
         outline-offset: calc(-1 * var(--focus-width));
     }

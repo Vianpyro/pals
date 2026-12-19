@@ -14,7 +14,7 @@ pub enum CaseVerdict {
     TimedOut,
 }
 
-/// A unit test's verdict: only a failed assertion has a message (ADR-0045)
+/// A unit test's verdict. Only a failed assertion has a message (ADR-0045)
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "verdict", rename_all = "kebab-case")]
 #[ts(export)]
@@ -25,7 +25,7 @@ pub enum TestOutcome {
     TimedOut,
 }
 
-/// What a student sees of a case: a program's output, or a unit test's result (ADR-0045)
+/// What a student sees of a case, a program's output or a unit test's result (ADR-0045)
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 #[ts(export)]

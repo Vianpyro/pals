@@ -1,4 +1,4 @@
-// The student's runs as the API streams them (apps/api/src/events.rs): on every connection a
+// The student's runs as the API streams them (apps/api/src/events.rs). Each connection starts with a
 // snapshot, the latest run on each exercise with the build and visible cases it reported so far,
 // then each change. The browser reconnects by itself when the network drops or the server ends the
 // stream, as it does every few minutes; the next snapshot fills in whatever changed meanwhile.
@@ -16,7 +16,7 @@ export type Source = {
 /**
  * `onRun` for every run the stream sends, `onBuild` for its compilation and `onCase` for every
  * visible case, either possibly one already received (ADR-0030), and `onClosed` once if the stream
- * stops for good: the session was refused, or the API has no stream. The page then polls instead
+ * stops for good because the session was refused or the API has no stream. The page then polls instead
  * (ADR-0008).
  */
 export type Listeners = {
@@ -32,7 +32,7 @@ const CLOSED = 2;
 // The API's own JSON, typed by its contracts (api.ts)
 const data = <T>(event: Event): T => JSON.parse((event as MessageEvent<string>).data) as T;
 
-/** Follows the stream. Returns what closes it, when the student signs out. */
+/** Follows the stream and returns what closes it, for when the student signs out. */
 export function followRuns(
     { onRun, onBuild, onCase, onClosed }: Listeners,
     open: (url: string) => Source = (url) => new EventSource(url),

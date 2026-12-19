@@ -1,4 +1,4 @@
-# The build context is the repository root: send only what Cargo reads
+# The build context is the repository root, so send only what Cargo reads
 *
 !Cargo.toml
 !Cargo.lock

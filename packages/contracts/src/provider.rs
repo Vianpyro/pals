@@ -30,7 +30,7 @@ impl TryFrom<String> for ProviderSlug {
     }
 }
 
-// By hand as for `Id`: ts-rs cannot read `#[serde(try_from = "String")]`
+// By hand as for `Id`, because ts-rs cannot read `#[serde(try_from = "String")]`
 impl<'de> Deserialize<'de> for ProviderSlug {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         String::deserialize(deserializer)?
@@ -58,7 +58,7 @@ impl fmt::Display for InvalidProviderSlug {
 
 impl Error for InvalidProviderSlug {}
 
-/// As the host wrote it, never translated: "ÉTS", "VHome"
+/// As the host wrote it, never translated, such as "ÉTS" or "VHome"
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct ProviderLabel(String);

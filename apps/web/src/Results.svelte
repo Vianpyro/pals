@@ -48,7 +48,7 @@
     let readAt = new Date();
     let order: Order = $state({ column: "account", direction: "ascending" });
     const rows = $derived(sortGrades(current, order, document.documentElement.lang));
-    // Beside the table: what the last change was, or why the grades are no longer current
+    // Beside the table, the last change or why the grades are no longer current
     let note: { kind: "news" | "stale"; text: string } = $state({ kind: "news", text: "" });
 
     const staleText = (failure: Failure) =>
@@ -130,7 +130,7 @@
 </section>
 
 <style>
-    /* Three columns: any wider, and a grade is too far from its account to read across */
+    /* Three columns at most, since any wider puts a grade too far from its account to read across */
     section {
         max-width: 60rem;
     }
@@ -151,7 +151,7 @@
         min-height: var(--size-hit);
     }
 
-    /* Its line is kept while empty, on a narrow screen too: the table never moves when a note comes */
+    /* Its line is kept while empty, narrow screens included, so the table never moves when a note comes */
     .note {
         display: flex;
         flex: 1 1 14rem;
@@ -166,7 +166,7 @@
         color: var(--text-2);
     }
 
-    /* Separate borders: collapsed ones do not follow a sticky header */
+    /* Separate borders, because collapsed ones do not follow a sticky header */
     table {
         width: 100%;
         border: var(--border-width) solid var(--border);
@@ -206,7 +206,7 @@
         cursor: pointer;
     }
 
-    /* Inside the cell: the edge of the window would cut the ring of a stuck header */
+    /* Inside the cell, because the window's edge would cut the ring of a stuck header */
     thead button:focus-visible {
         outline-offset: calc(-1 * var(--focus-width));
     }
@@ -222,7 +222,7 @@
         }
     }
 
-    /* Concentric: the table's radius minus its border, no padding between them */
+    /* Concentric with the table, its radius minus the border, with no padding between */
     thead th:first-child {
         border-start-start-radius: calc(var(--radius-md) - var(--border-width));
     }
@@ -249,7 +249,7 @@
         overflow-wrap: anywhere;
     }
 
-    /* A name reads as text; the identifier beside it stays in the code font, as every account */
+    /* A name reads as text; the identifier beside it stays in the code font like every account */
     tbody .name {
         font-family: var(--font-ui);
     }

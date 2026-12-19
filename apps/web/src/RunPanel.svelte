@@ -14,7 +14,7 @@
     import { reveal } from "./lib/scrollable.ts";
     import { firstFailure, pipeline, visibleCount, type StepState } from "./lib/pipeline.ts";
 
-    // The newest run in detail: its steps, then what each visible test gave (ADR-0030)
+    // The newest run in detail, its steps and then what each visible test gave (ADR-0030)
     let {
         t,
         run,
@@ -27,9 +27,9 @@
         run: Run;
         build: BuildResult | undefined;
         results: readonly CaseResult[];
-        /** By position (ADR-0008); empty when they cannot be read, and each result then shows only its output */
+        /** By position (ADR-0008). Empty when they cannot be read, and each result then shows only its output */
         visible: readonly VisibleCase[];
-        /** The run submitted from this screen: only its steps are news, not those found in the history */
+        /** The run submitted from this screen. Only its steps are news, not those found in the history */
         submitted: string | null;
     } = $props();
 
@@ -303,7 +303,7 @@
         margin: 0;
     }
 
-    /* Two columns: the expected output and the student's side by side, what comes before on its own line */
+    /* The expected output and the student's side by side, with what comes before on its own line */
     @container drawer (width < 640px) {
         dl {
             grid-template-columns: repeat(2, minmax(0, 1fr));

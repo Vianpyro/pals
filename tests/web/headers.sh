@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Checks the headers nginx sends for each kind of response (spec D20, D21): an nginx location that
+# Checks the headers nginx sends for each kind of response (spec D20, D21). An nginx location that
 # sets its own add_header drops the server's, so a page could lose its CSP with nothing visibly broken.
 # Usage: bash tests/web/headers.sh [base URL]; from the dev container, the default reaches nginx.
-# -k: the dev certificate is self-signed, and this checks headers, not certificates.
+# -k because the dev certificate is self-signed, and this checks headers, not certificates.
 set -u
 
 base=${1:-http://localhost}
 csp="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 failed=0
 
-# expect PATH STATUS CACHE-CONTROL: the status ('any' to skip it), the cache rule ('' for none)
+# expect PATH STATUS CACHE-CONTROL checks the status ('any' to skip it), the cache rule ('' for none)
 # and the security headers
 expect() {
   local path=$1 status=$2 cache=$3 headers
@@ -40,7 +40,7 @@ if [ -z "$asset" ]; then
 fi
 
 expect / 200 "no-cache"
-# A route of the page, not a file: the fallback serves the page
+# A route of the page rather than a file, so the fallback serves the page
 expect /exercises/sum 200 "no-cache"
 expect "$asset" 200 "public, max-age=31536000, immutable"
 # The icons are files, not the page the fallback would serve

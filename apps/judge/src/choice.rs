@@ -13,7 +13,7 @@ pub enum Selection {
     Multiple,
 }
 
-/// Each choice weight a percentage of the item, negative for a penalised one
+/// Each weight is a percentage of the item, negative for a penalised choice
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChoiceKey {

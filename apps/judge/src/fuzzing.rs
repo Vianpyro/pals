@@ -1,5 +1,5 @@
-//! What the fuzz targets of fuzz/ call: the judge's readers of what a student's code prints, each
-//! checked against the property its caller relies on. Built only by cargo fuzz (`cfg(fuzzing)`).
+//! Entry points for the targets in fuzz/. Each checks a reader of student output against the
+//! property its caller relies on. Built only by cargo fuzz (`cfg(fuzzing)`).
 
 use std::sync::LazyLock;
 
@@ -10,10 +10,9 @@ use crate::{
     suite::{End, Nonce, RunReader, TestResult},
 };
 
-/// A run of `tests` tests, cut into lines as the sandbox does: a result comes only from the line
-/// the tests' main wrote for the running test (ADR-0045). Each printed line is built from its
-/// shape (the nonce or not, a verdict or not, an asked test's name or not), then its own bytes:
-/// the fuzzer reaches lines that are nearly right without having to guess the nonce or a name.
+/// Only the line the tests' main wrote for the running test may give a result (ADR-0045). Each
+/// line starts from a shape byte (nonce, verdict, asked name) so the fuzzer reaches nearly right
+/// lines without guessing the nonce or a name.
 pub fn read_run(tests: u8, printed: &[(u8, Vec<u8>)], end: u8) {
     let asked: Vec<TestName> = (0..tests % 8)
         .filter_map(|test| format!("test_{test}").parse().ok())
@@ -86,8 +85,8 @@ static C_UNIT: LazyLock<UnitRunner> = LazyLock::new(|| {
     }
 });
 
-/// A linker's diagnostics name the hidden tests' own code: each line shown to the student is one
-/// known error and the single word after it, shown once
+/// Linker diagnostics quote the hidden tests' code, so each line shown must be one known error
+/// and a single word, never repeated
 pub fn show_diagnostics(diagnostics: &[u8]) {
     let shown = String::from_utf8_lossy(&C_UNIT.shown(diagnostics)).into_owned();
     let lines: Vec<&str> = shown.split('\n').filter(|line| !line.is_empty()).collect();

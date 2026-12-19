@@ -2,7 +2,4 @@
 import type { Id } from "./Id";
 import type { ProviderSlug } from "./ProviderSlug";
 
-/**
- * A student's grade in an activity
- */
 export type StudentGrade = { group: Id | null, provider: ProviderSlug, subject: string, name: string | null, email: string | null, } & ({ "status": "ungraded" } | { "status": "absent" } | { "status": "pending" } | { "status": "graded", "grade": number });

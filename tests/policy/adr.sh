@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# An accepted ADR is never edited, only superseded by a new one (docs/adr/index.typ): between
+# An accepted ADR is never edited, only superseded by a new one (docs/adr/index.typ). Between
 # BASE and HEAD, an ADR accepted at BASE may change its status line and nothing else.
 # A deliberate edit says why in a commit of the range, with a trailer "ADR-edit: <reason>".
 # Usage: bash tests/policy/adr.sh BASE    (no BASE, or an all-zero one: nothing to compare)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the policy checks on small trees and repositories written here: each one passes a good
+# Checks the policy checks on small trees and repositories written here. Each one passes a good
 # case and fails the bad one it exists for. Run from the repository root: bash tests/policy/check.sh
 set -uo pipefail
 
@@ -22,7 +22,7 @@ expect() {
   fi
 }
 
-# file PATH CONTENT: PATH under the current tree, created with its directories
+# file PATH CONTENT creates PATH under the current tree, with its directories
 file() { mkdir -p "$(dirname "$tree/$1")" && printf '%s\n' "$2" >"$tree/$1"; }
 
 # --- pins.sh
@@ -53,7 +53,7 @@ file packs/languages/python/pack.toml "image = \"python:3.15-alpine@$digest\""
 rm -r "$tree/packs/languages/python/conformance/timed-out"
 expect fails "packs: a conformance verdict missing" bash "$root/tests/policy/packs.sh" "$tree"
 
-# --- code.sh: one clean tree, then each rule broken on its own
+# --- code.sh, one clean tree, then each rule broken on its own
 clean() {
   rm -rf "$tree"
   file apps/judge/src/sandbox.rs 'let docker = Command::new("docker").args(["run", "--rm"]);

@@ -1,5 +1,3 @@
-//! Test fixtures shared by the content modules.
-
 use std::{assert_matches, fmt::Debug, fs, io, path::PathBuf};
 
 use contracts::AccountId;
@@ -34,7 +32,7 @@ pub(crate) fn g01_a(window: Window) -> Option<GroupWindow> {
 
 pub(crate) fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("content-test-{name}"));
-    let _ = fs::remove_dir_all(&dir); // left by a previous run
+    let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
 }

@@ -1,4 +1,4 @@
-//! Sessions opened by a sign-in, stored in PortgreSQL (ADR-0017)
+//! Sessions opened by a sign-in, stored in PostgreSQL (ADR-0017)
 
 use std::error::Error;
 
@@ -13,7 +13,7 @@ use super::AppState;
 
 pub(super) const COOKIE: &str = "__Host-session";
 
-// __Host- forbids Domain and requires Secure and Path=/: the cookie never leaves this exact host
+// __Host- forbids Domain and requires Secure and Path=/, so the cookie never leaves this exact host
 pub(super) fn cookie(token: &str) -> String {
     format!("{COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Lax")
 }
@@ -24,7 +24,7 @@ pub(super) async fn open(pool: &PgPool, account: AccountId) -> Result<String, Bo
     getrandom::fill(&mut random)?;
     let token = format!("{:032x}", u128::from_ne_bytes(random));
 
-    // Only the token's hash is stored: reading the table, or a backup of it, opens no session
+    // Only the token's hash is stored, so the table or a backup of it opens no session
     sqlx::query!(
         "INSERT INTO sessions (token_hash, account) VALUES (sha256($1), $2)",
         token.as_bytes(),

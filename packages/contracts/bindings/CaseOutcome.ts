@@ -2,6 +2,6 @@
 import type { CaseVerdict } from "./CaseVerdict";
 
 /**
- * What a student sees of a case: a program's output, or a unit test's result (ADR-0045)
+ * What a student sees of a case, a program's output or a unit test's result (ADR-0045)
  */
 export type CaseOutcome = { "kind": "output", verdict: CaseVerdict, actual: string, truncated: boolean, } | { "kind": "test", name: string, } & ({ "verdict": "passed" } | { "verdict": "failed", message: string, } | { "verdict": "crashed" } | { "verdict": "timed-out" });

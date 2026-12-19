@@ -41,7 +41,6 @@ test("a function name is set apart from what it applies to", () => {
 });
 
 test("what is not LaTeX is refused, never drawn as something else", () => {
-    // Typst's notation: LaTeX would draw each letter as a variable, and only the first digit as an index
     for (const typst of ["tau", "pi * r", "sqrt(x)", "abs(b)", "S_10", "2^62"]) assert.equal(parseFormula(typst), null, typst);
     for (const broken of ["", "a @ b", "\\write18{ls}", "\\frac{a}", "{a", "a}", "x^", "^2", "x^2^3", "\\left( a", "\\right)", "a & b"]) {
         assert.equal(parseFormula(broken), null, broken);

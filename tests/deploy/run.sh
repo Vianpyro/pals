@@ -18,7 +18,7 @@ cleanup() {
   rm -rf "${work:-}"
 }
 cleanup
-# Not /tmp: a file the containers' root leaves there would block the next run (dev container)
+# Not /tmp, because a file the containers' root leaves there would block the next run (dev container)
 work=$(mktemp -d "$HOME/pals-deploy.XXXXXX")
 [ -n "${KEEP:-}" ] || trap cleanup EXIT
 
@@ -31,7 +31,7 @@ docker build -q --build-arg "UBUNTU=$ubuntu" -t "pals-test-vm:$ubuntu" tests/dep
 echo "Starting the VMs: Ubuntu $ubuntu"
 docker network create "$network" >/dev/null
 for host in "${hosts[@]}"; do
-  # The judge's own Docker keeps its images in volumes: overlayfs cannot stack on the container's
+  # The judge's own Docker keeps its images in volumes because overlayfs cannot stack on the container's
   docker run -d --name "$host" --hostname "$host" --network "$network" \
     --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock \
     -v /var/lib/docker -v /var/lib/containerd "pals-test-vm:$ubuntu" >/dev/null
@@ -100,7 +100,7 @@ case "$run" in
     ;;
 esac
 
-# The local inventory allows a burst of 2: the fourth attempt in a row is nginx's to refuse
+# The local inventory allows a burst of 2, so nginx refuses the fourth attempt in a row
 statuses=$(for _ in 1 2 3 4; do
   docker exec pals-test-web curl -sk -o /dev/null -w '%{http_code} ' -X POST https://localhost/api/sessions
 done)
@@ -125,7 +125,6 @@ case "$statuses" in
   *) echo "ok    nginx limits each client a trusted proxy forwards: $statuses" ;;
 esac
 
-# A backup nobody restored is not a backup: tonight's dump, restored apart, holds the same rows
 echo "Restoring the nightly backup into a scratch database"
 docker exec pals-test-db systemctl start pals-backup.service
 counts='SELECT (SELECT count(*) FROM jobs) || '"'"' '"'"' || (SELECT count(*) FROM job_cases) || '"'"' '"'"' || (SELECT count(*) FROM member_roles)'
@@ -142,8 +141,8 @@ if [ "$live" != "$restored" ] || [ "${live%% *}" = 0 ]; then
 fi
 echo "ok    the nightly backup restores: $restored (jobs, cases, roles)"
 
-# The services' sandboxing may not get weaker than it is (ADR-0025): systemd's exposure score, out
-# of 10, lower is safer. Lower a threshold when a change hardens a unit; never raise one.
+# The services' sandboxing may not get weaker (ADR-0025). systemd's exposure score is out of 10,
+# lower is safer. Lower a threshold when a change hardens a unit; never raise one.
 security() {
   local host=$1 unit=$2 threshold=$3 score
   score=$(docker exec "$host" systemd-analyze security --no-pager "$unit" | sed -n 's/.*exposure level for .*: \([0-9.]*\).*/\1/p')
@@ -158,7 +157,7 @@ security pals-test-web pals-api.service 1.7
 security pals-test-judge pals-judge@1.service 1.8
 
 echo "Checking that the monitoring sees the platform"
-# Prometheus scrapes every 15 s: a fresh deployment needs a few scrapes
+# Prometheus scrapes every 15 s, so a fresh deployment needs a few scrapes
 prometheus() {
   docker exec pals-test-monitoring curl -sf -G --data-urlencode "query=$1" http://127.0.0.1:9090/api/v1/query \
     | python3 -c 'import json, sys; r = json.load(sys.stdin)["data"]["result"]; print(r[0]["value"][1] if r else "none")'
@@ -175,14 +174,14 @@ if [ "$up" != "${#hosts[@]}" ] || [ "$judges" != 1 ]; then
 fi
 echo "ok    Prometheus scrapes every VM and sees the judge running"
 
-# Only the monitoring VM may scrape: from a web VM, the judge's exporter does not answer
+# Only the monitoring VM may scrape, so the judge's exporter must not answer a web VM
 if docker exec pals-test-web curl -s -m 3 -o /dev/null http://pals-test-judge:9100/metrics; then
   echo "FAIL  a web VM reached the judge's exporter, which only the monitoring VM may" >&2
   exit 1
 fi
 echo "ok    the exporters answer the monitoring VM only"
 
-# Through Grafana's own data source: its user reads the queue's states, never the code it holds
+# Through Grafana's own data source, whose user reads the queue's states but never the code they hold
 grafana() {
   local body
   body=$(python3 -c 'import json, sys; print(json.dumps({"queries": [{"refId": "A", "datasource": {"uid": "pals-queue"}, "rawSql": sys.argv[1], "format": "table"}], "from": "now-1h", "to": "now"}))' "$1")
@@ -197,8 +196,8 @@ if [ "$done_jobs" = error ] || [ "$done_jobs" -lt 1 ] || [ "$code" != error ]; t
 fi
 echo "ok    Grafana reads the queue ($done_jobs finished jobs), and not the code in it"
 
-# A broken panel shows nothing until someone opens it, during an exam: every query of every
-# dashboard goes through Grafana, as the page sends it
+# A broken panel shows nothing until someone opens it, maybe during an exam, so every query of
+# every dashboard is sent through Grafana as the page sends it
 if ! docker exec -i pals-test-monitoring python3 - <<'EOF'
 import glob, json, sys, urllib.error, urllib.request
 failed = 0
@@ -221,7 +220,7 @@ then
 fi
 echo "ok    every dashboard query answers"
 
-# The data sources ship with the package: Grafana must not fetch plugins from grafana.com
+# The data sources ship with the package, so Grafana must not fetch plugins from grafana.com
 downloaded=$(docker exec pals-test-monitoring find /var/lib/grafana/plugins -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null || true)
 if [ -n "$downloaded" ]; then
   echo "FAIL  Grafana downloaded plugins at startup: $downloaded" >&2
@@ -234,7 +233,7 @@ echo "Checking for drift, as an operator would before an exam"
 bash drift.sh inventory/local
 
 echo "Preparing an exam period, then ending it"
-# is-enabled exits non-zero for a masked unit: its answer is what counts
+# is-enabled exits non-zero for a masked unit, and only its output counts
 upgrades() { docker exec pals-test-judge systemctl is-enabled apt-daily-upgrade.timer || true; }
 ansible-playbook -i inventory/local pre-exam.yml
 [ "$(upgrades)" = masked ] || { echo "FAIL  pre-exam.yml left the automatic upgrades on" >&2; exit 1; }

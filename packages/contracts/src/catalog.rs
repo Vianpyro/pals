@@ -1,4 +1,4 @@
-//! A space's catalog: every published activity with its window, open or not (ADR-0020, ADR-0044)
+//! A space's catalog lists every published activity with its window, open or not (ADR-0020, ADR-0044)
 
 use serde::Serialize;
 use time::OffsetDateTime;

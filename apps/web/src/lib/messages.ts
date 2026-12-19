@@ -1,4 +1,4 @@
-// What the student reads for each outcome: the decisions of the page, apart from its markup.
+// What the student reads for each outcome, kept apart from the page's markup.
 import type { BuildResult } from "@pals/contracts/BuildResult";
 import type { CaseResult } from "@pals/contracts/CaseResult";
 import type { CatalogEntry } from "@pals/contracts/CatalogEntry";
@@ -9,10 +9,10 @@ import type { Failure } from "@pals/ui/api";
 import type { SaveState } from "./draft.ts";
 import type { Key, Translate } from "./i18n.ts";
 
-/** The message for a failed call: the one `known` gives its status, else a general one. */
+/** The message `known` gives a failed call's status, else a general one. */
 export function failureText(t: Translate, failure: Failure, known: Partial<Record<number, Key>> = {}): string {
     if (failure.kind === "unreachable") return t("server.unreachable");
-    // 502: nginx answers for an API that is starting, as after an update
+    // nginx answers 502 for an API that is starting, as after an update
     const key = known[failure.status] ?? (failure.status === 502 ? "server.starting" : undefined);
     return key ? t(key) : t("server.error", { status: failure.status });
 }
@@ -24,7 +24,7 @@ const SIGN_IN_FAILURES = {
     "not-enrolled": "signIn.notEnrolled",
 } as const satisfies Record<SignInFailure, Key>;
 
-/** Why an OpenID sign-in came back with no session: the API's `?sign-in=`, if this page knows it */
+/** Why an OpenID sign-in came back with no session, from the API's `?sign-in=` if this page knows it */
 export function signInFailure(search: string): Key | undefined {
     const reason = new URLSearchParams(search).get("sign-in");
     return reason !== null && Object.hasOwn(SIGN_IN_FAILURES, reason) ? SIGN_IN_FAILURES[reason as SignInFailure] : undefined;
@@ -32,11 +32,11 @@ export function signInFailure(search: string): Key | undefined {
 
 export const isSignedOut = (failure: Failure) => failure.kind === "status" && failure.status === 401;
 
-/** A failure that may pass on its own: no answer, or the server's fault. Not a refusal. */
+/** No answer or the server's fault, so it may pass on its own. Not a refusal. */
 export const isTransient = (failure: Failure) => failure.kind === "unreachable" || failure.status >= 500;
 
 /**
- * A run's status in words, with its build if one was reported: code that was not built ran no test.
+ * A run's status in words, with its build if one was reported, since code that was not built ran no test.
  * A state added to the API after this page shows the fallback (spec D22).
  */
 export function runText(t: Translate, status: RunStatus, build?: BuildResult): string {
@@ -57,7 +57,7 @@ export function runText(t: Translate, status: RunStatus, build?: BuildResult): s
     }
 }
 
-/** A run's status as a badge in the history: a word or two. */
+/** A run's status as a word or two for the history's badge. */
 export function runLabel(t: Translate, status: RunStatus): string {
     switch (status.state) {
         case "waiting":
@@ -128,7 +128,7 @@ export type Availability =
     | { kind: "closed" }
     | { kind: "unscheduled" };
 
-/** Where an activity stands at `now`: the catalog shows it as a badge, and its date beside it */
+/** Where an activity stands at `now`, shown in the catalog as a badge with its date beside it */
 export function availability(entry: CatalogEntry, now: Date): Availability {
     if (entry.open) return { kind: "open", until: entry.closes_at ? new Date(entry.closes_at) : null };
     if (!entry.opens_at) return { kind: "unscheduled" };

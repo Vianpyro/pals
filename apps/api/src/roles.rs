@@ -31,7 +31,7 @@ pub(super) async fn course(
     .await
 }
 
-/// What the session may do in the space, in catalog order: the page shows only what it allows (ADR-0049)
+/// What the session may do in the space, in catalog order. The page shows only what it allows (ADR-0049)
 pub(super) async fn capabilities(
     session: Session,
     State(pool): State<PgPool>,

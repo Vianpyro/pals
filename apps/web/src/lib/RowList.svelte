@@ -42,7 +42,7 @@
         border-top: var(--border-width) solid var(--border);
     }
 
-    /* Concentric: the list's radius minus its border, no padding between them */
+    /* Concentric with the list, its radius minus the border, with no padding between */
     .row:first-child {
         border-start-start-radius: calc(var(--radius-md) - var(--border-width));
         border-start-end-radius: calc(var(--radius-md) - var(--border-width));

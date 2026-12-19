@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{exercises, release::hash_file};
 
-/// A digest, never the files: what writes a release has no hidden test to leak
+/// Only a digest, so whatever writes a release has no hidden test to leak
 #[derive(Debug, PartialEq, Eq)]
 pub struct AssessmentDigest([u8; 32]);
 
@@ -38,7 +38,7 @@ pub fn assessment_digest(content: &Path) -> io::Result<AssessmentDigest> {
     Ok(AssessmentDigest(hasher.finalize().into()))
 }
 
-// A link is refused: what it names can change without changing the digest
+// Links are refused because their target can change without changing the digest
 fn add_files(path: PathBuf, files: &mut BTreeSet<PathBuf>) -> io::Result<()> {
     let kind = fs::symlink_metadata(&path)
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))?

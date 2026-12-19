@@ -9,7 +9,7 @@
     import type { Translate } from "./lib/i18n.ts";
     import { failureText } from "./lib/messages.ts";
 
-    // `notice`: why the person is asked to sign in again
+    // `notice` says why the person is asked to sign in again
     let {
         t,
         options,
@@ -20,10 +20,10 @@
     // Back to this very screen once the provider vouches for them
     const here = location.pathname + location.search;
 
-    // Past this, the wait is shown; before it, showing it would only flash (Doherty threshold)
+    // Past this the wait is shown; sooner, it would only flash (Doherty threshold)
     const SHOWN_AFTER_MS = 400;
 
-    // "refused" marks both fields: the directory does not say which one was wrong
+    // "refused" marks both fields because the directory does not say which one was wrong
     type Problem = { kind: "refused" } | { kind: "failed"; text: string };
 
     let id = $state("");
@@ -90,7 +90,7 @@
                 <Alert id="sign-in-problem" text={problem.text} />
             {/if}
             {#each options.openid as provider, index (provider.slug)}
-                <!-- One primary per view: the form's button, else the first provider's -->
+                <!-- One primary per view, the form's button or else the first provider's -->
                 <Button variant={options.directory || index > 0 ? "secondary" : "primary"} href={openIdStart(provider.slug, here)}>
                     {t("signIn.with", { label: provider.label })}
                 </Button>

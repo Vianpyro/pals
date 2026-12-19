@@ -7,7 +7,7 @@ use serde::{Serialize, Serializer};
 // The identities table holds any subject in 255 bytes, the most an OpenID provider may send
 const MAX: usize = 255;
 
-/// A directory's identifier, which ignores case: one spelling per person
+/// A directory's identifier. It ignores case, so each person has one spelling
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct LdapSubject(String);
 
@@ -28,7 +28,7 @@ impl FromStr for LdapSubject {
     }
 }
 
-/// An OpenID provider's `sub` claim, byte for byte: case is part of it
+/// An OpenID provider's `sub` claim, kept byte for byte because case is part of it
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct OidcSubject(String);
 
@@ -71,7 +71,7 @@ impl Serialize for Subject {
     }
 }
 
-// Never quotes the value: it names a person, and errors reach the logs
+// Never quotes the value, because it names a person and errors reach the logs
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidSubject;
 

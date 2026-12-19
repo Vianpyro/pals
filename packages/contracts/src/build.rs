@@ -4,7 +4,7 @@ use serde::Serialize;
 use ts_rs::TS;
 use uuid::Uuid;
 
-/// What the compiler said: its warnings on a build, its errors on a failure (ADR-0042)
+/// What the compiler said, warnings on a build and errors on a failure (ADR-0042)
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "outcome", rename_all = "kebab-case")]
 #[ts(export)]

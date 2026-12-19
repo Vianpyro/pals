@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Checks that every local service and tool answers. Run on every container start;
+# Checks that every local service and tool answers. Runs on every container start and is
 # safe to rerun by hand: bash .devcontainer/check.sh
 set -u
 
 failed=0
 
-# retry SECONDS COMMAND...: services and the inner dockerd start alongside this script.
+# retry SECONDS COMMAND..., since the services and the inner dockerd start alongside this script
 retry() {
   local tries=$1
   shift
@@ -27,7 +27,7 @@ check() {
   fi
 }
 
-# LDAPS only, as the API (ADR-0017): ldapsearch trusts only the pinned CA too
+# LDAPS only, and only the pinned CA, as the API does (ADR-0017)
 ldap_finds_student() {
   bash /workspaces/PALS/.devcontainer/ldap-search.sh etudiant1 | grep -q "^uid: etudiant1"
 }
@@ -37,7 +37,7 @@ runsc_registered() {
 }
 
 check "postgres" 30 pg_isready -h postgres -U pals
-# Not only a check: query! macros compile against this schema. Idempotent; not `api migrate`,
+# More than a check, because the query! macros compile against this schema. Not `api migrate`,
 # which itself needs the schema to compile.
 check "postgres: migrations" 1 sqlx migrate run --source db/migrations
 check "ldap: test accounts" 60 ldap_finds_student
@@ -45,7 +45,7 @@ check "dex: discovery" 30 curl -sf --cacert /tls/ldap-ca.crt -o /dev/null https:
 check "docker: inner daemon" 30 docker info
 check "docker: runsc registered" 5 runsc_registered
 check "gvisor: hello-world" 1 docker run --rm --runtime=runsc hello-world
-# The packs' pinned images, fetched here: the judge never pulls one (--pull never, ADR-0013)
+# Pulls the packs' pinned images, because the judge never pulls one (--pull never, ADR-0013)
 for toml in packs/languages/*/pack.toml; do
   pack=$(basename "$(dirname "$toml")")
   check "gvisor: $pack" 1 docker run --rm --runtime=runsc "$(sed -n 's/^image = "\(.*\)"$/\1/p' "$toml")" true
@@ -55,7 +55,7 @@ check "ansible" 1 ansible --version
 check "ansible-lint" 1 ansible-lint --version
 check "cargo" 1 cargo --version
 check "node" 1 node --version
-# node_modules matches package-lock.json (npm ci in postCreateCommand)
+# Fails when node_modules drifts from package-lock.json (npm ci runs in postCreateCommand)
 check "web: dependencies" 1 npm ls --all
 check "gh" 1 gh --version
 

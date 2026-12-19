@@ -5,7 +5,7 @@
     import { PASSWORD } from "./server.ts";
     import { browserStorage } from "./storage.ts";
 
-    // Said plainly, or a visitor would read a Pyodide result as the judge's
+    // Said plainly so a visitor does not take a Pyodide result for the judge's verdict
     const TEXTS = {
         fr: {
             what: `Démo sans serveur : votre code s'exécute dans votre navigateur avec Python 3.14 (Pyodide), pas sur le juge de la plateforme. La classe et ses notes sont fictives. Mot de passe de tous les comptes : ${PASSWORD}. N'entrez jamais le vôtre.`,
@@ -21,7 +21,7 @@
         },
     };
 
-    // Each of classroom.ts's accounts, by role: instance.ts signs in the one a link names
+    // One link per classroom.ts account; instance.ts signs in the one a link names
     const ROLES = [
         { account: "etudiant1", fr: "Étudiant", en: "Student" },
         { account: "auxiliaire1", fr: "Auxiliaire d'enseignement", en: "Teaching assistant" },
@@ -32,7 +32,7 @@
     let { language }: { language: keyof typeof TEXTS } = $props();
     const text = $derived(TEXTS[language]);
 
-    // Closed for as long as the session lasts, reloads included
+    // Stays closed for the session, reloads included
     const CLOSED = "banner-closed";
     const records = createRecords(browserStorage());
     let open = $state(records.read(CLOSED) === null);
@@ -49,7 +49,7 @@
 {#if open}
     <aside>
         <p>{text.what}</p>
-        <!-- The visible label is the list's name already, so it is not read twice -->
+        <!-- The visible label already names the list, so it is not read twice -->
         <ul aria-label={text.as}>
             <li aria-hidden="true">{text.as}{text.colon}</li>
             {#each ROLES as role (role.account)}
@@ -61,7 +61,6 @@
 {/if}
 
 <style>
-    /* Above the page, apart from it: what the demo is, and whose eyes to see it through */
     aside {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;

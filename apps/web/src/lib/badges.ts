@@ -1,5 +1,5 @@
-// How each verdict and state looks: a family and an icon, beside its label (DESIGN.md, Semantic layer).
-// A value added to the API after this page is a warning (spec D22).
+// The family and icon of each verdict and state, shown beside its label (DESIGN.md, Semantic layer).
+// A value added to the API after this page shows as a warning (spec D22).
 import type { CaseResult } from "@pals/contracts/CaseResult";
 import type { Run } from "@pals/contracts/Run";
 import type { RunStatus } from "@pals/contracts/RunStatus";
@@ -44,5 +44,5 @@ export function caseLook(verdict: CaseResult["verdict"]): Look {
 
 export const judged = (run: Run) => run.state !== "waiting" && run.state !== "running";
 
-/** A definitive success: a check judges every test, hidden ones included (spec D13) */
+/** A definitive success, because a check judges every test, hidden ones included (spec D13) */
 export const isPeak = (run: Run) => run.kind === "check" && run.state === "done" && run.passed;

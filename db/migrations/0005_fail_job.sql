@@ -1,4 +1,4 @@
--- Judge fails only through this function: no direct access to jobs (ADR-0001)
+-- The judge has no direct access to jobs and fails them only through this function (ADR-0001)
 
 CREATE FUNCTION fail_job(job uuid)
 RETURNS boolean

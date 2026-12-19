@@ -18,7 +18,7 @@ impl JobKind {
         }
     }
 
-    /// Past a failure a check runs no more hidden case: the student only learns that one fails (ADR-0040)
+    /// A check stops running hidden cases after a failure, so the student learns only that one fails (ADR-0040)
     pub fn runs_after_failure(self, visibility: Visibility) -> bool {
         self != Self::Check || visibility == Visibility::Visible
     }

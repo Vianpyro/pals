@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Are the VMs still what site.yml describes (ADR-0006)? Runs it in check mode, which changes
-# nothing, and fails if any task would change a host: someone changed it by hand, or a package
-# moved under it. From the operator's machine on the VPN; tests/deploy/run.sh runs it too.
+# Checks that the VMs are still what site.yml describes (ADR-0006). Runs it in check mode and fails
+# if any task would change a host, because someone changed it by hand or a package moved under it.
+# From the operator's machine on the VPN; tests/deploy/run.sh runs it too.
 # Usage: bash infrastructure/ansible/drift.sh [inventory] [ansible-playbook options...]
 set -euo pipefail
 cd "$(dirname "$0")"

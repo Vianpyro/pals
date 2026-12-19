@@ -14,8 +14,8 @@
     import { drawerOf, withDrawer, type Layout, type Tab } from "./lib/layout.ts";
     import { runLabel, runText } from "./lib/messages.ts";
 
-    // The newest run's verdict, always in sight; under it, once open, its details or the earlier runs.
-    // A bar under the code, or a column beside it, then folded to a rail (Exercise.svelte)
+    // The newest run's verdict, always in sight; once open, its details or the earlier runs below it.
+    // A bar under the code or a column beside it that folds to a rail (Exercise.svelte)
     let {
         t,
         run,
@@ -33,7 +33,7 @@
         build: BuildResult | undefined;
         results: readonly CaseResult[];
         visible: readonly VisibleCase[];
-        /** The run submitted from this screen: only its verdict is news, not one found in the history */
+        /** The run submitted from this screen. Only its verdict is news, not one found in the history */
         submitted: string | null;
         /** Why the runs, or their progress, could not be read */
         problem: string | null;
@@ -50,7 +50,7 @@
 
     const id = $props.id();
     const open = $derived(drawerOf(layout) === "open");
-    // Folded, the bar must not pass off runs that could not be read as no run, or as one still judged
+    // Folded, the bar must not pass off unreadable runs as no run, or as one still being judged
     const stuck = $derived(!open && !(run && judged(run)) ? problem : null);
     let tabs: HTMLElement;
 
@@ -160,7 +160,7 @@
         gap: var(--space-1);
     }
 
-    /* Concentric: the drawer's radius minus the bar's padding and the border */
+    /* Concentric with the drawer, its radius minus the bar's padding and the border */
     [role="tab"] {
         display: inline-flex;
         align-items: center;
@@ -194,7 +194,7 @@
         margin: 0;
     }
 
-    /* In pixels: a container's rem is the page's 13 px, not the 16 px of @media */
+    /* In pixels, because a container's rem is the page's 13 px, not the 16 px of @media */
     @container drawer (width < 640px) {
         .tabs {
             flex: 1;
@@ -343,7 +343,7 @@
                 border-radius: var(--radius-md);
             }
 
-            /* Scaled by the press, the button would hold that area itself, and lose the click */
+            /* Scaled by the press, the button would shrink its own hit area and lose the click */
             .tools :global(button:active) {
                 transform: none;
             }

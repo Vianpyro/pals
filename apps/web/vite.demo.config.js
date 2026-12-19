@@ -1,5 +1,5 @@
-// The page with no server, as each role sees it, for GitHub Pages: the same components, with the API client
-// replaced by demo/. Only this build imports demo/, so none of it reaches production.
+// The serverless demo for GitHub Pages runs the same components with the API client replaced by
+// demo/. Only this build imports demo/, so none of it reaches production.
 import { fileURLToPath } from "node:url";
 import { defineConfig, mergeConfig } from "vite";
 import base from "./vite.config.js";
@@ -18,7 +18,7 @@ const banner = {
 export default mergeConfig(
     base,
     defineConfig({
-        // Relative: the site is served from a subfolder, /pals/demo/
+        // Relative because the site is served from a subfolder, /pals/demo/
         base: "./",
         plugins: [banner],
         resolve: {

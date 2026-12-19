@@ -1,4 +1,4 @@
-// What the student sees when the server fails, simulated: these are hard to cause on the real stack.
+// What the student sees when the server fails, simulated because these failures are hard to cause on the real stack.
 // The page itself still comes from nginx, with its CSP.
 import { expect, openHistory, test, verdict } from "./fixtures.js";
 import { CATALOG, DRAFT, EXERCISE, openSumWithFakeApi } from "./screens.js";

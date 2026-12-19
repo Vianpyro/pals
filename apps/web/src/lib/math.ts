@@ -1,5 +1,5 @@
-// The formulas of course content: a subset of LaTeX, as MathML that the browser draws alone (architecture, Markdown).
-// What is outside it is refused rather than guessed, the notation of Typst first: `$tau$` is not t × a × u.
+// The formulas of course content, a LaTeX subset turned into MathML the browser draws alone (architecture, Markdown).
+// Anything outside it is refused rather than guessed, Typst notation first, because `$tau$` is not t × a × u.
 
 export type MathNode =
     | { tag: "mi" | "mn" | "mo" | "mtext"; text: string }
@@ -34,7 +34,7 @@ const CHARACTERS: Record<string, string> = {
 const SPACES: Record<string, string> = { "\\,": THIN_SPACE, "\;": "\u2005", "\\quad": "\u2003" };
 const SETS: Record<string, string> = { N: "ℕ", Z: "ℤ", Q: "ℚ", R: "ℝ", C: "ℂ" };
 
-// Own keys only: `\constructor` names nothing
+// Own keys only, so `\constructor` names nothing
 const find = (names: Record<string, string>, name: string) => (Object.hasOwn(names, name) ? names[name] : undefined);
 
 const TOKEN = /\\(text|mathrm|operatorname|mathbb)\{([^{}\\]*)\}|\\[A-Za-z]+|\\.|\d+(?:\.\d+)?|[A-Za-z]+|\S/g;
@@ -87,7 +87,7 @@ export function parseFormula(source: string): MathNode[] | null {
         return text && /^[()[\]|{}⌊⌋⌈⌉⟨⟩]$/.test(text) ? { tag: "mo", text } : refuse();
     }
 
-    // One node, or the variables of a product written without spaces: a script belongs to the last
+    // One node, or the variables of a product written without spaces; a script belongs to the last
     function atoms(): MathNode[] {
         if (peek() === "{") return [group()];
         const [token, styled, argument] = tokens.at(at) ?? refuse();
@@ -110,7 +110,7 @@ export function parseFormula(source: string): MathNode[] | null {
             const open = delimiter();
             return [row([open, ...nodesUntil("\\right"), delimiter()])];
         }
-        // A bar of its own has no side; these two do
+        // A bare bar has no side, but these two do
         if (token === "\\lvert") return [row([{ tag: "mo", text: "|" }, ...nodesUntil("\\rvert"), { tag: "mo", text: "|" }])];
         const space = find(SPACES, token);
         if (space) return [{ tag: "mtext", text: space }];

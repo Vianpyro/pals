@@ -1,6 +1,4 @@
-# What can break without a commit: a new advisory against a pinned dependency or a released image,
-# an Ubuntu, PostgreSQL or gVisor package that moved under the deployment, a build that stopped
-# being reproducible. A failure opens an issue, or comments on the one already open.
+# Checks what can break without a commit. A failure opens an issue, or comments on the open one.
 name: Nightly
 
 on:
@@ -36,11 +34,11 @@ jobs:
       - name: Crates
         run: cargo deny --locked check advisories
 
-      # Dev dependencies too: they build the exam page
+      # Dev dependencies too, because they build the exam page
       - name: npm packages
         run: npm audit --audit-level=high
 
-  # The images of the latest release, as deployed: a CVE published after the release shows here
+  # The latest release's images, so a CVE published after the release shows here
   released-images:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -69,7 +67,7 @@ jobs:
           done
           exit "$failed"
 
-  # The upstream packages the roles install move without a commit here: deploy as tonight's VMs would
+  # The packages the roles install move upstream without a commit here
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -94,8 +92,7 @@ jobs:
           env: UBUNTU
           runCmd: bash tests/deploy/run.sh "$UBUNTU"
 
-  # The dev container that the jobs of ci.yml start from. From nothing, so that its packages stay
-  # current; the deploy job above builds its own.
+  # The image ci.yml starts from, built without cache so its packages stay current
   dev-image:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -124,8 +121,8 @@ jobs:
           noCache: true
           push: always
 
-  # The same commit, built twice from nothing, gives the same binary (SOURCE_DATE_EPOCH, --locked,
-  # fixed paths in the build image): anyone can check that a released binary comes from its source
+  # Two clean builds of one commit must give the same binary, so anyone can check a release
+  # against its source
   reproducible:
     runs-on: ubuntu-latest
     timeout-minutes: 45

@@ -1,4 +1,4 @@
-// Every screen, each in one state, on simulated answers: the same on every run and for every account.
+// Every screen, each in one state, on simulated answers so it is the same on every run and for every account.
 // The page itself still comes from nginx, with its CSP.
 import { cases, expect, openHistory, openLatest, verdict } from "./fixtures.js";
 
@@ -10,7 +10,7 @@ const PROVIDERS = "**/api/sessions/providers";
 const ETS = { slug: "ets", label: "ÉTS" };
 const VHOME = { slug: "vhome", label: "VHome" };
 
-// As long as a real one: it has to fit the header and the catalog of a phone
+// As long as a real title, because it has to fit a phone's header and catalog
 const TITLE = "Laboratoire 3 : somme de deux entiers relatifs";
 const NAME = "Additionner deux entiers relatifs";
 const SUM = { id: "sum", title: TITLE, open: true, opens_at: null, closes_at: null };
@@ -54,7 +54,7 @@ const answer = (page, url, json) => page.route(url, (route) => route.fulfill({ j
 const refuse = (page, url, status) => page.route(url, (route) => route.fulfill({ status }));
 const never = (page, url) => page.route(url, () => {});
 
-/** A signed-in student whose course holds the sum exercise; a route added after this one wins over it */
+/** A signed-in student whose course holds the sum exercise. A route added after this one wins over it */
 async function fakeApi(page) {
     await refuse(page, "**/api/**", 401);
     await answer(page, PROVIDERS, { directory: ETS, openid: [] });
@@ -84,7 +84,7 @@ export async function openSumWithFakeApi(page) {
     await openSum(page);
 }
 
-/** What the event stream holds from now on: the page reads it on its next connection, 100 ms after the last */
+/** What the event stream holds from now on. The page reads it on its next connection, 100 ms after the last */
 export const tell = (page, events) =>
     page.route("**/api/events", (route) =>
         route.fulfill({
@@ -152,7 +152,7 @@ const GRADES = [
     { kind: "member", provider: "ets", subject: "etudiant5", name: null, email: null, group: null, status: "ungraded" },
 ];
 
-/** By name: opens the screen, and resolves once it shows what it has to */
+/** Each opens its screen and resolves once the screen shows what it has to */
 export const SCREENS = {
     "sign-in": async (page) => {
         await refuse(page, "**/api/**", 401);
@@ -279,7 +279,7 @@ export const SCREENS = {
         await expect(page.getByText("main.c:3: error")).toBeVisible();
     },
     "exercise-conflict": async (page) => {
-        // Once the draft is read, or the conflict would answer that first read
+        // Waits for the draft to be read, or the conflict would answer that first read
         await SCREENS.exercise(page);
         const theirs = { type: "code", language_pack: "python", files: [{ path: "main.py", source: "print('theirs')\n" }] };
         await page.route(DRAFT, (route) => route.fulfill({ status: 409, json: { revision: 2, work: theirs } }));

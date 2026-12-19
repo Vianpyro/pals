@@ -11,7 +11,7 @@ CREATE TYPE capability AS ENUM (
     'manage_members',
     'manage_roles',
     'rejudge',
-    'all_groups' -- the other reach only the groups of their holder (ADR-0020)
+    'all_groups' -- without it, a capability reaches only its holder's groups (ADR-0020)
 );
 
 CREATE TABLE roles (

@@ -1,5 +1,5 @@
-//! A submission's code, in the directory its sandboxes mount read-only (ADR-0002, ADR-0013)
-//! Beside the build its compilation writes (ADR-0033)
+//! A submission's code in a directory its sandboxes mount read-only (ADR-0002, ADR-0013), beside
+//! the build its compilation writes (ADR-0033)
 
 use std::{
     env, fs, io,
@@ -8,7 +8,7 @@ use std::{
 
 use contracts::{File, Files};
 
-// The sandbox's user is neither the owner nor in the group; set here rather than left to the umask
+// The sandbox user is neither owner nor in the group. Set explicitly so the umask cannot change them
 const PRIVATE: u32 = 0o700;
 const READABLE: u32 = 0o755;
 const WRITABLE: u32 = 0o777;
@@ -23,7 +23,7 @@ pub struct Submission {
 }
 
 impl Submission {
-    /// Saved under `name`, replacing what a crash may have left there
+    /// Replaces whatever a crash left under `name`
     pub fn write(name: &str, files: &Files) -> io::Result<Self> {
         let root = env::temp_dir().join(name);
         match fs::remove_dir_all(&root) {
@@ -39,7 +39,7 @@ impl Submission {
             root,
         };
 
-        // Only the judge reaches the build that every sandbox user may write
+        // A private root keeps the world-writable build out of reach of other host users
         set_mode(&submission.root, PRIVATE)?;
         fs::create_dir(&submission.dir)?;
         set_mode(&submission.dir, READABLE)?;
@@ -77,7 +77,6 @@ impl Submission {
         &self.build
     }
 
-    /// The script that starts each of its sandboxes
     pub(crate) fn gate(&self) -> &Path {
         &self.gate
     }

@@ -1,4 +1,4 @@
--- Judge claims only through this function: no direct access to jobs (ADR-0001)
+-- The judge has no direct access to jobs and claims them only through this function (ADR-0001)
 -- Abandoned jobs are reclaimed first (ADR-0010)
 
 CREATE FUNCTION claim_job()

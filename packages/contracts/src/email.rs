@@ -1,4 +1,4 @@
-//! An email address as the platform compares it: lowercased whole (ADR-0057)
+//! An email address as the platform compares it, lowercased as a whole (ADR-0057)
 
 use std::{error::Error, fmt, str::FromStr};
 
@@ -31,7 +31,7 @@ impl FromStr for Email {
     }
 }
 
-// Never quotes the value: it names a person, and errors reach the logs
+// Never quotes the value, because it names a person and errors reach the logs
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidEmail;
 

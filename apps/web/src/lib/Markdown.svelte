@@ -4,7 +4,7 @@
     import { parseMarkdown, type Block, type Inline } from "./markdown.ts";
     import { scrollable } from "./scrollable.ts";
 
-    // Elements built from nodes, never HTML: the source is untrusted course content (ADR-0023)
+    // Elements built from nodes, never HTML, because the source is untrusted course content (ADR-0023)
     let { source }: { source: string } = $props();
 
     const blocks = $derived(parseMarkdown(source));
@@ -142,7 +142,7 @@
         line-height: var(--leading-ui);
     }
 
-    /* Inside: the statement's own scrolling box would cut it */
+    /* Inside, because the statement's own scrolling box would cut it */
     .table:focus-visible {
         outline-offset: calc(-1 * var(--focus-width));
     }
@@ -169,7 +169,7 @@
         border-bottom: var(--border-width) solid var(--border);
     }
 
-    /* A call cut in two is hard to read: the table scrolls instead */
+    /* A call split across lines is hard to read, so the table scrolls instead */
     td code {
         white-space: nowrap;
     }

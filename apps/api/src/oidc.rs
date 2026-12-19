@@ -115,7 +115,7 @@ pub(super) async fn purge(pool: &PgPool) -> sqlx::Result<u64> {
     Ok(purged.rows_affected())
 }
 
-/// Where the page goes back after signing in: a path of this origin, never another site
+/// Where the page goes back after signing in. Only a path of this origin, so never an open redirect
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ReturnPath(String);
 
@@ -136,7 +136,7 @@ impl ReturnPath {
     }
 }
 
-/// A sign-in sent to the provider: where the browser goes, and the state its cookie keeps
+/// A sign-in sent to the provider, with where the browser goes and the state its cookie keeps
 pub(super) struct Started {
     pub(super) authorize: String,
     pub(super) state: String,
@@ -192,7 +192,6 @@ impl OidcProvider {
         self
     }
 
-    /// How the sign-in page offers it
     pub(super) fn offered(&self) -> SignInProvider {
         SignInProvider {
             slug: self.slug.clone(),
@@ -200,7 +199,7 @@ impl OidcProvider {
         }
     }
 
-    /// What the slug designates: the issuer, as the provider names itself
+    /// What the slug designates, the issuer as the provider names itself
     pub(super) fn anchor(&self) -> String {
         self.issuer.as_str().to_owned()
     }
@@ -251,11 +250,11 @@ impl OidcProvider {
         cookie: Option<&str>,
         code: &str,
     ) -> Result<(VerifiedIdentity, ReturnPath), OidcError> {
-        // The browser that started is the one finishing: a login CSRF carries another state
+        // The browser that started must be the one finishing, because a login CSRF carries another state
         if cookie != Some(state) {
             return Err(OidcError::Expired);
         }
-        // Taken back before any call to the provider: a replayed callback finds nothing
+        // Taken back before any call to the provider, so a replayed callback finds nothing
         let attempt = sqlx::query!(
             r#"
                 DELETE FROM sign_in_attempts
@@ -282,7 +281,7 @@ impl OidcProvider {
                 openidconnect::RequestTokenError::ServerResponse(_) => OidcError::Refused,
                 _ => OidcError::Unavailable,
             })?;
-        // Only the ID token is read: the access token is dropped unused
+        // Only the ID token is read; the access token is dropped unused
         let token = response.id_token().ok_or(OidcError::Refused)?;
         let nonce = Nonce::new(attempt.nonce);
 
@@ -375,7 +374,7 @@ impl OidcProvider {
                 });
                 Ok(metadata)
             }
-            // A provider down for a moment: the document of yesterday still verifies today's tokens
+            // If the provider is down for a moment, yesterday's document still verifies today's tokens
             Err(error) => {
                 eprintln!("api: discovering {}: {error}", self.slug.as_str());
                 discovered
@@ -386,7 +385,7 @@ impl OidcProvider {
         }
     }
 
-    // A token signed with a key the cache has not seen yet: the provider rotated its keys
+    // A token signed with a key the cache has not seen means the provider rotated its keys
     async fn refetch_keys(&self) -> Result<CoreProviderMetadata, OidcError> {
         let mut discovered = self.discovered.write().await;
         let current = discovered.as_mut().ok_or(OidcError::Unavailable)?;
@@ -402,7 +401,7 @@ impl OidcProvider {
     }
 }
 
-// Never follows a redirect: a provider that answers with one could send the API anywhere
+// Never follows a redirect, because a provider answering with one could send the API anywhere
 fn http(ca_file: Option<PathBuf>) -> Result<reqwest::Client, ConfigError> {
     let builder = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -452,7 +451,7 @@ mod tests {
         assert_eq!(ReturnPath::new(None).as_str(), "/");
     }
 
-    // The dev container's Dex, as identity.toml declares it, pinned like at start
+    // The dev container's Dex from identity.toml, pinned as at startup
     async fn dex(pool: &PgPool) -> OidcProvider {
         let providers = fixtures::providers();
         pin(pool, &providers).await.unwrap();
@@ -518,7 +517,7 @@ mod tests {
         let (code, _) = fixtures::signed_in_at_dex(&victim.authorize).await;
         let attacker = dex.start(&pool, &ReturnPath::new(None)).await.unwrap();
         let state = attacker.state;
-        // Another attempt's PKCE verifier: the provider refuses the code
+        // The attacker's own state passes, so the provider refuses on the PKCE verifier
         let stolen = dex.finish(&pool, &state, Some(&state), &code).await;
         assert_eq!(stolen.err(), Some(OidcError::Refused));
     }

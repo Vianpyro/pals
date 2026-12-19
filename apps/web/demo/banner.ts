@@ -1,4 +1,4 @@
-// Ahead of main.ts (vite.demo.config.js), so that the band comes above the page
+// Loaded before main.ts (vite.demo.config.js) so the band renders above the page
 import { chooseLanguage } from "@pals/ui/i18n";
 import { mount } from "svelte";
 import Banner from "./Banner.svelte";

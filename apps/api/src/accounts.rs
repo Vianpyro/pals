@@ -31,7 +31,7 @@ pub(super) struct Admission {
     pub(super) emails: EmailTrust,
 }
 
-/// One person at one provider: the provider's subject, under the slug the host gave it
+/// One person at one provider, the provider's subject under the slug the host gave it
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct IdentityKey {
     pub(super) provider: ProviderSlug,
@@ -136,7 +136,7 @@ async fn refresh(
     Ok(account.map(AccountId::from))
 }
 
-// An email another identity of the provider holds proves nothing: it waits for the operator
+// An email another identity of the provider holds proves nothing, so it waits for the operator
 async fn awaited(
     connection: &mut PgConnection,
     provider: &ProviderSlug,
@@ -193,7 +193,7 @@ async fn create(
     identity: &VerifiedIdentity,
 ) -> sqlx::Result<AccountId> {
     let IdentityKey { provider, subject } = &identity.key;
-    // An operator may designate the same person meanwhile: the account insert then does nothing
+    // An operator may designate the same person meanwhile, and then the account insert does nothing
     let account = sqlx::query_scalar!(
         r#"
             WITH linked AS (
@@ -264,7 +264,7 @@ pub(super) enum Erasure {
     Erased(Erased),
 }
 
-/// The erased account and how many of its rows went with it: nothing that names the person
+/// The erased account and how many of its rows went with it, holding nothing that names the person
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Erased {
     pub(super) account: AccountId,
@@ -280,7 +280,7 @@ pub(super) async fn erase(
     key: &IdentityKey,
 ) -> Result<Erasure, sqlx::Error> {
     let mut transaction = connection.begin().await?;
-    // Locked: a role granted meanwhile waits, then fails on the deleted account
+    // Locked, so a role granted meanwhile waits, then fails on the deleted account
     let Some(account) = sqlx::query_scalar!(
         r#"
             SELECT accounts.id FROM identities JOIN accounts ON accounts.id = identities.account
@@ -421,7 +421,7 @@ mod tests {
         assert_eq!(accounts(&pool).await, 1);
     }
 
-    // Tests connect as a superuser: sign in with the API's privileges instead
+    // Tests connect as a superuser, so this one signs in with the API's privileges
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn api_role_finds_and_creates(pool: PgPool) {

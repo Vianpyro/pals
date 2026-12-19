@@ -1,4 +1,4 @@
-//! Submissions run on every standard I/O case of an exercise (ADR-0013, ADR-0018)
+//! Runs a submission on every standard I/O case of an exercise (ADR-0013, ADR-0018)
 
 use std::{io, time::Duration};
 
@@ -14,16 +14,16 @@ pub(crate) const COMPILE_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug)]
 pub enum Judged {
-    /// Every case judged, from the job's build when the pack compiles
+    /// `build` is `None` when the pack does not compile
     Ran {
         build: Option<Build>,
         verdicts: Vec<Verdict>,
     },
-    /// No case ran: a compilation error passes none (ADR-0033)
+    /// A compilation error passes no case (ADR-0033)
     NotBuilt(BuildFailure),
 }
 
-// One case at a time; concurrent sandboxes once V-0013 measures how many a judge holds
+// One case at a time until V-0013 measures how many concurrent sandboxes a judge holds
 pub async fn judge_cases(
     name: &str,
     kind: JobKind,
@@ -156,7 +156,6 @@ mod tests {
         judged
     }
 
-    // A final job: every case runs, whatever fails
     async fn python_on_sum(name: &str, code: &str) -> Vec<Verdict> {
         on_sum(name, JobKind::Final, code, async |_| Ok(())).await
     }
@@ -223,7 +222,7 @@ mod tests {
     #[ignore = "needs Docker with runsc"]
     async fn check_stops_at_hidden_failure() {
         use Verdict::{NotRun, Passed, WrongAnswer};
-        // Wraps around like a 32-bit int: passes the visible cases, not the first hidden one
+        // Wraps like a 32-bit int, so it passes the visible cases but not the first hidden one
         let int32 = "import sys\n\
                      a, b = map(int, sys.stdin.read().split())\n\
                      print((a + b + 2**31) % 2**32 - 2**31)";
@@ -252,7 +251,7 @@ mod tests {
         );
     }
 
-    // 125 is also Docker's own failure code: the program's own is still a crash
+    // Docker also exits with 125 for its own failures, but the program's 125 is still a crash
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn exit_125_crashes_every_case() {

@@ -41,7 +41,6 @@ const submission = { space: SPACE, activity: "sum", exercise: "sum", work: code(
 
 const ignore: Listeners = { onRun: () => {}, onBuild: () => {}, onCase: () => {}, onClosed: () => {} };
 
-// The states a run goes through and the cases it reports, until it is judged
 function follow(created: ReturnType<typeof server>) {
     const seen: Run[] = [];
     const cases: CaseResult[] = [];

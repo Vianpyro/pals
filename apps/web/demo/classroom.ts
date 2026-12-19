@@ -1,12 +1,11 @@
-// A made-up class, for the staff's side of the demo: who may sign in, and a closed quiz with its grades.
+// A made-up class for the staff's side of the demo, with a closed quiz and its grades.
 import type { Capability } from "@pals/contracts/Capability";
 import type { Grade } from "@pals/contracts/Grade";
 import type { StudentGrade } from "@pals/contracts/StudentGrade";
 
-/** A row of the made-up class: a member, as the API sends one */
 export type Student = { kind: "member" } & StudentGrade;
 
-// Lowest rank first, each with what it adds to the one below, as an offering starts (apps/api/src/spaces.rs)
+// Lowest rank first, each adding to the one below, as an offering starts (apps/api/src/spaces.rs)
 const PRESETS = [
     { role: "student", adds: ["run"] },
     { role: "ta", adds: ["view_results"] },
@@ -31,7 +30,7 @@ type Account = { role: Role; group: string | null };
 export const capabilitiesOf = (role: Role): Capability[] =>
     PRESETS.slice(0, PRESETS.findIndex((preset) => preset.role === role) + 1).flatMap(({ adds }): readonly Capability[] => adds);
 
-/** One per role, named on the page (vite.demo.config.js) */
+/** One per role, linked from the page (vite.demo.config.js) */
 export const ACCOUNTS: ReadonlyMap<string, Account> = new Map([
     ["etudiant1", { role: "student", group: "g01" }],
     ["auxiliaire1", { role: "ta", group: "g01" }],
@@ -39,7 +38,6 @@ export const ACCOUNTS: ReadonlyMap<string, Account> = new Map([
     ["coordonnateur1", { role: "coordinator", group: null }],
 ]);
 
-/** Any other name signs in as a student */
 export const accountOf = (id: string): Account => ACCOUNTS.get(id) ?? { role: "student", group: null };
 
 export type Quiz = {
@@ -49,15 +47,15 @@ export type Quiz = {
     grades(elapsed: number): Student[];
 };
 
-/** How often the made-up judge ends one of the finals still waiting */
+/** How often the made-up judge finishes one of the pending finals */
 export const JUDGED_EVERY_MS = 7000;
 
 const GROUPS = ["g01", "g02", "g03"];
-// Four exercises worth 25 each; null did not sit it. Dealt to the groups in turn.
+// Four exercises worth 25 each; null means the student did not sit it. Dealt to the groups in turn.
 const FINALS = [
     75, 100, 50, 100, 75, null, 25, 100, 75, 100, 50, 75, 0, 75, 100, 100, null, 50, 75, 100, 25, 50, 75, 100, 100, 75, 50, 75, 100, 100, 25, 75, null, 100, 50, 75,
 ];
-// Their finals end last, one per group in turn
+// Their finals finish last, one per group in turn
 const LATE = [3, 4, 2, 9, 13, 11];
 
 function gradeOf(index: number, judged: number): Grade {

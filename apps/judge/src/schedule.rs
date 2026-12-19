@@ -1,4 +1,4 @@
-//! The schedule of an exercise, reread before judging it (ARD-0005, ADR-0020)
+//! The schedule of an exercise, reread before judging it (ADR-0005, ADR-0020)
 
 use std::collections::HashMap;
 
@@ -6,7 +6,7 @@ use content::{Accommodation, Schedule, ScheduleRow, Window};
 use contracts::AccountId;
 use sqlx::{PgConnection, types::Uuid};
 
-// An exercise without a row gets no window: its jobs are never judged
+// An exercise without a row gets no window, so its jobs are never judged
 pub async fn read_schedule(
     connection: &mut PgConnection,
     space: &str,
@@ -17,7 +17,7 @@ pub async fn read_schedule(
     Ok(schedules.remove(&author).unwrap_or_default())
 }
 
-/// The schedule of each author, in two queries whatever their number
+/// Two queries however many authors there are
 pub(crate) async fn read_schedules(
     connection: &mut PgConnection,
     space: &str,
@@ -129,7 +129,7 @@ mod tests {
         .unwrap();
     }
 
-    // Tests connect as a superuser: read with the judge's privileges instead
+    // Tests connect as a superuser, so switch to the judge's role to test its privileges
     async fn read_as_judge(pool: &PgPool, exercise: &str, author: &str) -> Schedule {
         let author = account(pool, author).await;
         let mut transaction = pool.begin().await.unwrap();

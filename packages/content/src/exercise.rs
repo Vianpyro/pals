@@ -61,8 +61,8 @@ mod tests {
     fn symbolic_link_is_not_an_exercise() {
         let release = release_named("exercise-link");
         let link = release.join("exercises").join("link");
-        let _ = fs::remove_file(&link); // left by a previous run
-        // Points to a real directory: following the link would accept it.
+        let _ = fs::remove_file(&link);
+        // Points to a real directory, so following the link would accept it.
         std::os::unix::fs::symlink(std::env::temp_dir(), &link).unwrap();
         assert_invalid(exercise_dir(&release, &id("link")));
     }

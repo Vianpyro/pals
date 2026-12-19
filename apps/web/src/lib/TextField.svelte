@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { HTMLInputAttributes } from "svelte/elements";
 
-    // `problem`: the id of the message that explains why the value was refused, if it was
+    // `problem` is the id of the message explaining why the value was refused, if it was
     let {
         label,
         name,

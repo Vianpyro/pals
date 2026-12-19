@@ -1,5 +1,5 @@
 ---
-# Each release is immutable and named by its hash: an existing one is never rewritten
+# Each release is immutable and named by its hash, so an existing one is never rewritten
 - name: Copy the releases of {{ content_course.key }}
   ansible.builtin.copy:
     src: "{{ content_course.value.published }}/releases/"

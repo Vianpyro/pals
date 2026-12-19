@@ -11,7 +11,7 @@
     import Divider from "./Divider.svelte";
 
     // Two panes side by side on a wide screen, one above the other on a narrow one
-    // `shown`: in the workbench, one pane can take the other's room
+    // With `shown`, one pane can take the other's room in the workbench
     let {
         label,
         hint,
@@ -49,7 +49,7 @@
             gap: 0;
         }
 
-        /* The page scrolls with the work; what it is about stays beside it */
+        /* The page scrolls with the work, and the first pane, what the work is about, stays beside it */
         .first {
             position: sticky;
             top: var(--space-4);

@@ -11,7 +11,7 @@ use super::directory::SignInError;
 // Stops one attacker at one address, well before the identifier's budget blocks everyone
 const PER_ADDRESS: i64 = 3;
 
-/// What the host allows per identifier: fewer failures than make the directory lock the account
+/// What the host allows per identifier, below the failures that make the directory lock the account
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Budget {
     per_identifier: NonZeroU32,

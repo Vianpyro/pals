@@ -1,5 +1,5 @@
-// The exercises the demo ships, from the files of examples/content (instance.ts reads them at build time).
-// Hidden cases included: the examples are public. Real course content must never come through here.
+// The demo's exercises, read from examples/content at build time (instance.ts).
+// Hidden cases included, because the examples are public. Real course content must never come through here.
 import { parse } from "smol-toml";
 import type { Case } from "./judging.ts";
 
@@ -8,7 +8,7 @@ export type Exercise = { id: string; title: string; statement: string; cases: Ti
 
 const STATEMENT = /^(.*\/exercises\/([^/]+))\/statement\.md$/;
 
-// packages/content checks the examples in full: the demo only reads them
+// packages/content validates the examples in full, so the demo only reads them
 type CaseList = { case: { name: string; title?: string }[] };
 
 function readCases(files: Record<string, string>, exercise: string, kind: "visible" | "hidden"): TitledCase[] {
@@ -28,7 +28,7 @@ function readCases(files: Record<string, string>, exercise: string, kind: "visib
     }));
 }
 
-/** `files` maps paths to contents. Only Markdown statements: Typst and LaTeX need the publisher. */
+/** `files` maps paths to contents. Markdown statements only, since Typst and LaTeX need the publisher. */
 export function readExercises(files: Record<string, string>): Exercise[] {
     const exercises: Exercise[] = [];
     for (const [path, statement] of Object.entries(files)) {
@@ -49,7 +49,6 @@ export type Activity = { id: string; title: string; exercises: string[] };
 const ACTIVITY = /\/activities\/([^/]+)\.toml$/;
 type ActivityFile = { title: string; slots: { pool: string[] }[] };
 
-/** The activities of the examples, each with the exercises a student sees in it. */
 export function readActivities(files: Record<string, string>): Activity[] {
     const activities: Activity[] = [];
     for (const [path, text] of Object.entries(files)) {

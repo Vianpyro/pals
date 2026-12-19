@@ -5,7 +5,6 @@ import { createPython, type PythonWorker, type WorkerMessage } from "./python.ts
 const exited = { kind: "exited", success: true, stdout: "3\n" } as const;
 const limits = { runMs: 5, loadMs: 50 };
 
-// A worker the test drives: `behave` says what it does once started and for each program
 class FakeWorker implements PythonWorker {
     onmessage: PythonWorker["onmessage"] = null;
     onerror: PythonWorker["onerror"] = null;

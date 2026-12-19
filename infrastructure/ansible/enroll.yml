@@ -1,6 +1,6 @@
 ---
 # Replaces a space's roster with a CSV file (provider,subject,email,role, one of subject or email per
-# line), which is the whole space: a person missing from it loses their role (ADR-0012). An email line,
+# line). It is the whole space, so a person missing from it loses their role (ADR-0012). An email line,
 # only for an OpenID provider whose emails are authoritative, waits for that person's first sign-in (ADR-0057).
 # The space must exist (create-offering.yml). The database owner's password stays in the vault.
 #   ansible-playbook -i inventory/ets enroll.yml -e space=log200-a26 -e roster=/path/to/roster.csv

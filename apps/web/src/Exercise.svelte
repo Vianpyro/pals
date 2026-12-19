@@ -54,7 +54,7 @@
         builds: Builds;
         /** The visible cases the event stream reported, by run (App.svelte) */
         cases: Cases;
-        /** False once the stream stopped for good: then this page polls (ADR-0008) */
+        /** False once the stream stopped for good, and this page then polls (ADR-0008) */
         streaming: boolean;
         /** The activity the exercise is read through (ADR-0044) */
         activity: string;
@@ -114,7 +114,7 @@
     }
 
     function showDraftState(state: SaveState) {
-        // Told beside the code; once, or each new try would interrupt the reading again
+        // Shown beside the code once only, or each new try would interrupt the reading again
         if (state.kind !== draftState.kind && (state.kind === "failed" || state.kind === "conflict")) layout = withCode(layout);
         draftState = state;
         if (state.kind === "failed" && isSignedOut(state.failure)) onSignedOut();
@@ -124,7 +124,7 @@
         const outcome = await draft(space, activity, id);
         if (!outcome.ok && isSignedOut(outcome.failure)) return onSignedOut();
         if (!outcome.ok) unread = failureText(t, outcome.failure, { 403: "exercise.notOpen", 404: "exercise.notFound" });
-        // Without the server's copy, from revision 0: a save over the one it holds then shows both (ADR-0038)
+        // Without the server's copy, start from revision 0 so a save over the one it holds shows both (ADR-0038)
         const start: Draft = outcome.ok ? outcome.value : { revision: 0, work: null };
         if (start.work) draftState = { kind: "saved" };
         saver = new Autosave(start, (write) => saveDraft(space, activity, id, write), showDraftState);
@@ -135,7 +135,7 @@
         if (saver) source = sourceOf(saver.takeTheirs());
     }
 
-    /** Sends the draft now: before signing out, or before another exercise reads its own (App.svelte) */
+    /** Sends the draft now, before signing out or before another exercise reads its own (App.svelte) */
     export function flush() {
         return saver?.flush();
     }
@@ -160,7 +160,7 @@
         if (sending || source === null) return;
         sending = true;
         refusal = null;
-        // At the click: opened by the answer, the results would move the code under a student typing again
+        // Switched at the click, because opening on the answer would move the code under a student typing again
         tab = "latest";
         layout = withDrawer(layout, "open");
         // The submitted code is also the draft to find again; the submission does not wait for it
@@ -172,7 +172,7 @@
             refusal = failureText(t, outcome.failure, { 403: "exercise.notOpen", 404: "exercise.notFound", 422: "submission.invalid" });
             return;
         }
-        // Accepted by the server: shown at once, even if the history cannot be read again
+        // Accepted by the server, so shown at once even if the history cannot be read again
         submitted = outcome.value.id;
         runs = [{ id: submitted, kind: "check", enqueued_at: new Date().toISOString(), state: "waiting" }, ...runs];
         await showHistory();
@@ -298,7 +298,7 @@
         margin: 0;
     }
 
-    /* A formula never wraps: a long one scrolls here, not the page */
+    /* A formula never wraps, so a long one scrolls here instead of the page */
     .text {
         overflow-x: auto;
     }
@@ -430,7 +430,7 @@
             height: 100%;
         }
 
-        /* Open, the results take as much as the code */
+        /* Once open, the results take as much room as the code */
         .code,
         .halves > :global(.open),
         form,
@@ -447,14 +447,14 @@
             display: none;
         }
 
-        /* Beside the code where height is scarcer than width: ResultsDrawer reads this name too (spec D62) */
+        /* Beside the code where height is scarcer than width. ResultsDrawer reads this name too (spec D62) */
         .alone {
             container: beside / inline-size;
         }
     }
 
-    /* A 21:9 screen has the width for three; measured on the workbench, so a 16:9 one under a browser's bars does not count.
-       In pixels: a container's rem is the page's 13 px, not the 16 px of @media */
+    /* A 21:9 screen has the width for three. Measured on the workbench so a 16:9 one under a browser's bars does not count,
+       and in pixels because a container's rem is the page's 13 px, not the 16 px of @media */
     @container workbench (width >= 2208px) and (aspect-ratio > 12/5) {
         .split {
             container: beside / inline-size;

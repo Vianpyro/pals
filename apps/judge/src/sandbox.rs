@@ -26,25 +26,22 @@ pub(crate) const BUILD: &str = "/build";
 const RUNNER: &str = "/runner";
 pub(crate) const TESTS: &str = "/tests";
 
-// Doesn't depend on the image's `/etc/passwd`
+// Numeric, so the image's `/etc/passwd` does not matter
 const SANDBOX_USER: u32 = 65534;
 
-// Fixed limits
-const MEMORY: u64 = 256 * 1024 * 1024; // 256 MiB
+const MEMORY: u64 = 256 * 1024 * 1024;
 const CPUS: &str = "1";
 const PIDS: &str = "64";
 
-// Drop long outputs (>16 MiB)
 pub(super) const MAX_OUTPUT: u64 = 16 * 1024 * 1024;
 
-// An expected output the sandbox cuts could never match
+// An expected output longer than what the sandbox keeps could never match
 const _: () = assert!(content::assessment::MAX_CASE_FILE <= MAX_OUTPUT);
 
-// What a student reads of the compiler, and the largest file it may write
 const MAX_DIAGNOSTICS: u64 = 64 * 1024;
 const MAX_BUILD_FILE: u64 = 64 * 1024 * 1024;
 
-/// `gate.sh`, which starts every sandbox
+/// Where `gate.sh` is mounted
 const GATE: &str = "/gate";
 const READY: &[u8] = b"ready\n";
 const START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -55,7 +52,7 @@ pub enum Outcome {
     TimedOut,
 }
 
-/// A job's build, which every run of the job reads, and what the compiler said of it
+/// The build every run of the job reads, with the compiler's diagnostics
 #[derive(Debug)]
 pub struct Build {
     pub diagnostics: Vec<u8>,
@@ -67,12 +64,12 @@ pub enum BuildFailure {
     TimedOut,
 }
 
-/// What a build step mounts beside the submission and the build it writes
+/// What a build step mounts besides the submission and the build it writes
 #[derive(Clone, Copy)]
 pub(crate) enum Step<'a> {
-    /// The student's files, and the pack's own compiler if it has one: the student reads its diagnostics (ADR-0030)
+    /// The student's files and the pack's own compiler, if any, since the student reads its diagnostics (ADR-0030)
     Compile { compiler: Option<&'a Path> },
-    /// The pack's runner and the exercise's tests too, which the student never reads (ADR-0045)
+    /// The pack's runner and the exercise's tests, which the student never sees (ADR-0045)
     Link { runner: &'a Path, tests: &'a Path },
 }
 
@@ -85,7 +82,7 @@ impl<'a> Step<'a> {
     }
 }
 
-/// Only a build step writes the build; a run reads it (ADR-0033)
+/// Only a build step writes the build. A run only reads it (ADR-0033)
 #[derive(Clone, Copy)]
 enum Stage<'a> {
     Build(Step<'a>),
@@ -101,12 +98,12 @@ impl Stage<'_> {
     }
 }
 
-/// Whether a line of a suite's run ended a test, which gives the next one its own time
+/// A test that ends gives the next one a fresh timeout
 #[derive(Clone, Copy)]
 pub(crate) enum Progress {
     TestEnded,
     Unchanged,
-    /// A test ended and the judge needs no more: the run stops at once
+    /// A test ended and the judge needs no more results, so the run stops at once
     Enough,
 }
 
@@ -154,7 +151,7 @@ pub(crate) async fn run_suite_in_sandbox(
     timeout: Duration,
     mut read: impl AsyncFnMut(&[u8]) -> io::Result<Progress>,
 ) -> io::Result<End> {
-    remove(name).await?; // Left by a judge killed mid-run: its name would conflict
+    remove(name).await?; // A judge killed mid-run leaves a container whose name would conflict
     let mut docker = container(name, pack, submission, Stage::Run);
     docker.args(command);
     let sandbox = Sandbox::start(name, docker).await?;
@@ -163,7 +160,7 @@ pub(crate) async fn run_suite_in_sandbox(
     end
 }
 
-/// A started sandbox, whose program waits for tyhe judge's signal
+/// A started sandbox whose program waits for the judge's signal
 struct Sandbox {
     child: Child,
     stdin: ChildStdin,
@@ -198,7 +195,7 @@ impl Sandbox {
     }
 }
 
-/// The judge's signal, the the program's whole input
+/// The judge's signal, then the program's whole input
 async fn signal(mut stdin: ChildStdin, input: &[u8]) -> io::Result<()> {
     let written = async {
         stdin.write_all(b"\n").await?;
@@ -221,7 +218,7 @@ async fn follow(
         stdin,
         mut output,
     } = sandbox;
-    // A nonce fits the pipe's buffer: written whole before any output is read
+    // A nonce fits the pipe's buffer, so writing it before reading any output cannot block
     signal(stdin, format!("{}\n", nonce.as_str()).as_bytes()).await?;
 
     let mut kept = (&mut output).take(MAX_OUTPUT);
@@ -290,12 +287,12 @@ fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>)
         .args(["run", "--interactive"])
         .args(["--name", name, "--runtime", RUNTIME])
         .args(["--pull", "never"])
-        .args(["--log-driver", "none", "--network", "none"]) // Docker would keep the program's output on the host and logs would be lost otherwise
+        .args(["--log-driver", "none", "--network", "none"]) // Otherwise Docker logs the program's output on the host
         .arg("--read-only")
-        .args(["--memory", &memory]) // Hard limit on RAM available to the sandbox
-        .args(["--memory-swap", &memory]) // No additional swap beyond the RAM limit
-        .args(["--cpus", CPUS]) // Limits CPU time so CPU-bound programs cannot monopolize the whole CPU
-        .args(["--pids-limit", PIDS]) // Prevents fork/thread bombs
+        .args(["--memory", &memory])
+        .args(["--memory-swap", &memory]) // Equal to --memory, so no swap
+        .args(["--cpus", CPUS])
+        .args(["--pids-limit", PIDS])
         .args(["--cap-drop", "ALL", "--security-opt", "no-new-privileges"])
         .arg("--user")
         .arg(format!("{SANDBOX_USER}:{SANDBOX_USER}"))
@@ -311,7 +308,7 @@ fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>)
         ));
 
     match stage {
-        // A build step writes the build and its temporary files, each file bounded
+        // A build step writes the build and /tmp, each file bounded by fsize
         Stage::Build(step) => {
             docker
                 .arg("--mount")
@@ -379,7 +376,7 @@ mod tests {
         format!("judge-test-{name}")
     }
 
-    // The deployed pack: its pinned image is the one the judge runs
+    // The deployed pack, so tests use the image the judge runs
     fn python_pack() -> Pack {
         let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/languages");
         let mut packs = read_packs(&packs).unwrap();
@@ -404,7 +401,7 @@ mod tests {
             .unwrap()
     }
 
-    // A pack Docker cannot start: the code never runs
+    // A pack Docker cannot start, so the code never runs
     async fn broken(name: &str, pack: Pack) -> io::Result<Outcome> {
         sandboxed(name, &pack, "print(1)", b"", START).await
     }
@@ -496,7 +493,7 @@ mod tests {
         assert!(!exists("endless").await, "the container is still there");
     }
 
-    // Docker uses these codes for its own failures: the program may still exit with them
+    // Docker uses these codes for its own failures, yet the program may exit with them too
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn program_keeps_docker_exit_codes() {
@@ -545,7 +542,7 @@ mod tests {
         );
     }
 
-    // Left by a judge killed mid-case: its name would conflict and Docker would exit with 125
+    // A judge killed mid-case leaves a container whose name would make Docker exit with 125
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn leftover_container_is_replaced() {
@@ -637,7 +634,6 @@ mod tests {
         );
     }
 
-    // The pack's runner and the exercise's tests, each holding one file
     fn mounts(name: &str) -> (PathBuf, PathBuf) {
         let root = env::temp_dir().join(format!("{}-mounts", test_container(name)));
         let _ = fs::remove_dir_all(&root); // left by a previous run
@@ -721,7 +717,7 @@ mod tests {
         }
     }
 
-    // A suite's run: each line it gave the reader, with its nonce shown as `<nonce>`
+    // Each line given to the reader, with the nonce replaced by `<nonce>`
     async fn followed(
         name: &str,
         code: &str,

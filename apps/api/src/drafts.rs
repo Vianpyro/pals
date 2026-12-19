@@ -116,7 +116,7 @@ pub(super) async fn save(
         .into_response());
     }
 
-    // Not an error: the student chooses between their version and this one (ADR-0038)
+    // Not an error, because the student chooses between their version and this one (ADR-0038)
     Ok((StatusCode::CONFLICT, Json(current)).into_response())
 }
 

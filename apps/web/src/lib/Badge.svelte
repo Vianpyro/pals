@@ -3,7 +3,7 @@
     import type { Family } from "./badges.ts";
     import type { IconName } from "./icons.ts";
 
-    // Icon and label always: the colour only reinforces them (WCAG 1.4.1)
+    // Icon and label always, because colour alone cannot carry the meaning (WCAG 1.4.1)
     let { family, icon, label }: { family: Family; icon: IconName; label: string } = $props();
 </script>
 

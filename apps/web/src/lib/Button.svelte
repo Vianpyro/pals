@@ -4,7 +4,7 @@
     import type { IconName } from "./icons.ts";
 
     // One primary per view (DESIGN.md, Von Restorff); everything else is secondary or ghost
-    // Named props, not a spread: spreading attributes pulls in a large part of Svelte's runtime
+    // Named props instead of a spread, because spreading attributes pulls in a large part of Svelte's runtime
     type Common = {
         variant: "primary" | "secondary" | "ghost";
         icon?: IconName;
@@ -12,7 +12,7 @@
         "aria-label"?: string;
         children: Snippet;
     };
-    // `href`: it leaves the page, as a link does, so it is one (an OpenID sign-in)
+    // With `href` it leaves the page like a link, so it is one (an OpenID sign-in)
     type Action = { href?: never; type?: "button" | "submit"; disabled?: boolean; onclick?: (event: MouseEvent) => void };
     type Link = { href: string; type?: never; disabled?: never; onclick?: never };
 

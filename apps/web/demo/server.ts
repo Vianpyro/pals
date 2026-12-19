@@ -1,5 +1,5 @@
-// What the API does, in the browser: the demo has no server (GitHub Pages serves files).
-// `typeof Api` below makes the type checker refuse any drift from the real client (packages/ui).
+// The API's behaviour in the browser, since GitHub Pages serves only files.
+// `typeof Api` below makes the type checker catch any drift from the real client (packages/ui).
 import type { Identity } from "@pals/contracts/Identity";
 import type { ResultRow } from "@pals/contracts/ResultRow";
 import type { ThemePreference } from "@pals/contracts/ThemePreference";
@@ -13,7 +13,7 @@ import { createRecords } from "./records.ts";
 import { createRuns, type RunCase } from "./runs.ts";
 import type { KeyValues } from "./storage.ts";
 
-/** Shown on the page: a demo account, never anyone's real password. */
+/** Shown on the page. A demo account, never anyone's real password. */
 export const PASSWORD = "pals-dev";
 
 type Content = { space: string; activities: readonly Activity[]; exercises: readonly Exercise[]; quiz: Quiz };
@@ -28,13 +28,13 @@ const findActivity = (content: Content, space: string, id: string) =>
 const findExercise = (content: Content, space: string, activity: string, id: string) =>
     findActivity(content, space, activity)?.exercises.includes(id) ? content.exercises.find((known) => known.id === id) : undefined;
 
-// A key of its own: the drafts kept before held a source, not a work
+// A key of its own, because the drafts kept before held a source, not a work
 const themeKey = (student: string) => `theme:${student}`;
 
 const draftKey = (student: string, space: string, activity: string, id: string) =>
     `draft-work:${student}:${space}:${activity}:${id}`;
 
-// What Pyodide runs: one Python file, the pack's; a blank one is refused, as by the API
+// Pyodide runs a single Python file of the pack; a blank one is refused, as by the API
 function program(work: Work): string | undefined {
     if (work.type !== "code" || work.language_pack !== "python" || work.files.length !== 1) return undefined;
     const [{ path, source }] = work.files;
@@ -65,12 +65,12 @@ export function createServer(
     function signedIn<T>(answer: (student: string) => Api.Outcome<T>): Api.Outcome<T> {
         const student = records.read<Identity>("session")?.subject;
         if (student !== undefined) return answer(student);
-        // Not at once: `resultsFile` is asked while the page renders, when Svelte lets nothing change
+        // Deferred because `resultsFile` is called while the page renders, when Svelte allows no state change
         queueMicrotask(() => signedOut());
         return refused(401);
     }
 
-    /** Refuses as the API does: no session first, then no such exercise. */
+    /** Refuses in the API's order, a missing session before a missing exercise. */
     const gate = <T>(
         space: string,
         activity: string,
@@ -93,12 +93,12 @@ export function createServer(
         if (!graded && !findActivity(content, space, id)) return refused(404);
         firstRead ??= now();
         const rows = content.quiz.grades(now() - firstRead).filter((row) => held.includes("all_groups") || row.group === group);
-        // Only an activity with a scale is graded (packages/content): the examples are practice
+        // Only an activity with a scale is graded (packages/content), and the examples are practice
         return ok(graded ? rows : rows.map(({ kind, provider, subject, name, email, group }) => ({ kind, provider, subject, name, email, group, status: "ungraded" as const })));
     }
 
     const api: typeof Api = {
-        // Its own accounts only: no OpenID provider answers a page with no server
+        // Its own accounts only, since no OpenID provider can answer a page with no server
         signInOptions: async () => ok({ directory: { slug: "demo", label: "Démo" }, openid: [] }),
         openIdStart: () => "#",
 
@@ -178,11 +178,11 @@ export function createServer(
             }),
     };
 
-    // The stream never stops, so the page never falls back to polling: `onClosed` is not called
+    // The stream never stops, so the page never falls back to polling and `onClosed` is never called
     return {
         api,
         followRuns: (listeners) => runs.follow(listeners),
-        /** On signing out, and on any call with no session: it may have ended in another tab */
+        /** On signing out, and on any call with no session, which may have ended in another tab */
         onSignedOut: (listener) => void (signedOut = listener),
     };
 }

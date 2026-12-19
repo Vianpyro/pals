@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import { follow, REFRESH_MS, type Next } from "./follow.ts";
 
-// The part of a document follow() watches
 class Page extends EventTarget {
     hidden = false;
     show(visible: boolean) {
@@ -11,7 +10,6 @@ class Page extends EventTarget {
     }
 }
 
-// Follows a server that answers when the test says so
 function following(next: Next = "again") {
     const page = new Page();
     const heard: string[] = [];
@@ -59,7 +57,6 @@ test("a hidden page reads nothing, and reads at once when shown again", async ()
     assert.equal(asked(), 0);
     page.show(true);
     assert.equal(asked(), 1);
-    // Hidden and shown during a read: still one at a time
     page.show(false);
     page.show(true);
     assert.equal(asked(), 1);

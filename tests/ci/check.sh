@@ -15,7 +15,7 @@ rust Cargo.lock
 web apps/web/*
 EOF
 
-# expect DESCRIPTION WANTED [FILE...]: WANTED is the output, areas joined by spaces
+# expect DESCRIPTION WANTED [FILE...], where WANTED is the output with areas joined by spaces
 expect() {
   local description=$1 want=$2
   shift 2
@@ -36,7 +36,7 @@ expect "a file of no area" "rust=false web=false" README.md
 expect "a prefix is not a directory" "rust=false web=false" apps/api-other/x
 expect "two areas" "rust=true web=true" apps/web/a.ts apps/api/b.rs
 expect "a workflow change runs everything" "rust=true web=true" .github/workflows/ci.yml
-# As the changes job of ci.yml runs it on a push: no file on stdin
+# As the changes job of ci.yml runs it on a push, with no file on stdin
 got=$(ALL=1 bash .github/changes.sh "$work/paths" </dev/null | tr '\n' ' ')
 if [ "$got" = "rust=true web=true " ]; then echo "ok    ALL=1 runs everything"; else echo "FAIL  ALL=1: got '$got'"; failed=1; fi
 

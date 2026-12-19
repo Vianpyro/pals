@@ -3,7 +3,7 @@ apiVersion: 1
 providers:
   - name: pals
     type: file
-    # The repository holds the dashboards: change them there, then run site.yml
+    # The repository holds the dashboards, so change them there and run site.yml
     allowUiUpdates: false
     disableDeletion: true
     options:

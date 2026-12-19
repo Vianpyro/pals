@@ -67,8 +67,7 @@ fn submission(dir: &Path) -> io::Result<Files> {
     Files::try_from(files).map_err(invalid)
 }
 
-// Each unit-test runner's judgement of its `conformance/unit/<folder>/`, and its build and the
-// positions it reported
+// Each runner's judgement of its `conformance/unit/<folder>/`, with its build and the positions it reported
 async fn tested(folder: &str, kind: JobKind) -> io::Result<Judged> {
     let languages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/languages");
     let mut all = Vec::new();

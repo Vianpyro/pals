@@ -1,6 +1,5 @@
-# Which CI jobs a changed file concerns (ADR-0004: only what changed is rebuilt), read by changes.sh.
-# One "area pattern" per line; a bash pattern where * also crosses /. A change under .github/
-# runs every area, and so does every push to main.
+# Read by changes.sh (ADR-0004). One "area pattern" per line, a bash pattern where * also crosses /.
+# A change under .github/ runs every area, and so does every push to main.
 
 rust Cargo.toml
 rust Cargo.lock
@@ -19,8 +18,7 @@ rust packs/*
 rust examples/*
 rust spikes/*
 
-# The images hold the Rust binaries, the packs and the page, whose build runs the web checks
-# (apps/web/Dockerfile)
+# The web image build runs the web checks (apps/web/Dockerfile)
 images Cargo.toml
 images Cargo.lock
 images rust-toolchain.toml
@@ -33,7 +31,6 @@ images package.json
 images package-lock.json
 images .npmrc
 
-# Every service at once: what the API, the judge, nginx and the page do together
 integration Cargo.toml
 integration Cargo.lock
 integration apps/*
@@ -49,8 +46,7 @@ integration tests/*
 integration .devcontainer/*
 integration infrastructure/ansible/roles/nginx/files/*
 
-# The demo page as a student goes through it, measured by Lighthouse (tests/lighthouse): what the
-# demo is built from, and the tool's own lockfile
+# Lighthouse on the demo page (tests/lighthouse)
 web apps/web/*
 web packages/ui/*
 web packages/contracts/*
@@ -60,7 +56,7 @@ web package-lock.json
 web .npmrc
 web tests/lighthouse/*
 
-# A real deployment onto Ubuntu containers: slow, so only for what it deploys
+# Slow, so only for what it deploys
 deploy infrastructure/*
 deploy apps/*
 deploy db/*

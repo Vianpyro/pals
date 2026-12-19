@@ -1,11 +1,8 @@
-# After a green CI on main: bumps the workspace version if the commits call for it, then
-# releases any untagged version and starts its image build (see release.sh).
-# One workflow rather than a bump workflow and a release workflow: a push made with
-# GITHUB_TOKEN, like the bump commit, triggers no other workflow.
+# Bump and release in one workflow because a push made with GITHUB_TOKEN, like the bump commit,
+# triggers no other workflow.
 name: Release
 
-# Not a dangerous trigger here: the job runs only for a push to main (if: below), never for the CI
-# of a pull request, and checks out main itself, which is the commit that CI tested.
+# Safe here because the job runs only for a push to main and checks out main, the commit CI tested.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [CI]
@@ -20,8 +17,8 @@ concurrency:
 
 jobs:
   release:
-    # A push to main only: workflow_run also fires for pull requests' CI, whose code is not trusted.
-    # github.sha is main now: if main moved since this CI run, the newer commit's run releases.
+    # workflow_run also fires for pull requests' CI, whose code is untrusted.
+    # If main moved since this CI run, the newer commit's run releases.
     if: >-
       github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
       && github.sha == github.event.workflow_run.head_sha
@@ -35,8 +32,8 @@ jobs:
         with:
           egress-policy: audit
 
-      # The credentials stay: release.sh pushes the bump commit. Nothing else runs in this job
-      # (.github/zizmor.yml).
+      # Credentials stay because release.sh pushes the bump commit, and nothing else runs in this
+      # job (.github/zizmor.yml).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

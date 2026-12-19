@@ -1,6 +1,5 @@
-// The translations the project maintains (ADR-0011): French has exactly English's keys, and every
-// message parses and expects the same arguments as its English source. A contributed language
-// added here may lack keys, which show in English, but never misuse one.
+// French has exactly English's keys (ADR-0011). A contributed language may lack keys, which show
+// in English, but every message must parse and take the same arguments as its English source.
 import { argumentsOf } from "@pals/ui/i18n";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";

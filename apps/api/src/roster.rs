@@ -29,7 +29,7 @@ pub(super) enum Designation {
     Email(Email),
 }
 
-/// Someone a roster names at one provider: by their subject, or by an email it vouches for
+/// Someone a roster names at one provider, by their subject or by an email it vouches for
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Person {
     pub(super) provider: ProviderSlug,
@@ -46,7 +46,7 @@ impl fmt::Display for Person {
     }
 }
 
-/// One role per person: a map cannot list someone twice
+/// One role per person, since a map cannot list someone twice
 pub(super) type Roster = BTreeMap<Person, Id>;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -108,7 +108,7 @@ pub(super) fn parse(
     Ok(roster)
 }
 
-// No quoting: a subject holding a comma cannot be listed, and none of the providers PALS meets makes one
+// No quoting, so a subject holding a comma cannot be listed; no provider PALS meets makes one
 fn enrollment(
     line: &str,
     declared: &HashMap<ProviderSlug, Declared>,
@@ -165,12 +165,12 @@ pub(super) fn designated(
     Ok(IdentityKey { provider, subject })
 }
 
-/// What an import did: the people enrolled now, and the email lines still waiting
+/// What an import did, with the people enrolled now and the email lines still waiting
 #[derive(Debug, Default)]
 pub(super) struct Enrolled {
     pub(super) members: usize,
     pub(super) waiting: Vec<Person>,
-    // Emails several identities of the provider hold: no one gets the role until the line names a subject
+    // Emails several identities of the provider hold. No one gets the role until the line names a subject
     pub(super) conflicts: Vec<Person>,
 }
 
@@ -202,7 +202,7 @@ pub(super) async fn replace(
         return Err(format!("{} has no role {}", space.as_str(), role.as_str()).into());
     }
 
-    // Pending rows first: a sign-in resolving them commits before, and its bindings are read below
+    // Pending rows first, because a sign-in resolving them commits before and its bindings are read below
     sqlx::query!(
         "DELETE FROM pending_enrollments WHERE space = $1::text",
         space.as_str()

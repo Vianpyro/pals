@@ -3,13 +3,13 @@ import type { BuildResult } from "@pals/contracts/BuildResult";
 import type { CaseResult } from "@pals/contracts/CaseResult";
 import type { RunStatus } from "@pals/contracts/RunStatus";
 
-/** `stopped`: it will not happen, or the judge could not finish it */
+/** `stopped` means it will not happen, or the judge could not finish it */
 export type StepState = "todo" | "active" | "passed" | "failed" | "stopped";
 export type Step = { name: "queue" | "build" | "tests" | "verdict"; state: StepState };
 
 const allPassed = (results: readonly CaseResult[]) => results.every(({ verdict }) => verdict === "passed");
 
-/** A step the run does not have is not listed: no build until one is reported, no visible test if none was */
+/** A step the run does not have is not listed, so no build until one is reported and no visible test if none was */
 export function pipeline(status: RunStatus, build: BuildResult | undefined, results: readonly CaseResult[]): Step[] {
     const queue = (state: StepState): Step => ({ name: "queue", state });
     const tests = (state: StepState): Step => ({ name: "tests", state });

@@ -1,6 +1,6 @@
 ---
 # The identity providers (ADR-0057), set by the inventory. The slug names the provider in the
-# database and in rosters: once pinned, changing what it points at takes repoint-provider.yml.
+# database and in rosters, so once pinned, changing what it points at takes repoint-provider.yml.
 # api_identity:
 #   ldap:
 #     slug: ets
@@ -9,11 +9,11 @@
 #     base_dn: ...
 #     user_attribute: uid       # the attribute a student types as their identifier
 #     bind_dn: ...
-#     # The CA that signs the directory's certificate, PEM: the only one the API trusts. Public.
+#     # PEM of the CA that signs the directory's certificate, the only one the API trusts. Public.
 #     ca_certificate: |
 #       -----BEGIN CERTIFICATE-----
-#     # Failures per identifier the API allows within the window: fewer than lock the account in the
-#     # directory, over the same window. No default: ask the directory's administrators.
+#     # Failures per identifier the API allows within the window. Keep it below what locks the
+#     # account in the directory over the same window. No default, so ask its administrators.
 #     lockout_budget: 4
 #     lockout_window_minutes: 30
 #     # open: anyone the directory knows gets an account; enrolled: only people a roster names
@@ -25,11 +25,11 @@
 #       issuer: https://...     # exactly as the provider's discovery document names itself
 #       client_id: pals         # registered with the redirect URL
 #                               # https://<nginx_server_name>/api/sessions/oidc/<slug>/callback
-#       # Only for a provider behind a private CA, PEM; without it, the system's CAs
+#       # PEM, only for a provider behind a private CA. Without it the system's CAs apply.
 #       # ca_certificate: |
 #       accounts: open
-#       # authoritative: a roster may enroll by this provider's verified email, only if verified
-#       # means the person controls the mailbox; informative otherwise
+#       # authoritative lets a roster enroll by this provider's verified email. Use it only if
+#       # verified means the person controls the mailbox, informative otherwise.
 #       emails: informative
-# The bind password stays in the vault: vault_ldap_bind_password; each client secret too, under
-# its slug: vault_oidc_client_secrets: {vhome: ...}
+# The bind password stays in the vault as vault_ldap_bind_password, and each client secret under
+# its slug in vault_oidc_client_secrets: {vhome: ...}

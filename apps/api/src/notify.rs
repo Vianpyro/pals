@@ -1,5 +1,5 @@
 //! The queue's changes, passed on to every event stream of this process (ADR-0008)
-//! One LISTEN connection per process rather than one per stream: an exam opens hundreds of streams
+//! One LISTEN connection per process rather than per stream, because an exam opens hundreds of streams
 
 use std::time::Duration;
 

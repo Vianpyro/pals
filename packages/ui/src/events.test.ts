@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { followRuns, type Listeners, type Source } from "./events.ts";
 
-// An EventSource the test drives: it sends events and sets the connection state
 class FakeSource extends EventTarget implements Source {
     readyState = 1;
     closed = false;

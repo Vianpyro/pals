@@ -1,4 +1,4 @@
-//! The unit tests of a pack: one suite per test file, each test named (ADR-0045)
+//! The unit tests of a pack, one suite per test file, each test named (ADR-0045)
 
 use std::{collections::BTreeSet, error::Error, fmt, str::FromStr};
 
@@ -131,7 +131,7 @@ impl Suite {
     }
 }
 
-/// A pack's suites in judging order, each test named once across them: the judge reports by name
+/// A pack's suites in judging order. Each test name is unique across them because the judge reports by name
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<Suite>")]
 pub struct Suites(Vec<Suite>);
@@ -180,7 +180,7 @@ impl Suites {
         Ok(Self(suites))
     }
 
-    /// The suites `keep` keeps: keeping none leaves no pack, as `new` refuses one
+    /// Keeping no suite is an error, as `new` refuses an empty pack
     pub fn retain(mut self, keep: impl FnMut(&Suite) -> bool) -> Result<Self, InvalidSuites> {
         self.0.retain(keep);
         (!self.0.is_empty()).ok_or(InvalidSuites::NoSuite)?;

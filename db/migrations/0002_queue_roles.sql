@@ -1,5 +1,5 @@
 -- Least privilege on the queue (ADR-0001, ADR-0004)
--- Login users and their passwords come from Ansible: GRANT judge TO <user>.
+-- Login users and their passwords come from Ansible, which runs GRANT judge TO <user>.
 
 DO $$
 BEGIN
@@ -25,7 +25,7 @@ END $$;
 -- Dashboards: the queue's states and timings, never its code or its authors (ADR-0019)
 GRANT SELECT (id, kind, space, state, enqueued_at, claimed_at, renewed_at, claims, finished_at) ON jobs TO metrics;
 
--- API: Enqueues, reads resuls, replaces a waiting run (ADR-0030)
+-- API: enqueues, reads results, replaces a waiting run (ADR-0030)
 GRANT SELECT, INSERT, UPDATE (state, finished_at) ON jobs TO api;
 
 -- API: finds the account of a person who signs in, or creates it

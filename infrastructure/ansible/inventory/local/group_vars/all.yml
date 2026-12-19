@@ -1,7 +1,7 @@
 ---
-# Test values only: these containers hold no real data and are deleted after each run
+# Test values only, since these containers hold no real data and are deleted after each run
 
-# The images tests/deploy/run.sh builds, not attested since CI did not build them
+# The images tests/deploy/run.sh builds, unattested since CI did not build them
 pals_version: test
 pals_image_prefix: log795
 pals_verify_attestation: false
@@ -22,7 +22,7 @@ nginx_sign_in_burst: 2
 # The test's curl stands for the host's reverse proxy
 nginx_trusted_proxies: [127.0.0.1, "::1"]
 
-# Never reached: the test opens a session in the database instead of signing in
+# Never reached, because the test opens a session in the database instead of signing in
 api_identity:
   ldap:
     slug: local
@@ -35,7 +35,7 @@ api_identity:
     lockout_budget: 4
     lockout_window_minutes: 30
     accounts: open
-  # Never reached either: the API starts all the same, and the sign-in page offers it
+  # Never reached either, but the API starts all the same and the sign-in page offers it
   oidc:
     - slug: openid
       label: OpenID

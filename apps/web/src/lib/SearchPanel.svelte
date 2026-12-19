@@ -10,7 +10,7 @@
 
     let { t, view }: { t: Translate; view: EditorView } = $props();
 
-    // CodeMirror's state, where the query lives: this panel only shows it
+    // The query lives in CodeMirror's state; this panel only shows it
     let shown = $state.raw(untrack(() => view.state));
     let replacing = $state(false);
     const query = $derived(getSearchQuery(shown));
@@ -32,7 +32,7 @@
         return current === null ? t("search.total", { total }) : t("search.current", { current, total });
     }
 
-    // Enter never reaches the form around the editor: it would submit the code
+    // Enter never reaches the form around the editor, which would submit the code
     const onEnter = (event: KeyboardEvent, run: () => void) => {
         if (event.key !== "Enter" || event.isComposing) return;
         event.preventDefault();
@@ -154,7 +154,7 @@
         font-family: var(--font-ui);
     }
 
-    /* Inside: the editor's frame would cut it */
+    /* Inside, because the editor's frame would cut it */
     input:focus-visible,
     .panel :global(button:focus-visible) {
         outline-offset: calc(-1 * var(--focus-width));

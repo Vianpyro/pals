@@ -4,7 +4,7 @@ export type Range = {
     min: number;
     max: number;
     start: number;
-    /** A click on the divider goes through these: resizing without a drag (WCAG 2.5.7) */
+    /** Clicks on the divider go through these, for resizing without a drag (WCAG 2.5.7) */
     presets: readonly [number, ...number[]];
 };
 
@@ -18,7 +18,7 @@ const REACH = 10;
 
 export const clampSplit = ({ min, max }: Range, split: number) => Math.min(max, Math.max(min, split));
 
-/** Where a drag to `split` shows the divider: past a limit it resists more and more, within REACH (rubber band) */
+/** Where a drag to `split` shows the divider. Past a limit it resists more and more, within REACH (rubber band) */
 export function stretch(range: Range, split: number): number {
     const limit = clampSplit(range, split);
     const past = Math.abs(split - limit);

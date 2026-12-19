@@ -41,7 +41,7 @@ impl From<ThemePreference> for Theme {
     }
 }
 
-// Not HttpOnly: the page's script reads it before the first paint
+// Not HttpOnly, because the page's script reads it before the first paint
 pub(super) fn cookie(theme: Theme) -> String {
     let value = match theme {
         Theme::System => "system",

@@ -1,5 +1,5 @@
 ---
-# Stateless (ADR-0010): any web VM serves any student, the database holds everything
+# Stateless (ADR-0010). Any web VM serves any student and the database holds everything.
 
 - name: Check that the host declares an identity provider
   ansible.builtin.assert:
@@ -63,7 +63,7 @@
     mode: "0755"
   notify: Restart the API
 
-# Pinned: the API trusts this CA for the directory, and no other (ADR-0017)
+# Pinned, because the API trusts this CA for the directory and no other (ADR-0017)
 - name: Install the directory's CA
   when: api_identity.ldap is defined
   ansible.builtin.copy:
@@ -159,7 +159,7 @@
   no_log: true
   notify: Restart the API
 
-# Before the restart: the new API and the old one both work with the new schema (ADR-0024)
+# Before the restart, since the old API and the new one both work with the new schema (ADR-0024)
 - name: Migrate the database
   ansible.builtin.command: "{{ pals_bin }}/api migrate"
   environment:

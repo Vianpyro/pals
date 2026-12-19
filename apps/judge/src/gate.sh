@@ -1,6 +1,6 @@
 #!/bin/sh
-# Starts every sandbox: once ready, it waits for the judge's line, then becomes the program. No clock
-# counts the start of a sandbox, and none is ready if its program is missing: the pack is broken.
+# Prints `ready`, waits for the judge's line, then execs the program, so the time limit does not
+# count container start-up. A missing program means a broken pack, so it never reports ready.
 # Usage: gate build|run PROGRAM [ARGUMENT...]
 stage=$1
 shift
@@ -8,7 +8,7 @@ shift
 echo ready
 read -r _ || exit 1
 
-# The judge reads one stream: a build's diagnostics, or a run's output
+# The judge reads one stream, so a build keeps only its diagnostics and a run only its output
 if [ "$stage" = build ]; then
   exec 2>&1
   exec "$@" >/dev/null

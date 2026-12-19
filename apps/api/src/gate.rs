@@ -1,4 +1,4 @@
-//! The API's side of the single gate: an exercise is read of submitted only while open (ADR-0020)
+//! The API's side of the single gate: an exercise is read or submitted only while open (ADR-0020)
 
 use std::{
     io,
@@ -29,13 +29,13 @@ pub(super) async fn course_dir(
             eprintln!("api: roles: {error}");
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
-    // Safe in a path: the identifier domain allows only [a-z0-9-] (ADR-0023)
+    // Safe in a path because the identifier domain allows only [a-z0-9-] (ADR-0023)
     course
         .map(|course| courses.join(course))
         .ok_or(StatusCode::FORBIDDEN)
 }
 
-/// An exercise as a student reaches it: through an activity of a space (ADR-0044)
+/// A student reaches an exercise through an activity of a space (ADR-0044)
 #[derive(Deserialize)]
 pub(super) struct ExerciseKey {
     pub(super) space: Id,
@@ -101,7 +101,7 @@ pub(super) async fn open_exercise(
     .await
 }
 
-/// Reads through the session's seat in the activity: one release, its seat and its schedule
+/// Reads through the session's seat in the activity, with one release, its seat and its schedule
 async fn seated<T>(
     pool: &PgPool,
     courses: &Path,

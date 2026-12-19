@@ -1,5 +1,5 @@
 ---
-# A judge stopped mid-job leaves it to the lease: another judge takes it again (ADR-0001)
+# A judge stopped mid-job leaves it to the lease, and another judge takes it again (ADR-0001)
 - name: Restart the judges
   ansible.builtin.systemd_service:
     name: pals-judge@{{ item }}

@@ -42,20 +42,20 @@
     const space = new URLSearchParams(location.search).get("space") ?? "log200-a26";
 
     type Opened = { id: string; title: string; exercises: ExerciseEntry[] };
-    // One screen at a time: an exercise and a results table are never open together
+    // An exercise and a results table are never open together
     type Screen =
         | { kind: "catalog" }
         | { kind: "activity"; activity: Opened }
         | { kind: "results"; Screen: typeof ResultsScreen; activity: CatalogEntry; grades: ResultRow[] }
         // A new object on every opening, so the exercise reloads its history even when it is the same one
         | { kind: "exercise"; Screen: typeof ExerciseScreen; activity: Opened; exercise: ExerciseEntry; statement: string }
-        // One of the others on its way, asked from `from`, which comes back if it cannot be read
+        // Another screen on its way, asked from `from`, which comes back if it cannot be read
         | { kind: "opening"; from: Screen; layout: "rows" | "panes" };
     type View =
         | { kind: "loading" }
-        // `notice`: why they are asked again, when a session ended under them
+        // `notice` says why they are asked again when a session ended under them
         | { kind: "sign-in"; options: SignInOptions; notice?: string }
-        // The course could not be read: refused (not enrolled, unknown) or a failure that may pass
+        // The course could not be read, either refused (not enrolled, unknown) or a failure that may pass
         | { kind: "unavailable"; failure: Failure }
         | { kind: "course"; entries: CatalogEntry[]; readsResults: boolean; screen: Screen };
     type Crumb = { label: string; to?: Screen };
@@ -64,7 +64,7 @@
     // Why the last opening failed, shown above the screen it was asked from
     let problem = $state("");
     let shown: { flush(): Promise<void> | undefined } | undefined = $state();
-    // What concerns no screen in particular; anything else is told where it happened (spec D36)
+    // Status that concerns no particular screen; anything else is shown where it happened (spec D36)
     let status = $state("");
     const expired = () => void askSignIn(t("submission.sessionExpired"));
 
@@ -80,7 +80,7 @@
         }
     }
 
-    // Why an OpenID sign-in came back with no session: said once, then gone from the address
+    // Why an OpenID sign-in came back with no session. Said once, then removed from the address
     let returned = signInFailure(location.search);
     if (new URLSearchParams(location.search).has("sign-in")) {
         const address = new URL(location.href);
@@ -88,13 +88,13 @@
         history.replaceState(history.state, "", address);
     }
 
-    // Past this, an empty frame of the next screen shows that it is coming; before it, it would only flash
+    // Past this delay an empty frame of the next screen shows it is coming; sooner, it would only flash
     const SHOWN_AFTER_MS = 150;
 
     const root = document.documentElement.dataset;
     let theme = $state(shownTheme(root));
     $effect(() => showTheme(theme, root));
-    // Optimistic (spec D11): shown at once, and the saved one again if the account refuses it
+    // Optimistic (spec D11). Shown at once, and the saved theme restored if the account refuses it
     const themes = themeSaver(chooseTheme, (saved, failure) => {
         theme = saved;
         if (isSignedOut(failure)) expired();
@@ -164,14 +164,14 @@
             await askSignIn(notice);
             return;
         }
-        // The API refuses the others anyway: the button only spares them a dead end (ADR-0049)
+        // The API refuses the others anyway; the button only spares them a dead end (ADR-0049)
         const [held, chosen] = await Promise.all([capabilities(space), preferences()]);
-        // A choice made on another device: the theme switches once, here
+        // A choice made on another device, so the theme switches once, here
         if (chosen.ok) theme = chosen.value.theme;
         themes.known(theme);
         const readsResults = held.ok && held.value.includes("view_results");
         view = { kind: "course", entries: outcome.value, readsResults, screen: { kind: "catalog" } };
-        // Ahead of the click; opening the screen asks again if this fails
+        // Preloaded ahead of the click; opening the screen asks again if this fails
         void loadExercise().catch(() => {});
         if (readsResults) void loadResults().catch(() => {});
     }
@@ -182,11 +182,10 @@
         view.screen = screen;
     }
 
-    // Apart from the first page, which never shows them: they stay out of its budget (vite's manifest)
+    // Kept out of the first page's budget (vite's manifest), since it never shows these screens
     const loadExercise = () => import("./Exercise.svelte");
     const loadResults = () => import("./Results.svelte");
 
-    /** What a screen shows, with the screen itself */
     async function together<T, S>(data: Promise<Outcome<T>>, code: Promise<{ default: S }>): Promise<Outcome<{ data: T; Screen: S }>> {
         // Asked at the same time; the API's refusal says more than a file that did not arrive
         const [outcome, module] = await Promise.all([data, code.catch(() => null)]);
@@ -197,7 +196,7 @@
     // Only the last screen asked for opens, whichever answers last
     let asked = 0;
 
-    // Saved first: reopening the same exercise must read this draft, not the one before it
+    // Saved first, because reopening the same exercise must read this draft, not the previous one
     async function open<T>(
         layout: "rows" | "panes",
         load: () => Promise<Outcome<T>>,
@@ -297,7 +296,7 @@
                 <Button variant="ghost" icon="log-out" onclick={leave}>{t("signOut")}</Button>
             </div>
         {:else if view.kind === "unavailable" && !isTransient(view.failure) && !isSignedOut(view.failure)}
-            <!-- Refused, so signed in: another account may be the one this course knows -->
+            <!-- Refused, so signed in. Another account may be the one this course knows -->
             <div class="actions">
                 <Button variant="ghost" icon="log-out" onclick={leave}>{t("signOut")}</Button>
             </div>
@@ -321,7 +320,7 @@
                 <div class="problem"><Alert text={problem} /></div>
             {/if}
             {@const screen = view.screen}
-            <!-- A new object on every move: the screen fades in, and takes clicks from its first frame -->
+            <!-- A new object on every move, so the screen fades in and takes clicks from its first frame -->
             {#key screen}
                 <div class="screen">
                     {#if screen.kind === "catalog"}
@@ -383,8 +382,8 @@
         grid-template-rows: var(--size-header) 1fr auto;
     }
 
-    /* The exercise fills the window and its panes scroll, not the page, where both fit in it. The container's name
-       tells the panes so: this is the only place that decides (spec D56). */
+    /* Where both fit, the exercise fills the window and its panes scroll instead of the page. The container's name
+       tells the panes, and this is the only place that decides (spec D56). */
     @media (width >= 60rem) and (height >= 32rem) {
         :global(body):has(.fitted) {
             display: flex;
@@ -440,7 +439,7 @@
         font-weight: var(--weight-semibold);
     }
 
-    /* Equal shares, none wider than its text: where room lacks, the longest name is cut first */
+    /* Equal shares, none wider than its text, so where room lacks the longest name is cut first */
     nav ol {
         display: grid;
         grid-auto-columns: minmax(0, max-content);
@@ -454,7 +453,7 @@
         color: var(--text-2);
     }
 
-    /* A block: an ellipsis does not show in a flex box */
+    /* A block, because an ellipsis does not show in a flex box */
     .crumb {
         display: block;
         min-width: 0;
@@ -493,7 +492,7 @@
         animation: screen-in var(--dur-fast) var(--ease-out);
     }
 
-    /* As SHOWN_AFTER_MS, for the first load */
+    /* Matches SHOWN_AFTER_MS, for the first load */
     .late {
         animation: screen-in var(--dur-fast) var(--ease-out) 150ms backwards;
     }
@@ -517,7 +516,7 @@
         gap: var(--space-1);
     }
 
-    /* Narrow screens keep the icons; the text stays in the buttons' names. Of the path, the way back and this screen */
+    /* Narrow screens keep only the icons of the path, the way back and this screen; the text stays in the buttons' names */
     @media (width < 40rem) {
         nav li:not(:nth-last-child(-n + 2)) {
             display: none;

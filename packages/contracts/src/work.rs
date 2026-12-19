@@ -1,4 +1,4 @@
-//! What a student writes for an item: code in one language pack, or a choice (ADR-0015, ADR-0041)
+//! What a student writes for an item, code in one language pack or a choice (ADR-0015, ADR-0041)
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -20,7 +20,7 @@ pub enum Work {
 }
 
 impl Work {
-    /// Nothing to judge: no file holds code, no choice is picked
+    /// Nothing to judge, because no file holds code or no choice is picked
     pub fn is_blank(&self) -> bool {
         match self {
             Self::Code { files, .. } => files.is_blank(),

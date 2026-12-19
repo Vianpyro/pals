@@ -1,5 +1,5 @@
 // The API's routes, typed by the Rust contracts (packages/contracts, written by ts-rs).
-// Nothing here throws: each call returns what happened, so the page decides what the student sees
+// Nothing here throws. Each call returns what happened, so the page decides what the student sees
 // for every failure instead of letting one escape as an unhandled rejection.
 import type { Capability } from "@pals/contracts/Capability";
 import type { CatalogEntry } from "@pals/contracts/CatalogEntry";
@@ -21,19 +21,19 @@ import type { Submitted } from "@pals/contracts/Submitted";
 import type { ThemePreference } from "@pals/contracts/ThemePreference";
 import type { VisibleCase } from "@pals/contracts/VisibleCase";
 
-// Same origin as the page: nginx sends /api/ to the API, so the session cookie goes with every call
+// Same origin as the page, since nginx sends /api/ to the API and the session cookie goes with every call
 const BASE = "/api";
 
 export type Failure =
-    /** The API answered an error: 401 when the session is over, 502 while it restarts behind nginx. */
+    /** The API answered an error, such as 401 when the session is over or 502 while it restarts behind nginx. */
     | { kind: "status"; status: number }
-    /** No answer at all: the network is down, or the answer broke off. */
+    /** No answer at all, because the network is down or the answer broke off. */
     | { kind: "unreachable" };
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
 // The body is the API's own JSON, typed by its contracts and kept compatible across one release
-// (tests/contracts/compatible.sh): trusted as is rather than checked field by field.
+// (tests/contracts/compatible.sh), so it is trusted as is rather than checked field by field.
 const json = <T>(response: Response) => response.json() as Promise<T>;
 const text = (response: Response) => response.text();
 const nothing = async () => undefined;
@@ -64,10 +64,10 @@ const activity = (space: Id, id: Id) => `/spaces/${encodeURIComponent(space)}/ac
 // Every exercise is reached through an activity (ADR-0044)
 const exercise = (space: Id, from: Id, id: Id) => `${activity(space, from)}/exercises/${encodeURIComponent(id)}`;
 
-/** How this host signs people in: its directory's form, and one button per OpenID provider (ADR-0057) */
+/** How this host signs people in, with its directory's form and one button per OpenID provider (ADR-0057) */
 export const signInOptions = () => call("GET", "/sessions/providers", json<SignInOptions>);
 export const signIn = (credentials: Credentials) => call("POST", "/sessions", json<Identity>, credentials);
-/** Where an OpenID sign-in starts: the browser leaves for it, and comes back to `returnTo` */
+/** Where an OpenID sign-in starts. The browser leaves for it and comes back to `returnTo` */
 export const openIdStart = (slug: ProviderSlug, returnTo: string) =>
     `${BASE}/sessions/oidc/${encodeURIComponent(slug)}?return_to=${encodeURIComponent(returnTo)}`;
 export const signOut = () => call("DELETE", "/sessions", nothing);
@@ -86,15 +86,15 @@ export const capabilities = (space: Id) =>
     call("GET", `/spaces/${encodeURIComponent(space)}/capabilities`, json<Capability[]>);
 /** Each graded student's grade in an activity, for its staff; 403 for anyone else */
 export const results = (space: Id, id: Id) => call("GET", `${activity(space, id)}/results`, json<ResultRow[]>);
-/** The same grades as a CSV file: a link, so the browser downloads it with the session cookie */
+/** The same grades as a CSV file, as a link so the browser downloads it with the session cookie */
 export const resultsFile = (space: Id, id: Id) => `${BASE}${activity(space, id)}/results.csv`;
 export const statement = (space: Id, activity: Id, id: Id) => call("GET", `${exercise(space, activity, id)}/statement`, text);
-/** In the judge's order: a case result's position is its index here. 404 for a release published before them. */
+/** In the judge's order, so a case result's position is its index here. 404 for a release published before them. */
 export const visibleCases = (space: Id, activity: Id, id: Id) => call("GET", `${exercise(space, activity, id)}/cases`, json<VisibleCase[]>);
 /** The student's own runs on an exercise, newest first */
 export const history = (space: Id, activity: Id, id: Id) => call("GET", `${exercise(space, activity, id)}/submissions`, json<Run[]>);
 
-/** The student's draft of an exercise: revision 0 and no work when never written (ADR-0038) */
+/** The student's draft of an exercise, revision 0 with no work when never written (ADR-0038) */
 export const draft = (space: Id, activity: Id, id: Id) => call("GET", `${exercise(space, activity, id)}/draft`, json<Draft>);
 
 /** A draft write applied as a new revision, or refused because it was based on an older one. */
@@ -105,7 +105,7 @@ const savedOrCurrent = async (response: Response): Promise<DraftSave> =>
         ? { kind: "conflict", current: await json<Draft>(response) }
         : { kind: "saved", revision: (await json<DraftSaved>(response)).revision };
 
-// A 409 is an answer, not a failure: it carries the current draft for the student to choose from
+// A 409 is an answer, not a failure, because it carries the current draft for the student to choose from
 export const saveDraft = (space: Id, activity: Id, id: Id, write: DraftWrite) =>
     call("PUT", `${exercise(space, activity, id)}/draft`, savedOrCurrent, write, [409]);
 

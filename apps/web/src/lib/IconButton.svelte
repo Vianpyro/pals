@@ -2,7 +2,7 @@
     import Icon from "./Icon.svelte";
     import type { IconName } from "./icons.ts";
 
-    // `toggle`: an option that is on or off, or a part it shows or hides
+    // `toggle` is an option that is on or off, or a part it shows or hides
     let {
         icon,
         label,

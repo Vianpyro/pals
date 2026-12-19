@@ -1,12 +1,12 @@
-// Every pinned version in the repository, updated by pull request. Renovate rather than Dependabot:
-// it also reads the pins no package manager knows (pack images, ARG lines, the runsc release,
-// images and tools in the workflows) and moves the copies of one version together.
+// Renovate rather than Dependabot, because it also reads the pins no package manager knows (pack
+// images, ARG lines, the runsc release, workflow images and tools) and moves the copies of one
+// version together.
 // tests/policy/pins.sh fails when two copies of the Rust or Node version disagree.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: [
     "config:recommended",
-    // Actions by commit SHA, with the tag as a comment: a moved tag changes nothing here
+    // Actions by commit SHA with the tag as a comment, so a moved tag changes nothing here
     "helpers:pinGitHubActionDigests",
     ":dependencyDashboard",
   ],
@@ -17,8 +17,8 @@
   labels: ["dependencies"],
   timezone: "America/Toronto",
   schedule: ["before 6am on monday"],
-  // A release waits a week before it is proposed: time for a compromised one to be caught and
-  // pulled, since npm code ends up in the exam page and crates in the judge (spec D8)
+  // A release waits a week before it is proposed, so a compromised one has time to be caught and
+  // pulled. npm code ends up in the exam page and crates in the judge (spec D8).
   minimumReleaseAge: "7 days",
   // A known vulnerability does not wait for the schedule or the week
   vulnerabilityAlerts: {
@@ -27,7 +27,7 @@
     schedule: ["at any time"],
   },
   osvVulnerabilityAlerts: true,
-  // requirements.txt is compiled from requirements.in, with its hashes: Renovate edits the .in and
+  // requirements.txt is compiled with hashes from requirements.in, so Renovate edits the .in and
   // compiles again rather than editing the lock as a plain list
   "pip-compile": {
     managerFilePatterns: ["/^\\.devcontainer/requirements\\.txt$/"],
@@ -85,8 +85,8 @@
       matchDepTypes: ["engines"],
       rangeStrategy: "bump",
     },
-    // A new runtime version changes what a student's program does: a pack moves between terms, by
-    // hand, after its references are measured again (ADR-0007). Within a version, security fixes.
+    // A new runtime version changes what a student's program does, so a pack moves between terms
+    // by hand after its references are measured again (ADR-0007). Within a version, security fixes.
     {
       matchFileNames: ["packs/**"],
       matchUpdateTypes: ["major", "minor"],

@@ -1,7 +1,7 @@
 <script lang="ts">
     import { ICONS, type IconName } from "./icons.ts";
 
-    // Decorative: the control or text beside it carries the name
+    // Decorative, since the control or text beside it carries the name
     let { name, size = "regular" }: { name: IconName; size?: "regular" | "small" } = $props();
 </script>
 

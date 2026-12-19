@@ -4,6 +4,5 @@ artifacts_dir: "{{ pals_artifacts }}/images/{{ artifacts_app }}-{{ artifacts_id[
 artifacts_checkout: "{{ pals_artifacts }}/content/{{ artifacts_course.id }}"
 # Named by the content's tree, so a subdirectory or an unrelated commit names it no differently
 artifacts_archive: "{{ pals_artifacts }}/archives/{{ artifacts_course.id }}-{{ artifacts_tree.stdout }}.tar.gz"
-# The content root within the repository: its top by default
 artifacts_root: "{{ artifacts_course.path | default('') }}"
 artifacts_published: "{{ pals_artifacts }}/courses/{{ artifacts_course.id }}"

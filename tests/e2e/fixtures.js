@@ -16,7 +16,7 @@ export const test = base.extend({
                 const violation = `${event.violatedDirective} ${event.blockedURI}`;
                 // Playwright's own, to hide the caret
                 if (window.takingScreenshot && violation === "style-src-elem inline") return;
-                // The browser's own, to keep a colour when coloured code is typed over: the editor redraws the line.
+                // The browser's own, which keeps a colour when coloured code is typed over and the editor redraws the line.
                 // A script that sets a style is named in sourceFile.
                 if (violation === "style-src-attr inline" && !event.sourceFile) return;
                 window.cspViolations.push(violation);
@@ -32,7 +32,7 @@ const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 async function inBothThemes(page, check) {
     // A theme chosen on the account would win over the browser's, and one theme be checked twice
     await expect(page.locator("html")).not.toHaveAttribute("data-theme");
-    // Light last: the one the tests run in
+    // Light last, because the tests run in it
     for (const colorScheme of ["dark", "light"]) {
         await page.emulateMedia({ colorScheme });
         // Halfway through a fade, the colours are neither theme's
@@ -49,7 +49,7 @@ export const expectAccessible = (page) =>
         expect(found, `${theme} theme`).toEqual([]);
     });
 
-/** The page as last reviewed (tests/e2e/baselines), one picture per screenful: a full-page one drops a phone's touch styles */
+/** The page as last reviewed (tests/e2e/baselines), one picture per screenful because a full-page one drops a phone's touch styles */
 export async function expectBaseline(page, name) {
     // Off the last thing clicked, or it would stay highlighted
     await page.mouse.move(0, 0);
@@ -79,10 +79,8 @@ export async function signIn(page, student) {
 
 const drawer = (page) => page.getByRole("region", { name: "Résultats", exact: true });
 
-/** The latest submission's state, in the results' bar */
 export const verdict = (page) => drawer(page).getByRole("status");
 
-/** The visible tests of the latest submission, in the open results */
 export const cases = (page) => page.getByRole("tablist", { name: "Tests visibles de la dernière soumission" }).getByRole("tab");
 
 /** Folded beside the code, the results have no tab to click */
@@ -94,7 +92,6 @@ async function openTab(page, name) {
 
 export const openLatest = (page) => openTab(page, "Dernière soumission");
 
-/** The student's submissions, once their tab is open */
 export async function openHistory(page) {
     await openTab(page, "Vos soumissions");
     return page.getByRole("list", { name: "Vos soumissions" }).getByRole("listitem");

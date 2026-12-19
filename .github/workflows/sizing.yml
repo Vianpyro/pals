@@ -1,6 +1,6 @@
 # Minimum and recommended hardware per role, from the exam load measured in the dev container (ADR-0039).
-# Not on pull requests: it takes the better part of an hour, and shared runners are noisy.
-# Memory is what can fail this workflow; service times and CPU are reported as a trend.
+# Not on pull requests because it takes most of an hour and shared runners are noisy.
+# Only memory can fail this workflow. Service times and CPU are reported as a trend.
 name: Sizing
 
 on:
@@ -27,8 +27,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # The bursts find a machine's ceiling for each pack: a queue that never empties, sized to last
-      # about a minute at each number of judges. The steady run sizes the web and database roles.
+      # The bursts find a machine's ceiling per pack with a queue that never empties, sized to last
+      # about a minute at each judge count. The steady run sizes the web and database roles.
       - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3
         with:
           push: never

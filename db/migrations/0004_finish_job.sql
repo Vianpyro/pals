@@ -1,4 +1,4 @@
--- Judge finishes only through this function: no direct access to jobs (ADR-0001)
+-- The judge has no direct access to jobs and finishes them only through these functions (ADR-0001)
 
 CREATE FUNCTION finish_job(job uuid, verdicts case_verdict[])
 RETURNS boolean
@@ -16,7 +16,7 @@ END;
 REVOKE EXECUTE ON FUNCTION finish_job(uuid, case_verdict[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION finish_job(uuid, case_verdict[]) TO judge;
 
--- A unit test's name and, for a filed assertion, its message stay with the verdicts, for staff (ADR-0045)
+-- A unit test's name, and a failed assertion's message, stay with the verdicts for staff (ADR-0045)
 CREATE FUNCTION finish_tests(job uuid, names text[], verdicts case_verdict[], messages text[])
 RETURNS boolean
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp

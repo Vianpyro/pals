@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Manifest, Suites, Title, errors::invalid};
 
-/// Beside an exercise's statement: what a student may read of its manifest
+/// The part of an exercise's manifest a student may read, published beside its statement
 pub const PUBLIC_MANIFEST: &str = "exercise.json";
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,15 +34,15 @@ pub(crate) fn public_manifest(exercise: &Path) -> io::Result<PublicManifest> {
     serde_json::from_slice(&fs::read(&file)?).map_err(|error| invalid(&file, &error.to_string()))
 }
 
-/// Beside an exercise's statement: its visible case, as a JSON list of `contracts::VisibleCase`
+/// An exercise's visible cases beside its statement, as a JSON list of `contracts::VisibleCase`
 pub const CASES: &str = "cases.json";
 
-// The publisher wrote valid JSON (ADR-0005); a release published before it has none
+// Read raw because the publisher wrote valid JSON (ADR-0005). A release published before this file existed has none
 pub fn published_cases(exercise: &Path) -> io::Result<Vec<u8>> {
     fs::read(exercise.join(CASES))
 }
 
-/// Beside an exercise's statement: the unit tests of each pack, in judging order (ADR-0045)
+/// The unit tests of each pack in judging order, beside an exercise's statement (ADR-0045)
 pub const SUITES: &str = "suites.json";
 
 /// Empty when the exercise has no unit test
@@ -92,7 +92,7 @@ impl fmt::Display for InvalidRevision {
 
 impl Error for InvalidRevision {}
 
-/// One immutable release of a course: all that is read through it comes from the same publication
+/// One immutable release of a course. Everything read through it comes from the same publication
 #[derive(Debug)]
 pub struct Release {
     revision: Revision,

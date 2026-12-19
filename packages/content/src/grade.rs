@@ -14,7 +14,7 @@ pub enum Final {
     Scored(u8),
 }
 
-// Checked when the activity is read: a scale holds one grade per number of slots solved, points one weight per slot
+// Checked when the activity is read, so a scale holds one grade per number of slots solved and points one weight per slot
 #[derive(Debug)]
 pub(crate) enum Grading {
     Practice,

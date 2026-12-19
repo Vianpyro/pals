@@ -8,8 +8,8 @@ type Values = Record<string, string | number | Date>;
 const SOURCE = "en";
 
 /**
- * The first of: the language set in the platform, the browser's, English (ADR-0011).
- * A region is ignored: fr-CA is fr. The platform's own setting comes first because
+ * The first of the language set in the platform, the browser's, and English (ADR-0011).
+ * A region is ignored, so fr-CA is fr. The platform's own setting comes first because
  * Safe Exam Browser does not pass on the student's.
  */
 export function chooseLanguage(chosen: string | null, browser: readonly string[], available: readonly string[]): string {
@@ -37,7 +37,7 @@ export function translator<Key extends string>(language: string, messages: Messa
     };
 }
 
-/** The names a message expects, in order: a translation must use the same ones as English. */
+/** The names a message expects, in order. A translation must use the same ones as English. */
 export function argumentsOf(message: string): string[] {
     const names = new Set<string>();
     const walk = (elements: ReturnType<IntlMessageFormat["getAst"]>) => {

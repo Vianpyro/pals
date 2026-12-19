@@ -9,9 +9,9 @@ use crate::{Email, Id, Identity, ProviderSlug};
 #[serde(tag = "status", content = "grade", rename_all = "kebab-case")]
 #[ts(export)]
 pub enum Grade {
-    /// Practice: no grading rule, so no final submission (ADR-0044)
+    /// A practice activity has no grading rule, so no final submission (ADR-0044)
     Ungraded,
-    /// No final submission at all: maybe excused, so never a 0
+    /// No final submission at all. The student may be excused, so this is never a 0
     Absent,
     /// A final is still queued, or the judge failed it (ADR-0043)
     Pending,
@@ -25,11 +25,10 @@ pub enum Grade {
 #[ts(export)]
 pub enum ResultRow {
     Member(StudentGrade),
-    /// Named by a roster through an email, and not signed in yet: no account, so no grade (ADR-0057)
+    /// Named by a roster through an email and not signed in yet, so no account and no grade (ADR-0057)
     Invited(Invitation),
 }
 
-/// A student's grade in an activity
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct StudentGrade {
@@ -55,7 +54,7 @@ pub struct Invitation {
 pub enum InvitationStatus {
     /// Waits for the person's first sign-in
     NotJoined,
-    /// Several accounts hold the email: the roster must name the person by subject
+    /// Several accounts hold the email, so the roster must name the person by subject
     Conflict,
 }
 

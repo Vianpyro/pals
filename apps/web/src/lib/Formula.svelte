@@ -16,5 +16,5 @@
         };
 </script>
 
-<!-- Display style: an inline fraction is too small to read -->
+<!-- Display style, because an inline fraction is too small to read -->
 <math displaystyle="true" {@attach draw(formula)}></math>

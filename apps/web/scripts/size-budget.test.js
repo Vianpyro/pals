@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { entryBytes } from "./size-budget.js";
 
-// A build as Vite writes it: an entry, a shared chunk it imports, a CSS file and a lazy chunk
 function dist() {
     const dir = mkdtempSync(join(tmpdir(), "budget-"));
     mkdirSync(join(dir, "assets"));

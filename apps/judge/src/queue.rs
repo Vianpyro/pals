@@ -29,13 +29,13 @@ pub struct Job {
     pub exercise: String,
     pub release: String,
     pub author: AccountId,
-    /// A `contracts::Work`, parsed by the judge: it does not trust the queue (ADR-0041)
+    /// A `contracts::Work`, parsed by the judge because it does not trust the queue (ADR-0041)
     pub work: String,
     pub enqueued_at: OffsetDateTime,
 }
 
 pub async fn claim(connection: &mut PgConnection) -> sqlx::Result<Option<Job>> {
-    // RETURNS TABLE hides nullability from the macros: every column comes from a NOT NULL column of jobs
+    // RETURNS TABLE hides nullability from the macros, but every column is NOT NULL in jobs
     sqlx::query_as!(
         Job,
         r#"
@@ -64,7 +64,7 @@ async fn renew(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<bool> {
         .await
 }
 
-/// The output of `work`, the job renewed every `period` so that no other judge reclaims it
+/// Runs `work` while renewing the job's lease every `period`, so no other judge reclaims it
 pub async fn leased<T>(
     connection: &mut PgConnection,
     job: Uuid,
@@ -407,7 +407,7 @@ mod tests {
         .unwrap();
     }
 
-    // Tests connect as a superuser: each check runs with the role's privileges instead
+    // Tests connect as a superuser, so each check switches to the role it tests
     async fn begin_as(pool: &PgPool, role: &'static str) -> Transaction<'static, Postgres> {
         let mut transaction = pool.begin().await.unwrap();
         sqlx::query(role).execute(&mut *transaction).await.unwrap();

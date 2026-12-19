@@ -13,8 +13,8 @@ CREATE TABLE pending_enrollments (
 -- A sign-in looks up its own email across every space
 CREATE INDEX ON pending_enrollments (provider, email);
 
--- A resolved email line: the next roster finds its person through it even after their email changed.
--- No role: member_roles holds it. No cascade from accounts: an account still bound is not deleted.
+-- A resolved email line. The next roster finds its person through it even after their email changed.
+-- No role, because member_roles holds it. No cascade from accounts, so an account still bound is not deleted.
 CREATE TABLE email_bindings (
     space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,
     provider identifier NOT NULL REFERENCES identity_providers,

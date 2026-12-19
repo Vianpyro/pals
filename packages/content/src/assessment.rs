@@ -57,7 +57,7 @@ pub struct ScoredCase {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Score {
     Weight(NonZeroU32),
-    /// All or nothing: only the group's weight counts
+    /// All or nothing, so only the group's weight counts
     Group(Id),
 }
 

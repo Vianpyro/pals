@@ -1,9 +1,9 @@
-// The student's journey against the real API and judge: the safety net of the Svelte rewrite (spec D14).
+// The student's journey against the real API and judge, the safety net of the Svelte rewrite (spec D14).
 // Elements are found by role and accessible name, which the rewrite must keep.
 import { cases, expect, expectAccessible, openHistory, signIn, test, verdict } from "./fixtures.js";
 
 const SOLUTION = "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n";
-// The judge's first run of the day starts its sandbox: allow more than the default 5 s
+// The judge's first run of the day starts its sandbox, so allow more than the default 5 s
 const VERDICT = { timeout: 60_000 };
 
 async function openSum(page) {
@@ -81,7 +81,7 @@ test("an OpenID sign-in that came back expired says so once", async ({ page }) =
 
 test("a correct program passes and is listed first in the history", async ({ page, student }) => {
     test.slow(); // the judge runs every case in a sandbox
-    // The verdict comes over the event stream, through nginx: nothing polls the run
+    // The verdict comes over the event stream through nginx, so nothing polls the run
     const polled = [];
     page.on("request", (request) => {
         if (/\/api\/submissions\/[0-9a-f-]{36}$/.test(request.url())) polled.push(request.url());
@@ -104,7 +104,7 @@ test("a correct program passes and is listed first in the history", async ({ pag
 
 test("without the event stream, the verdict still arrives by polling", async ({ page, student }) => {
     test.slow();
-    // As from an API without the stream: the browser gives up on it, and the page polls (ADR-0008)
+    // As from an API without the stream. The browser gives up on it and the page polls (ADR-0008)
     await page.route("**/api/events", (route) => route.fulfill({ status: 404 }));
     await signIn(page, student);
     await openSum(page);
@@ -127,7 +127,7 @@ test("a wrong program fails", async ({ page, student }) => {
     await expectAccessible(page);
 });
 
-// Drafts are tested here rather than in a file of their own: files run in parallel, and another
+// Drafts are tested here rather than in a file of their own, because files run in parallel and another
 // test of the same student writing the same draft would turn this file's saves into conflicts.
 const editor = (page) => page.getByLabel("Code Python");
 // An empty frame until the draft is read

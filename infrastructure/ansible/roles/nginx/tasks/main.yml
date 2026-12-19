@@ -1,5 +1,5 @@
 ---
-# The page and the API on one origin, over HTTPS only: the session cookie is __Host- (ADR-0017)
+# The page and the API on one origin over HTTPS only, because the session cookie is __Host- (ADR-0017)
 
 - name: Check where the certificate comes from
   ansible.builtin.assert:
@@ -82,7 +82,7 @@
     state: directory
     mode: "0755"
 
-# Assets first, then the page that names them. Old assets stay: a tab opened before the release
+# Assets first, then the page that names them. Old assets stay so a tab opened before the release
 # still loads its own (ADR-0024).
 - name: Copy the page's assets
   ansible.builtin.copy:

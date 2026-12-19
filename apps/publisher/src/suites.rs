@@ -37,7 +37,6 @@ pub fn unit_suites(exercise: &Path) -> io::Result<BTreeMap<Id, Suites>> {
     Ok(packs)
 }
 
-/// How the publisher finds the tests of each pack it knows
 fn syntax(pack: &Id) -> Option<Syntax> {
     match pack.as_str() {
         "c" => Some(c_tests),
@@ -74,7 +73,7 @@ fn pack_suites(dir: &Path, tests_of: Syntax) -> io::Result<Vec<Suite>> {
     Ok(suites)
 }
 
-/// `void test_<name>(`, `static` or not, starting a line: how Unity's generator finds them
+/// Matches `void test_<name>(` at the start of a line, `static` or not, as Unity's generator does
 fn c_tests(source: &str) -> Result<Vec<TestName>, String> {
     let mut tests = Vec::new();
     for (index, line) in source.lines().enumerate() {

@@ -1,7 +1,7 @@
 import type { Attachment } from "svelte/attachments";
 
 /**
- * Brings the chosen item of a horizontal strip into it, again when its `length` changes: scroll snap
+ * Brings the chosen item of a horizontal strip into view, again when its `length` changes, because scroll snap
  * would go back to the start. Not scrollIntoView, which would scroll the page too.
  */
 export const reveal =
@@ -15,8 +15,8 @@ export const reveal =
     };
 
 /**
- * A box that overflows takes focus, so the keyboard can scroll it: Chromium does this by itself,
- * WebKit does not. `content` is what it shows, so that it is measured again when that changes.
+ * A box that overflows takes focus so the keyboard can scroll it. Chromium does this by itself,
+ * WebKit does not. `content` is what it shows, so it is measured again when that changes.
  */
 export const scrollable =
     (content: string): Attachment<HTMLElement> =>

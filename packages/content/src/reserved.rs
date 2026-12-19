@@ -1,4 +1,4 @@
-//! A name reserved by ADR-0048: refused at its line as "not yet supported", never as unknown
+//! A name reserved by ADR-0048, refused at its line as "not yet supported" rather than as unknown
 
 use serde::{Deserialize, Deserializer, de::Error as _};
 

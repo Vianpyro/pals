@@ -2,7 +2,7 @@
 # Builds the site: one PDF and one HTML per document, into _site/.
 # The same script runs in CI and locally (from pals/):   sh site/build.sh
 #
-# Adding a document = one line here + one card in site/index.html.
+# Adding a document takes one line here and one card in site/index.html.
 # The slug must match the one passed to `document.with(slug: ...)`, which uses
 # it for the "PDF version" link.
 set -eu
@@ -29,8 +29,8 @@ adr            docs/pdf/adr.typ
 report         report/main.typ
 LIST
 
-# A mistyped label in #adr/#arch/#plan compiles into a dead link: check that
-# every link to a site page points to an existing anchor.
+# A mistyped label in #adr/#arch/#plan compiles into a dead link, so every link
+# to a site page is checked against the anchors.
 python3 - "$out" <<'PY'
 import glob, os, re, sys
 os.chdir(sys.argv[1])

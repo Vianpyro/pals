@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Bumps the workspace version when the commits since the last tag call for it, then releases
-# the version of Cargo.toml if it has no tag yet and builds its images. Run by release.yml from
-# the repository root, with full history and tags. DRY_RUN=1 prints the commands instead.
+# Cargo.toml's version if it has no tag yet. Run by release.yml from the repository root, with
+# full history and tags. DRY_RUN=1 prints the commands instead.
 #
-# Bump rule: Conventional Commits mapped to SemVer; before 1.0.0, Cargo's rule, where the minor
-# is the incompatible component. 1.0.0 is set by hand. A version raised by hand is kept.
+# Conventional Commits map to SemVer. Before 1.0.0 the minor is the incompatible component, as in
+# Cargo. 1.0.0 is set by hand, and a version raised by hand is kept.
 set -euo pipefail
 
 run() { if [ -n "${DRY_RUN:-}" ]; then echo "+ $*"; else "$@"; fi; }

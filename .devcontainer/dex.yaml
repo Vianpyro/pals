@@ -1,4 +1,4 @@
-# The OpenID provider of the dev container and CI (ADR-0057): static accounts, every value a development one
+# The OpenID provider of the dev container and CI (ADR-0057), with static accounts and development values only
 issuer: https://dex:5556/dex
 storage:
   type: memory

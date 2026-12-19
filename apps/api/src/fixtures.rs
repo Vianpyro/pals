@@ -44,7 +44,6 @@ pub(super) async fn account(pool: &PgPool, id: &str) -> AccountId {
         .unwrap()
 }
 
-// The dev container's providers, from the identity.toml its environment names
 pub(super) fn providers() -> Providers {
     let config = env::var("IDENTITY_CONFIG").unwrap();
     Providers::load(Path::new(&config)).unwrap()
@@ -54,7 +53,7 @@ pub(super) fn directory() -> Directory {
     providers().ldap.unwrap()
 }
 
-// Tests connect as a superuser: a pool with the API's privileges instead
+// Tests connect as a superuser, so this pool drops to the API's privileges
 pub(super) async fn as_api(pool: &PgPool) -> PgPool {
     let options = pool
         .connect_options()
@@ -71,7 +70,7 @@ pub(super) fn ldap_only(directory: Option<Directory>) -> Providers {
     }
 }
 
-// What a student's browser does at the dev container's Dex: its login form, then back with a code
+// Plays a student's browser at the dev container's Dex, through its login form and back with a code
 pub(super) async fn signed_in_at_dex(authorize: &str) -> (String, String) {
     let ca = reqwest::Certificate::from_pem(&fs::read("/tls/ldap-ca.crt").unwrap()).unwrap();
     let browser = reqwest::Client::builder()

@@ -6,7 +6,7 @@ import { prefersReducedMotion } from "svelte/motion";
 const STAGGERED = 12;
 const STAGGER_SPAN_MS = 300;
 
-/** Start delays for a first render's items: one step apart, all ended within the span; none past 12 items */
+/** Start delays for a first render's items, one step apart and all ended within the span; none past 12 items */
 export function staggerDelays(count: number, step: number, duration: number): number[] {
     if (count > STAGGERED) return [];
     const spaced = count > 1 ? Math.min(step, Math.max(0, STAGGER_SPAN_MS - duration) / (count - 1)) : 0;
@@ -22,7 +22,7 @@ const staggered = new Set<string>();
 
 /**
  * The items of the list called `name` enter one after another, the first time it renders in this page
- * load only: coming back to it, or items added later, appear at once.
+ * load only. Coming back to it, or items added later, appear at once.
  */
 export const stagger =
     (name: string): Attachment<HTMLElement> =>

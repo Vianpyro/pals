@@ -1,4 +1,4 @@
-//! Who sees a case or a test: everyone, or the judge alone (ADR-0005)
+//! Who sees a case or a test, everyone or the judge alone (ADR-0005)
 
 use serde::{Deserialize, Serialize};
 

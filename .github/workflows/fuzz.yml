@@ -1,6 +1,5 @@
-# ClusterFuzzLite runs the fuzz targets of fuzz/ on the judge's readers of what a student's code
-# prints: a few minutes on a pull request that touches them, longer every night, from the corpus
-# the nightly runs keep as artifacts. A crash fails the run and goes to the Security tab.
+# Fuzzes the judge's readers of a student program's output. A few minutes on a pull request that
+# touches them, longer every night. A crash fails the run and goes to the Security tab.
 name: Fuzz
 
 on:

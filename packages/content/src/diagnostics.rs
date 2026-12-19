@@ -1,4 +1,4 @@
-//! What an author must fix in a content file, each with its place, all at once (ADR-0048)
+//! Everything an author must fix in a content file, each with its place, reported at once (ADR-0048)
 
 use std::{
     error::Error,

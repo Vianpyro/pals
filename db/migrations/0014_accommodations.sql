@@ -1,5 +1,5 @@
--- Extra time of a student with a disability (ESH): health-related, so no reason is ever stored (ADR-0020, ADR-0012)
--- A share of the length is a fraction, so one-third is exact; months and years are refused: their length depends on the date
+-- Extra time of a student with a disability (ESH). It is health-related, so no reason is ever stored (ADR-0020, ADR-0012)
+-- A share of the length is a fraction so one-third is exact. Months and years are refused because their length depends on the date
 
 CREATE TABLE accommodations (
     space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,

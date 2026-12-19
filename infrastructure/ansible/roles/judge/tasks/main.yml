@@ -1,7 +1,7 @@
 ---
-# Stateless and interchangeable (ADR-0010): a judge that stops leaves its job for another one
+# Stateless and interchangeable (ADR-0010). A judge that stops leaves its job for another one.
 
-# Docker can start a container as root: the judge is the only process allowed to (ADR-0025)
+# Docker can start a container as root, so the judge is the only process allowed to (ADR-0025)
 - name: Create the judge's user
   ansible.builtin.user:
     name: pals-judge
@@ -27,8 +27,8 @@
     directory_mode: "0755"
   notify: Restart the judges
 
-# From the packs just installed, on the VM: the images the judge runs. Not a fileglob on the
-# operator's machine, which globs file names only and found no pack in packs/*/.
+# On the VM, from the packs just installed. A fileglob on the operator's machine globs file names
+# only and found no pack in packs/*/.
 - name: Read the language pack images
   ansible.builtin.shell: set -o pipefail && sed -n 's/^image = "\(.*\)"$/\1/p' {{ pals_packs_dir }}/*/pack.toml | sort -u
   args:
@@ -37,8 +37,8 @@
   changed_when: false
   check_mode: false
 
-# The judge never pulls one (docker run --pull never): a first run would wait for the download
-# during an exam (ADR-0013)
+# The judge never pulls one (docker run --pull never), since a first run would otherwise wait for
+# the download during an exam (ADR-0013)
 - name: Preload the language pack images
   ansible.builtin.command: docker pull {{ item }}
   loop: "{{ judge_pack_images.stdout_lines }}"

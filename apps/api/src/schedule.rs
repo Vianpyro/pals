@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::session::Session;
 
-// An activity without a row gets no window: closed by default
+// An activity without a row gets no window, so it is closed by default
 pub(super) async fn read(
     pool: &PgPool,
     session: &Session,
@@ -19,7 +19,7 @@ pub(super) async fn read(
     let mut schedules = windows(pool, space, activity, &[session.account]).await?;
     let mut schedule = schedules.remove(&session.account).unwrap_or_default();
 
-    // Only the session's own row: the API cannot read anyone else's accommodation (ADR-0020)
+    // Only the session's own row, because the API cannot read anyone else's accommodation (ADR-0020)
     let accommodation = sqlx::query!(
         r#"
             SELECT extra_numerator, extra_denominator, extra_fixed_secs, start_shift_secs
@@ -45,7 +45,7 @@ pub(super) async fn read(
     Ok(schedule)
 }
 
-/// Each student's windows, without accommodation: the API reads only the session's own (ADR-0020)
+/// Each student's windows without accommodation, since the API reads only the session's own (ADR-0020)
 pub(super) async fn windows(
     pool: &PgPool,
     space: &Id,
@@ -105,7 +105,6 @@ mod tests {
         time::{Duration, SystemTime},
     };
 
-    // In log200, alice and bob are in g01 and carol in g02; dave is in g01 of log121 only
     async fn groups(pool: &PgPool) {
         sqlx::query(
             "INSERT INTO groups VALUES ('log200', 'g01'), ('log200', 'g02'), ('log121', 'g01')",
@@ -129,7 +128,6 @@ mod tests {
         }
     }
 
-    // alice moves to g01-a and bob to g01-b, the labs of g01
     async fn subgroups(pool: &PgPool) {
         groups(pool).await;
         sqlx::query(
@@ -150,7 +148,6 @@ mod tests {
         }
     }
 
-    // Opened an hour ago, or opens in an hour
     async fn schedule(pool: &PgPool, group: Option<&str>, student: Option<&str>, open: bool) {
         let opens_in = if open { "-1 hour" } else { "1 hour" };
         let account = match student {

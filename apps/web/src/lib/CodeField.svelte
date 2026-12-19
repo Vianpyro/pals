@@ -16,9 +16,9 @@
         t: Translate;
         label: string;
         language: string;
-        /** Null until it is read: an empty frame stands for the editor, and nothing can be typed */
+        /** Null until read; an empty frame stands in for the editor and nothing can be typed */
         source: string | null;
-        /** Id of what is told of the code, after how to leave the editor */
+        /** Id of the code's description, read after how to leave the editor */
         describedBy: string;
         onedit: (source: string) => void;
         onsubmit: () => void;
@@ -29,7 +29,7 @@
     const id = $props.id();
     let editor = $state.raw<Editor>();
 
-    // Opened once: what changes afterwards goes through show()
+    // Opened once; later changes go through show()
     const open = (frame: HTMLElement) =>
         untrack(() => {
             const opened = openEditor(frame, {
@@ -129,7 +129,7 @@
         resize: none;
     }
 
-    /* The code's focus: the search panel's fields show their own */
+    /* The code's focus ring; the search panel's fields show their own */
     .frame:has(:global(.cm-content:focus)) {
         outline: var(--focus-width) solid var(--focus-ring);
         outline-offset: var(--focus-offset);

@@ -1,5 +1,5 @@
-# Deploys the documents and the demo from main; ci.yml builds them on pull requests. On every push
-# to main, not a path list: the docs area of .github/paths is the one list of what feeds the site.
+# On every push to main rather than a path list, so the docs area of .github/paths stays the one
+# list of what feeds the site.
 name: Documentation
 
 on:
@@ -25,7 +25,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Here only: the job that builds runs third-party code and must not hold them
+    # Only here, because the build job runs third-party code and must not hold them
     permissions:
       pages: write
       id-token: write

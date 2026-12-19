@@ -51,7 +51,7 @@ struct Row {
     message: Option<String>,
 }
 
-// The table's CHECKs make every row one of the two: a broken database is 500 not a guess
+// The table's CHECKs make every row one of the two, so a broken database is a 500, not a guess
 fn case(row: Row) -> Result<CaseResult, StatusCode> {
     let position = u32::try_from(row.position).map_err(|error| internal_error("case", error))?;
     let outcome = match (row.actual, row.truncated, row.name) {

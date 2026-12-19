@@ -1,6 +1,4 @@
-# Every check of a change. "gate" sums them up, the one check a ruleset needs to require: it passes
-# when every job passed or was skipped because the change does not concern it (.github/paths, ADR-0004).
-# Pull requests from forks get a read-only token and no secret: nothing here needs more.
+# Fork pull requests get a read-only token and no secret, which is all this workflow needs.
 name: CI
 
 on:
@@ -15,13 +13,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The dev container as nightly.yml last built it. Only a cache: without it, or for what changed since,
-# each job builds its own.
+# Only a cache, as nightly.yml last built it. Each job rebuilds what is missing or changed since.
 env:
   DEV_IMAGE: ghcr.io/vianpyro/pals-dev:latest
 
 jobs:
-  # Which areas the change touches. Every area on main: a release is built from all of it.
+  # On main every area counts, because a release is built from all of it.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -57,7 +54,7 @@ jobs:
             ALL=1 bash .github/changes.sh .github/paths </dev/null
           fi | tee -a "$GITHUB_OUTPUT"
 
-      # One image per apps/<app>/Dockerfile: a new app is built without being listed here
+      # One image per apps/<app>/Dockerfile, so a new app needs no change here
       - id: apps
         run: |
           apps=$(find apps -mindepth 2 -maxdepth 2 -name Dockerfile | cut -d/ -f2 | sort | jq -Rsc 'split("\n") | map(select(. != ""))')
@@ -78,11 +75,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Every tracked script, so a new one is checked without being listed here
+      # Every tracked script, so a new one needs no change here
       - name: Shell scripts
         run: git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck
 
-      # The commit-msg hook, for the commits that skipped it: web editor, Renovate, another clone
+      # For commits that skipped the commit-msg hook (web editor, Renovate, another clone)
       - name: Commit messages
         if: github.event_name != 'workflow_dispatch'
         env:
@@ -93,7 +90,7 @@ jobs:
             sh .githooks/commit-msg "$RUNNER_TEMP/message"
           done
 
-      # Secrets in the commits pushed; security.yml scans the whole history
+      # Only the pushed commits; security.yml scans the whole history
       - name: Secrets
         if: github.event_name != 'workflow_dispatch'
         env:
@@ -104,7 +101,6 @@ jobs:
             zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
             git --redact --no-banner --log-opts="$RANGE" .
 
-      # The commit-msg hook and the version bump rule of release.sh, then the path filter
       - name: Release and path filter
         run: bash tests/release/check.sh && bash tests/ci/check.sh
 
@@ -115,13 +111,11 @@ jobs:
       - name: Renovate configuration
         run: npx --yes --package renovate@44.198.3 -- renovate-config-validator --strict .github/renovate.json5
 
-      # Template injection, excessive permissions, unpinned or impostor actions, cache poisoning
       - name: Workflow security
         env:
           GH_TOKEN: ${{ github.token }}
         run: pipx run --spec zizmor==1.32.0 zizmor --format=github .
 
-  # The project's own rules (tests/policy): pins, packs, accepted ADRs, code invariants, migrations
   policy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -143,12 +137,12 @@ jobs:
           MIGRATIONS_FROZEN: ${{ vars.MIGRATIONS_FROZEN }}
         run: bash tests/policy/run.sh
 
-      # Not a gate: the ledger of known shortcuts (ADR-0014), for whoever reads the run
+      # Not a gate. The ledger of known shortcuts (ADR-0014), for whoever reads the run.
       - name: Shortcuts
         run: bash tests/policy/shortcuts.sh >> "$GITHUB_STEP_SUMMARY"
 
-      # What would lock a table or break the previous release's code (ADR-0024: expand, then
-      # contract). A report until the platform holds real data, then a gate (MIGRATIONS_FROZEN).
+      # Table locks and changes that break the previous release (ADR-0024, expand then contract).
+      # A report until the platform holds real data, then a gate through MIGRATIONS_FROZEN.
       - name: Migrations
         env:
           MIGRATIONS_FROZEN: ${{ vars.MIGRATIONS_FROZEN }}
@@ -169,7 +163,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-    # No PostgreSQL here: query! macros read .sqlx/, which the integration job checks
+    # No PostgreSQL here, so query! macros read .sqlx/, which the integration job checks
     env:
       SQLX_OFFLINE: "true"
     steps:
@@ -181,7 +175,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The runner's rustup installs the toolchain of rust-toolchain.toml on first use
+      # No toolchain step because rustup installs rust-toolchain.toml on first use
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -196,13 +190,12 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      # Licenses, banned crates, and crates.io as the only source. Advisories run nightly
-      # (nightly.yml), since a new one would fail every pull request; dependency-review covers
-      # the vulnerable crates a pull request adds.
+      # Advisories run in nightly.yml because a new one would fail every pull request.
+      # dependency-review covers the vulnerable crates a pull request adds.
       - name: Dependencies
         run: cargo deny --locked check bans licenses sources
 
-      # One instrumented run for the tests and the coverage; doctests apart, nextest skips them
+      # One instrumented run gives tests and coverage. Doctests run apart because nextest skips them.
       - name: Tests
         run: |
           cargo llvm-cov nextest --locked --workspace --lcov --output-path lcov.info
@@ -214,24 +207,23 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The tests rewrote packages/contracts/bindings (ts-rs): the committed TypeScript must match.
-      # --intent-to-add: a binding the tests created, and nobody committed, shows in the diff.
+      # The tests rewrite the ts-rs bindings, which must match the committed ones.
+      # --intent-to-add makes a binding the tests created but nobody committed show in the diff.
       - name: Contracts
         run: |
           git add --intent-to-add packages/contracts/bindings
           git diff --exit-code -- packages/contracts/bindings
 
-      # Component boundaries (ADR-0014), from the crate graph
+      # Component boundaries (ADR-0014)
       - name: Architecture
         run: bash tests/architecture/boundaries.sh
 
-      # Reference solutions of the ADR-0018 spike against the example exercises; removed with the
-      # spike. The runner already has Python 3, Java and Node.js.
+      # ADR-0018 spike, removed with it. The runner already has Python 3, Java and Node.js.
       - name: Reference solutions
         run: bash spikes/build-or-reuse/check.sh
 
-  # Mutants the tests do not kill, in the lines a push changes. A report, not a gate. In the dev
-  # container: without its services, the tests that cover the API and the queue are ignored.
+  # A report, not a gate, on the lines a push changes. In the dev container because without its
+  # services the tests that cover the API and the queue are ignored.
   mutants:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -262,7 +254,7 @@ jobs:
             echo "### Mutants: no base commit, or no Rust change" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # The conformance of every pack is skipped: 100 s for each mutant of the judge
+      # Skips every pack's conformance test, which costs 100 s per judge mutant
       - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3
         if: steps.diff.outputs.found == 'true'
         with:
@@ -285,8 +277,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The functions whose complexity their tests do not make up for (CRAP, 10 and over). A report, not
-  # a gate. In the dev container, for the coverage of the tests that need its services.
+  # A report, not a gate. In the dev container so the tests that need its services count in coverage.
   crap:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -300,7 +291,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # fuzzing.rs is compiled by cargo fuzz only: no test can cover it
+      # Only cargo fuzz compiles fuzzing.rs, so no test can cover it
       - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3
         with:
           push: never
@@ -316,7 +307,7 @@ jobs:
       - name: Report
         run: cat target/crap.md >> "$GITHUB_STEP_SUMMARY"
 
-  # The web checks run inside apps/web/Dockerfile: building the images checks the page
+  # The web checks run inside apps/web/Dockerfile, so building the images checks the page
   images:
     needs: changes
     if: needs.changes.outputs.images == 'true'
@@ -353,7 +344,7 @@ jobs:
       # No harden-runner here: its DNS proxy leaves the dev container's compose network unable to
       # resolve any name (index.crates.io), and the dev container then fails to start.
 
-      # The release tags: the contracts are compared with the previous release's
+      # Full history for the tags, since the contracts are compared with the previous release's
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -365,7 +356,7 @@ jobs:
           cacheFrom: ${{ env.DEV_IMAGE }}
           runCmd: bash tests/ci/integration.sh
 
-      # The traces, and for a screen that changed its picture before, after and their difference
+      # Traces, and the before and after pictures and their difference for a screen that changed
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -374,9 +365,8 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # Every screen of the demo page, a student's and the staff's, held to tests/lighthouse/budgets.mjs:
-  # layout shift, accessibility and best practices fail the job, timings only warn. The page's unit
-  # checks run in its image (apps/web/Dockerfile), its journeys in integration.
+  # Budgets in tests/lighthouse/budgets.mjs. Layout shift, accessibility and best practices fail
+  # the job, timings only warn.
   lighthouse:
     needs: changes
     if: needs.changes.outputs.web == 'true'
@@ -424,8 +414,8 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-  # A real deployment with site.yml onto Ubuntu containers, twice: the second run changes nothing.
-  # On the LTS of the ÉTS VMs.
+  # site.yml runs twice onto Ubuntu containers, and the second run must change nothing.
+  # Same LTS as the ÉTS VMs.
   deploy:
     needs: changes
     if: needs.changes.outputs.deploy == 'true'
@@ -481,7 +471,7 @@ jobs:
       - name: Lint
         run: ansible-lint --profile production
 
-      # Every playbook, so a new one is checked without being listed here
+      # Every playbook, so a new one needs no change here
       - name: Syntax
         run: for playbook in *.yml; do [ "$playbook" = requirements.yml ] || ansible-playbook -i inventory/local --syntax-check "$playbook"; done
 
@@ -492,7 +482,6 @@ jobs:
       contents: read
     uses: ./.github/workflows/_docs.yml
 
-  # Dependencies a pull request adds: known vulnerabilities and licenses, npm and Cargo alike
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -507,23 +496,22 @@ jobs:
       - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: high
-          # The list of deny.toml, for npm too, and two permissive licenses only npm packages need:
-          # BlueOak-1.0.0 (glob, minimatch, lru-cache...) and 0BSD (tslib), both under Lighthouse
-          # (tests/lighthouse), which no page or image ships
+          # deny.toml's list plus BlueOak-1.0.0 (glob, minimatch...) and 0BSD (tslib), which only
+          # Lighthouse pulls in, and no page or image ships Lighthouse
           allow-licenses: >-
             MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause,
             ISC, Zlib, Unicode-3.0, BSL-1.0, CC0-1.0, MPL-2.0, BlueOak-1.0.0, 0BSD
-          # FSL-1.1 is source-available, not open source. Under Lighthouse's error reporter
-          # (@sentry/node), which stays off unless --enable-error-reporting: never loaded here.
-          # The design detector's engine binaries (ADR-0055) are Apache-2.0, but their manifests
-          # say "SEE LICENSE IN LICENSE", which the review cannot read.
+          # Sentry is FSL-1.1, source-available only, but Lighthouse loads it only with
+          # --enable-error-reporting. The ADR-0055 detector binaries are Apache-2.0, yet their
+          # manifests say "SEE LICENSE IN LICENSE", which the review cannot read.
           allow-dependencies-licenses: >-
             pkg:npm/sentry,
             pkg:npm/%40impeccable/cli-linux-x64, pkg:npm/%40impeccable/cli-linux-arm64,
             pkg:npm/%40impeccable/cli-darwin-x64, pkg:npm/%40impeccable/cli-darwin-arm64,
             pkg:npm/%40impeccable/cli-windows-x64
 
-  # The only required check. Skipped jobs pass: their area did not change.
+  # The only check a ruleset requires. Skipped jobs count as passed because the change does not
+  # touch their area (.github/paths, ADR-0004).
   gate:
     if: always()
     needs: [changes, lint, policy, rust, images, integration, lighthouse, deploy, ansible, docs, dependency-review]

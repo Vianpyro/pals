@@ -1,5 +1,5 @@
 <script lang="ts">
-    // A screen on its way, in the shape it will have: only where the wait is long enough to see (spec, Doherty)
+    // A screen on its way, in the shape it will have. Shown only where the wait is long enough to see (spec, Doherty)
     let { label, layout }: { label: string; layout: "rows" | "panes" } = $props();
 </script>
 

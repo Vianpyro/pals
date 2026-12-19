@@ -2,6 +2,6 @@
 import type { Work } from "./Work";
 
 /**
- * Initial revision has no work: the student starts from the templates
+ * The initial revision has no work, so the student starts from the templates
  */
 export type Draft = { revision: number, work: Work | null, };

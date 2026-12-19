@@ -1,4 +1,4 @@
--- A run's author is told when it is created or changes state: the API listens and forwards it
+-- A run's author is told when it is created or changes state. The API listens and forwards it
 -- over Server-Sent Events (ADR-0008, ADR-0030).
 -- The payload is the run, then its author, so a stream skips the other students' runs without a query.
 

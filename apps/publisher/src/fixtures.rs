@@ -1,5 +1,3 @@
-//! Test fixtures shared by the publisher modules.
-
 use std::{assert_matches, fmt, fs, io, path::PathBuf};
 
 use content::MANIFEST;

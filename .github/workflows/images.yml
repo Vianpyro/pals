@@ -1,15 +1,13 @@
-# Publishes one image per apps/<app>/Dockerfile to GHCR, from main and from version tags, each with
-# two attestations Ansible can verify: build provenance and an SPDX SBOM. ci.yml builds the same
-# images on pull requests through the same composite action, without publishing them.
-# There is no deploy job: the ÉTS VMs are only reachable through the school's VPN, and deployment
-# is an Ansible run from a workstation connected to it (roles/artifacts verifies the provenance).
+# Each image gets build provenance and an SPDX SBOM that roles/artifacts verifies.
+# No deploy job because the ÉTS VMs are only reachable through the school's VPN, so deployment is
+# an Ansible run from a workstation on it.
 name: Images
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
-  # release.sh dispatches it on the new tag: a tag pushed with GITHUB_TOKEN triggers nothing
+  # release.sh dispatches it on the new tag, because a tag pushed with GITHUB_TOKEN triggers nothing
   workflow_dispatch:
 
 permissions: {}
@@ -69,9 +67,8 @@ jobs:
       - name: Image name
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-$APP" >> "$GITHUB_ENV"
 
-      # Built and scanned before anything is pushed. A release is never published with a
-      # vulnerability that has a fix, and is built from nothing: a cache entry a pull request could
-      # have written never reaches it. main only reports, from the cache.
+      # A release fails on a fixable vulnerability and skips the cache, which a pull request could
+      # have written. main only reports.
       - id: image
         uses: ./.github/actions/image
         with:
@@ -101,8 +98,8 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
 
-      # From the builder's cache of the build above. Timestamps rewritten to the commit's
-      # (SOURCE_DATE_EPOCH): the same commit gives the same layers.
+      # Reuses the builder cache of the step above. SOURCE_DATE_EPOCH makes the same commit give
+      # the same layers.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
@@ -121,8 +118,7 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
-      # The SBOM BuildKit wrote into the image, signed as a GitHub attestation too: verifiable
-      # with gh like the provenance, and listed on the repository's attestations page
+      # Signs BuildKit's SBOM as a GitHub attestation too, so gh verifies it like the provenance
       - name: SBOM
         env:
           DIGEST: ${{ steps.build.outputs.digest }}

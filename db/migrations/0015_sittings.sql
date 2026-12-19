@@ -1,4 +1,4 @@
--- The release a graded sitting opened on: its draw, access, tests and grade read it (ADR-0044)
+-- The release a graded sitting opened on, which its draw, access, tests and grade read (ADR-0044)
 
 CREATE TABLE sittings (
     space identifier NOT NULL REFERENCES spaces ON DELETE CASCADE,

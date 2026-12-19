@@ -5,7 +5,7 @@ import { capacity, checkBudgets, report, size, waitP95, worstBurst } from "./siz
 const near = (actual, expected, margin = 0.05) =>
     assert.ok(Math.abs(actual - expected) <= margin, `${actual} is not about ${expected}`);
 
-// The hypotheses of docs/architecture.typ: one submission every 3 minutes, 2 s per job
+// The hypotheses of docs/architecture.typ, one submission every 3 minutes and 2 s per job
 const T = 180;
 const S = 2;
 
@@ -93,7 +93,7 @@ test("the pack with the lowest rate sets the configuration", () => {
 });
 
 test("demand under the target utilization sets the machines, then their judges", () => {
-    // 100 students every 180 s, at 70 %: 0.79 jobs per second
+    // 100 students every 180 s at 70 % make 0.79 jobs per second
     const [minimum, recommended] = size([steady, ...python], profiles, limits);
     assert.equal(minimum.judge.vms, 1);
     assert.equal(minimum.judge.judges, 4);
@@ -105,7 +105,7 @@ test("demand under the target utilization sets the machines, then their judges",
 test("a machine reserves the sandbox limit, since a student may reach it", () => {
     const [minimum] = size([steady, ...python], profiles, limits);
     assert.equal(minimum.judge.memory_mib_per_vm, 4 * (256 + 40 + 8));
-    // One core per sandbox, and what the judges used: 50 s of 100 s
+    // One core per sandbox, plus what the judges used (50 s of 100 s)
     assert.equal(minimum.judge.cores_per_vm, 4 + 1);
 });
 

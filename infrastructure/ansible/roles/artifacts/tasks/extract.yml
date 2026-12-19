@@ -2,7 +2,7 @@
 - name: Pull the image of {{ artifacts_app }}
   ansible.builtin.command: docker pull --quiet {{ artifacts_image }}
   changed_when: false
-  # Reads only: also in check mode (drift.sh), where the tasks below need the digest
+  # Reads only, so it runs in check mode too (drift.sh), where the tasks below need the digest
   check_mode: false
   when: pals_verify_attestation
 
@@ -10,7 +10,7 @@
   ansible.builtin.command: docker image inspect {{ artifacts_image }}
   register: artifacts_inspected
   changed_when: false
-  # Reads only: also in check mode (drift.sh), where the tasks below need the digest
+  # Reads only, so it runs in check mode too (drift.sh), where the tasks below need the digest
   check_mode: false
 
 - name: Find the digest of the image of {{ artifacts_app }}
@@ -23,8 +23,8 @@
   vars:
     artifacts_image_facts: "{{ (artifacts_inspected.stdout | from_json) | first }}"
 
-# The provenance images.yml attests: built by that workflow, not another one of the repository,
-# on GitHub's runners, from the release tag of the version deployed
+# Built by images.yml and no other workflow of the repository, on GitHub's runners, from the
+# release tag of the deployed version
 - name: Verify the provenance of the image of {{ artifacts_app }}
   ansible.builtin.command:
     argv:
@@ -37,12 +37,12 @@
       - --source-ref=refs/tags/v{{ pals_version }}
       - --deny-self-hosted-runners
   changed_when: false
-  # Reads only: also in check mode (drift.sh), where the tasks below need the digest
+  # Reads only, so it runs in check mode too (drift.sh), where the tasks below need the digest
   check_mode: false
   when: pals_verify_attestation
 
-# Into a partial directory first: a run stopped halfway leaves nothing a later run would trust.
-# POSIX sh: the operator's machine may have no /bin/bash (NixOS)
+# Into a partial directory first, so a run stopped halfway leaves nothing a later run would trust.
+# POSIX sh because the operator's machine may have no /bin/bash (NixOS).
 - name: Extract the files of {{ artifacts_app }}
   ansible.builtin.shell: |
     set -eu

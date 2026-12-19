@@ -12,7 +12,6 @@ afterEach(() => {
     globalThis.fetch = realFetch;
 });
 
-// The API answers `response`, or fetch rejects as when the network is down; returns what was sent
 function serve(response: Response | "unreachable"): Sent[] {
     const sent: Sent[] = [];
     globalThis.fetch = async (input, init) => {

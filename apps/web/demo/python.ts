@@ -1,4 +1,4 @@
-// Runs Python programs in a worker, which is the only way to stop an endless one: terminate() it.
+// Runs Python programs in a worker because terminate() is the only way to stop an endless one.
 import type { Outcome } from "./judging.ts";
 
 /** What python.worker.ts says: once when it starts, then once per program. */
@@ -17,7 +17,7 @@ const CRASHED: Outcome = { kind: "exited", success: false, stdout: "" };
 export function createPython(spawn: () => PythonWorker, limits: { runMs: number; loadMs: number }) {
     let started: Promise<PythonWorker> | null = null;
 
-    // A new worker for the next program: a stopped or broken one cannot run anything more
+    // A stopped or broken worker cannot run anything more, so the next program gets a new one
     function discard(worker: PythonWorker) {
         worker.terminate();
         started = null;
@@ -49,7 +49,7 @@ export function createPython(spawn: () => PythonWorker, limits: { runMs: number;
                 if (!keep) discard(worker);
                 resolve(outcome);
             };
-            // From here, not from the worker's start: a slow download is not the program's fault
+            // Timed from here, not from the worker's start, because a slow download is not the program's fault
             const timer = setTimeout(() => finish({ kind: "timed-out" }, false), limits.runMs);
             worker.onerror = () => finish(CRASHED, false);
             worker.onmessage = ({ data }) =>

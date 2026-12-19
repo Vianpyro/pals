@@ -1,6 +1,6 @@
 ---
-# The hidden tests: readable by the judge's user only. One directory per release, named by a hash
-# that covers them (ADR-0044): a job is judged on the tests of its release, whatever came after.
+# The hidden tests, readable by the judge's user only. One directory per release, named by a hash
+# that covers them (ADR-0044), so a job is judged on its release's tests whatever came after.
 - name: Create the content directories
   ansible.builtin.file:
     path: "{{ item }}"
@@ -19,7 +19,7 @@
     dest: "{{ content_release_dir }}"
     creates: "{{ content_release_dir }}/.unpacked"
 
-# Written after the archive is complete: a run stopped while unpacking unpacks it again
+# Written after the archive is complete, so a run stopped while unpacking unpacks it again
 - name: Mark the release as unpacked for {{ content_course.key }}
   ansible.builtin.copy:
     content: ""

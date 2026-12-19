@@ -72,7 +72,7 @@
     name: "{{ pals_database_name }}"
     owner: "{{ pals_database_owner }}"
 
-# Created here too, so they can be granted before the first migration; the migration skips them
+# Created here too so they can be granted before the first migration, which then skips them
 - name: Create the roles the migrations grant to
   become: true
   become_user: postgres

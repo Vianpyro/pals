@@ -14,7 +14,6 @@ enum Outcome {
     TimedOut,
 }
 
-/// A row of `job_builds`
 struct Row {
     run: Uuid,
     outcome: Outcome,

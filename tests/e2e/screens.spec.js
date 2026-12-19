@@ -4,7 +4,7 @@ import { SCREENS } from "./screens.js";
 
 const SIZES = {
     desktop: { viewport: { width: 1280, height: 720 } },
-    // Touch too: no hover, no shortcut, larger fields
+    // Touch too, so no hover, no shortcut and larger fields
     phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
 };
 

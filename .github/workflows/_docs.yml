@@ -1,5 +1,4 @@
-# The documents and the demo, as one site: checked by ci.yml on every change to them, deployed by
-# pages.yml from main. One build for both, so what a pull request checks is what goes out.
+# One build for ci.yml and pages.yml, so what a pull request checks is what goes out.
 name: Documentation build
 
 on:
@@ -27,8 +26,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Same version as the dev container, read from its Dockerfile: the HTML export
-      # changes from one version to the next
+      # Same version as the dev container, because the HTML export changes between versions
       - name: Install Typst
         run: |
           TYPST_VERSION=$(sed -n 's/^ARG TYPST_VERSION=//p' .devcontainer/Dockerfile)
@@ -53,8 +51,8 @@ jobs:
       - name: Build
         run: sh site/build.sh
 
-      # npm runs only in the image's build stage, which holds no secret (spec D8). After site/build.sh,
-      # which empties _site: a deployment replaces the whole site, so the demo goes out with the documents.
+      # npm runs only in the image's build stage, which holds no secret (spec D8). It comes after
+      # site/build.sh empties _site, because a deployment replaces the whole site.
       - name: Build the demo
         run: docker build --file apps/web/Dockerfile --target demo --output _site/demo .
 

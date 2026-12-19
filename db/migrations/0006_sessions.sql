@@ -1,5 +1,5 @@
 -- Session opened by an LDAP sign-in (ADR-0017)
--- Only the token's hash is stored: reading this table, or a backup of it, opens no session
+-- Only the token's hash is stored, so reading this table or a backup of it opens no session
 
 CREATE TABLE sessions (
     token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
@@ -26,7 +26,7 @@ CREATE INDEX sign_in_failures_identifier ON sign_in_failures (identifier, at);
 -- API: counts, takes and forgets attempts
 GRANT SELECT, INSERT, DELETE ON sign_in_failures TO api;
 
--- OpenID sign-ins under way (ADR-0057): single use, taken back by the state's hash before any call
+-- OpenID sign-ins under way (ADR-0057). Each is single use and taken back by the state's hash before any call
 -- to the provider, so a replayed callback finds nothing
 CREATE TABLE sign_in_attempts (
     state_hash bytea PRIMARY KEY CHECK (octet_length(state_hash) = 32),

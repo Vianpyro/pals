@@ -6,8 +6,8 @@ use time::OffsetDateTime;
 use ts_rs::TS;
 use uuid::Uuid;
 
-/// Where a run is, and its outcome once judged. Only a judged run carries `passed`:
-/// a waiting run with a result cannot be written.
+/// Where a run is, and its outcome once judged. Only a judged run carries `passed`,
+/// so a waiting run with a result cannot be written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "state", rename_all = "lowercase")]
 #[ts(export)]

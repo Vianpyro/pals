@@ -1,10 +1,10 @@
-// prefers-reduced-motion, the only motion switch (ADR-0055): nothing moves, and a fade lasts 120 ms at most
+// prefers-reduced-motion is the only motion switch (ADR-0055). Under it nothing moves, and a fade lasts 120 ms at most
 import { expect, test } from "./fixtures.js";
 import { giveResults, openResults, passSum, SCREENS } from "./screens.js";
 
 const FADE_MS = 120;
 
-// Every animation the page runs, seen frame by frame: what it changes, and how long each change takes
+// Every animation the page runs, seen frame by frame, with what it changes and how long each change takes
 function recordMotion() {
     const TIMING = ["offset", "computedOffset", "easing", "composite"];
     const seen = new WeakSet();
@@ -62,7 +62,7 @@ test.describe("with reduced motion", () => {
     test("a submission goes from the catalog to its verdict without moving", async ({ page }) => {
         await passSum(page);
         const motion = await expectReduced(page);
-        // Recorded at all: the verdict still fades in
+        // The verdict still fades in, which shows the recorder sees motion at all
         expect(motion).toContainEqual({ element: expect.stringContaining("peak"), property: "opacity", ms: FADE_MS });
     });
 

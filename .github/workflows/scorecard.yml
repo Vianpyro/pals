@@ -1,6 +1,4 @@
-# OpenSSF Scorecard: how the repository holds against supply-chain attacks (pinned dependencies,
-# token permissions, branch protection, signed releases...). Its own workflow, in the shape the
-# Scorecard API requires to publish the results behind the README badge.
+# A workflow of its own, in the shape the Scorecard API requires to publish the README badge.
 name: Scorecard
 
 on:

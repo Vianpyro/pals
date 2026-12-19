@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Component boundaries (ADR-0014), read from the crate graph rather than from imports:
+# Component boundaries (ADR-0014), read from the crate graph rather than from imports, because
 # a crate can only use what its Cargo.toml declares.
 # A crate is an app or a package by its directory, so a new crate is covered without listing it.
 # Run from the repository root: bash tests/architecture/boundaries.sh

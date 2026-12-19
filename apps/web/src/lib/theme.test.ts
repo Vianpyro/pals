@@ -6,7 +6,6 @@ import { nextTheme, showTheme, shownTheme, themeSaver } from "./theme.ts";
 
 const refusal: Failure = { kind: "status", status: 500 };
 
-// Answers each save when the test says so, in any order
 function server() {
     const order: ThemePreference[] = [];
     const answers: ((outcome: Outcome<undefined>) => void)[] = [];

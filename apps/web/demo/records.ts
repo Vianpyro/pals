@@ -1,4 +1,3 @@
-// What the demo keeps, as JSON in the browser's storage.
 import type { KeyValues } from "./storage.ts";
 
 // The origin is shared with the account's other GitHub Pages projects

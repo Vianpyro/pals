@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Once the platform holds real data, a migration that was released is never edited: a database
-# migrated by it would not match the edited file (ADR-0024: expand, then contract, in new files).
+# Once the platform holds real data, a migration that was released is never edited, because a database
+# migrated by it would not match the edited file. A change expands, then contracts, in new files (ADR-0024).
 # Off until then, so the migrations can still be reworked (MIGRATIONS_FROZEN, a repository variable
 # to set to true at the first production use).
 # Usage: MIGRATIONS_FROZEN=true bash tests/policy/migrations.sh

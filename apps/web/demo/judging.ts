@@ -4,7 +4,6 @@ import type { CaseVerdict } from "@pals/contracts/CaseVerdict";
 
 export type Case = { input: string; expected: string; visible: boolean };
 
-/** What a program did on one input: as a process would have exited, or still running at the time limit. */
 export type Outcome = { kind: "exited"; success: boolean; stdout: string } | { kind: "timed-out" };
 
 /** A visible case as the judge reports it, without its run */
@@ -28,20 +27,20 @@ export function caseVerdict(outcome: Outcome, expected: string): CaseVerdict {
     return sameOutput(expected, outcome.stdout) ? "passed" : "wrong-answer";
 }
 
-/** The output as the judge keeps it: NUL replaced, at most 64 KiB of UTF-8, never half a character. */
+/** The output as the judge keeps it, with NUL replaced and at most 64 KiB of UTF-8, never half a character. */
 export function shown(outcome: Outcome): { actual: string; truncated: boolean } {
     if (outcome.kind === "timed-out") return { actual: "", truncated: false };
     const bytes = new TextEncoder().encode(outcome.stdout.replaceAll("\0", "�"));
     if (bytes.length <= MAX_SHOWN) return { actual: new TextDecoder().decode(bytes), truncated: false };
     let end = MAX_SHOWN;
-    // Back to the first byte of the character the limit falls in: UTF-8 continuation bytes are 10xxxxxx
+    // Back up to the first byte of the character the limit falls in; UTF-8 continuation bytes are 10xxxxxx
     while ((bytes[end] & 0xc0) === 0x80) end--;
     return { actual: new TextDecoder().decode(bytes.subarray(0, end)), truncated: true };
 }
 
 /**
- * Whether every case passes. Each visible case runs and is reported as it ends, as on the judge;
- * past a failure the hidden cases do not run, since nobody sees them and the verdict is known.
+ * Each visible case runs and is reported as it ends, as on the judge. After a failure the hidden
+ * cases do not run, since nobody sees them and the verdict is known.
  */
 export async function judgeCases(
     cases: readonly Case[],

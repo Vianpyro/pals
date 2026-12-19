@@ -10,17 +10,17 @@ Wants=network-online.target
 User=pals-judge
 Group=pals-judge
 EnvironmentFile={{ pals_config }}/judge.env
-# Submissions go here and are mounted into their sandbox: a path dockerd sees, so no PrivateTmp,
-# and one directory per instance. Open to read: the sandbox runs as nobody.
+# Submissions go here and are mounted into their sandbox, so dockerd must see the path. Hence no
+# PrivateTmp, and one directory per instance. Readable by all because the sandbox runs as nobody.
 RuntimeDirectory=pals-judge-%i
 RuntimeDirectoryMode=0755
 Environment=TMPDIR=/run/pals-judge-%i
 ExecStart={{ pals_bin }}/judge
-# Only on failure: a judge stopped on purpose stays stopped (ADR-0021)
+# Only on failure, so a judge stopped on purpose stays stopped (ADR-0021)
 Restart=on-failure
 RestartSec=5
 
-# It reads content and talks to PostgreSQL and dockerd: nothing else
+# It only reads content and talks to PostgreSQL and dockerd
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict

@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# Each user from the VMs that need it, by password (SCRAM); everything else is refused.
+# Each user only from the VMs that need it, by SCRAM password. Everything else is refused.
 # shortcut: no TLS between VMs (sqlx is built without it); add hostssl when the crates enable it.
 
 # TYPE  DATABASE  USER  ADDRESS  METHOD

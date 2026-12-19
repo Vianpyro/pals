@@ -11,13 +11,13 @@ export default defineConfig({
         target: ["safari16.4", "chrome111"],
         // Read by scripts/size-budget.js
         manifest: true,
-        // Every asset stays a file: fonts and styles inlined as data: URIs would break the CSP
+        // Every asset stays a file, since fonts and styles inlined as data: URIs would break the CSP
         assetsInlineLimit: 0,
     },
     server: {
         // Reachable through the dev container's forwarded port, in VS Code and in Zed
         host: true,
-        // The API behind /api/, as nginx does; the dev server sends no CSP, the web service does
+        // Proxies /api/ like nginx does. The dev server sends no CSP; the web service does.
         proxy: {
             "/api": { target: "http://localhost:8080", rewrite: (path) => path.replace(/^\/api/, "") },
         },

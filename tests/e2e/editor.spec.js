@@ -8,7 +8,7 @@ const lines = (page) => editor(page).locator(".cm-line");
 const colourOf = (locator) => locator.evaluate((element) => getComputedStyle(element).color);
 const focused = (page) => expect(editor(page)).toBeFocused();
 
-/** Holds `source` as the student's draft, and gives each version saved from then on */
+/** Serves `source` as the student's draft and returns every version saved from then on */
 async function openDraft(page, source) {
     const saves = [];
     await openSumWithFakeApi(page);
@@ -39,7 +39,6 @@ test("Tab indents, and Escape then Tab leaves, however long it takes", async ({ 
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Soumettre" })).toBeFocused();
 
-    // Back in, Tab indents again
     await page.keyboard.press("Shift+Tab");
     await focused(page);
     await page.keyboard.press("Tab");
@@ -113,7 +112,7 @@ test("a grammar that does not arrive leaves an editor in plain text", async ({ p
     let refused = 0;
     await page.route("**/assets/*.js", async (route) => {
         const response = await route.fetch();
-        // The build names grammars by a hash: Python's is the one that knows this keyword
+        // The build names grammars by a hash, so Python's is found by a keyword only it knows
         if (!(await response.text()).includes("nonlocal")) return route.fulfill({ response });
         refused++;
         return route.abort();

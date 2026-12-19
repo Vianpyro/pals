@@ -1,6 +1,6 @@
 ---
 # Moves a pinned provider's slug to what it now answers at, keeping its accounts (ADR-0057). Only
-# for the same provider at a new address: a different one takes a new slug. Change the inventory
+# for the same provider at a new address; a different provider takes a new slug. Change the inventory
 # too, then deploy. The database owner's password stays in the vault.
 #   ansible-playbook -i inventory/ets repoint-provider.yml -e provider=ets -e anchor=ldaps://<host>/<base-dn>
 

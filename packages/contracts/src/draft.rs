@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use crate::Work;
 
-/// Initial revision has no work: the student starts from the templates
+/// The initial revision has no work, so the student starts from the templates
 #[derive(Default, Serialize, TS)]
 #[ts(export)]
 pub struct Draft {

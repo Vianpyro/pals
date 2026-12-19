@@ -7,7 +7,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 failed=0
 
-# release NAME FILE=CONTENT...: a bindings directory as ts-rs writes it
+# release NAME FILE=CONTENT... writes a bindings directory as ts-rs does
 release() {
   local dir="$work/$1"
   shift

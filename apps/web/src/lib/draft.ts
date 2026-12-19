@@ -19,10 +19,10 @@ export type SaveState =
     /** Typed and not yet acknowledged */
     | { kind: "pending" }
     | { kind: "failed"; failure: Failure }
-    /** The server holds a newer revision: the student keeps theirs or takes this one */
+    /** The server holds a newer revision; the student keeps theirs or takes this one */
     | { kind: "conflict"; current: Draft };
 
-// Out of reach or restarting: worth another try. A refusal (closed exercise, too large) is not, until the next edit.
+// Unreachable or restarting is worth another try. A refusal (closed exercise, too large) is not, until the next edit.
 const retryable = (failure: Failure) => failure.kind === "unreachable" || failure.status >= 500;
 
 export class Autosave {
@@ -58,7 +58,6 @@ export class Autosave {
         else this.#schedule();
     }
 
-    /** Sends what is not saved yet, now */
     async flush() {
         this.#cancel();
         while (this.#sending) await this.#sending;
@@ -128,7 +127,7 @@ export class Autosave {
         this.#failed = true;
         this.#onState({ kind: "failed", failure });
         this.#cancel();
-        // Not every 2 s: 250 students retrying would only slow down a restarting API
+        // Not every 2 s, because 250 students retrying would only slow down a restarting API
         if (retryable(failure) && !this.#closed) this.#latest = this.#later(MAX_MS);
     }
 }

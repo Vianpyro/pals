@@ -1,4 +1,4 @@
-// The students' runs: kept with no source, judged one at a time, and told to whoever follows them.
+// Runs are kept without their source, judged one at a time, and reported to whoever follows them.
 import type { Run } from "@pals/contracts/Run";
 import type { RunStatus } from "@pals/contracts/RunStatus";
 import type { Listeners } from "@pals/ui/events";
@@ -62,7 +62,7 @@ export function createRuns(records: Records, runCase: RunCase, newId: () => stri
     }
 
     return {
-        /** Queues a run and returns its id. One worker, one program at a time; judge() catches what a run can throw. */
+        /** One worker runs one program at a time; judge() catches what a run can throw. */
         start(owner: Owner, cases: readonly Case[], source: string): string {
             const run: Run = { id: newId(), kind: "check", enqueued_at: new Date().toISOString(), state: "waiting" };
             const waiting = { ...owner, run };

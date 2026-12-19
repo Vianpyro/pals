@@ -3,7 +3,6 @@ import { test } from "node:test";
 import type { Translate } from "./i18n.ts";
 import { availability, buildText, caseText, failureText, gradeText, isTransient, runLabel, runText, saveText, signInFailure } from "./messages.ts";
 
-// Shows which key and values were asked for, so the tests check the decision, not the wording
 const t: Translate = (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key);
 
 test("a known status has its own message", () => {

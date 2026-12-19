@@ -15,7 +15,6 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 const applied = (write: DraftWrite): Outcome<DraftSave> => ({ ok: true, value: { kind: "saved", revision: write.base + 1 } });
 const conflict = (current: Draft): Outcome<DraftSave> => ({ ok: true, value: { kind: "conflict", current } });
 
-// The API, applying every write unless `answer` says otherwise; keeps the writes and the states shown
 function server(answer: (write: DraftWrite) => Outcome<DraftSave> | Promise<Outcome<DraftSave>> = applied) {
     const writes: DraftWrite[] = [];
     const states: SaveState[] = [];

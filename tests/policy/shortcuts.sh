@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The ledger of known shortcuts (ADR-0014: a shortcut is marked, or it is a bug), as Markdown for
-# the CI summary. Never fails: it reports what is owed, the code review decides when to pay it.
+# The ledger of known shortcuts (ADR-0014 says a shortcut is marked, or it is a bug), as Markdown
+# for the CI summary. Never fails, because it reports what is owed and the code review decides when to pay it.
 # Usage: bash tests/policy/shortcuts.sh
 set -uo pipefail
 

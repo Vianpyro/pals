@@ -7,7 +7,6 @@ const visible = (input: string, expected: string): Case => ({ input, expected, v
 const hidden = (input: string, expected: string): Case => ({ input, expected, visible: false });
 const cases = [visible("1", "one\n"), visible("2", "two\n")];
 
-// Answers each input with its outcome, and keeps what was run and what was reported
 function runner(outcomes: Record<string, Outcome>) {
     const ran: string[] = [];
     const reported: Report[] = [];
@@ -40,7 +39,6 @@ test("keeps leading whitespace and blank lines between lines, as the judge does"
 test("each outcome gets the judge's verdict", () => {
     assert.equal(caseVerdict(exited("one\n"), "one\n"), "passed");
     assert.equal(caseVerdict(exited("wrong\n"), "one\n"), "wrong-answer");
-    // A program that crashed fails even with the right output
     assert.equal(caseVerdict(exited("one\n", false), "one\n"), "crashed");
     assert.equal(caseVerdict({ kind: "timed-out" }, "one\n"), "timed-out");
 });
@@ -77,7 +75,7 @@ test("an output past 64 KiB is cut and says so, without splitting a character", 
     const limit = 64 * 1024;
     assert.deepEqual(shown(exited("a".repeat(limit))), { actual: "a".repeat(limit), truncated: false });
     assert.deepEqual(shown(exited("a".repeat(limit + 1))), { actual: "a".repeat(limit), truncated: true });
-    // "é" is two bytes in UTF-8: the one across the limit is left out
+    // "é" is two bytes in UTF-8, so the one straddling the limit is left out
     assert.deepEqual(shown(exited("a" + "é".repeat(limit / 2))), { actual: "a" + "é".repeat(limit / 2 - 1), truncated: true });
 });
 

@@ -17,7 +17,7 @@ use super::{
     roster::Declared,
 };
 
-/// What the host declares: at least one provider
+/// What the host declares, at least one provider
 pub(super) struct Providers {
     pub(super) ldap: Option<Directory>,
     pub(super) oidc: Vec<OidcProvider>,
@@ -142,7 +142,7 @@ pub(super) enum Protocol {
 }
 
 impl Protocol {
-    /// A subject of this protocol: a directory ignores its case, an OpenID provider never does
+    /// A subject of this protocol. A directory ignores its case, an OpenID provider never does
     pub(super) fn subject(self, text: &str) -> Option<Subject> {
         match self {
             Self::Ldap => text.parse().ok().map(Subject::Ldap),
@@ -245,7 +245,7 @@ async fn pin_one(
     protocol: Protocol,
     anchor: &str,
 ) -> Result<(), PinError> {
-    // No conflict target: a known slug and a known anchor both fall through to the check
+    // No conflict target, so a known slug and a known anchor both fall through to the check
     sqlx::query!(
         "INSERT INTO identity_providers (slug, protocol, anchor) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
         slug.as_str(),

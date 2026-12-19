@@ -348,7 +348,7 @@ async fn sign_in(
 /// Why a sign-in opened no session
 enum Rejection {
     Status(StatusCode),
-    // A budget is spent: the student may try again once it has room
+    // A budget is spent, and the student may try again once it has room
     Wait(Duration),
 }
 
@@ -369,7 +369,7 @@ fn failed(error: impl fmt::Display) -> Rejection {
     Rejection::Status(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
-/// Who signs in: the address nginx reports when nginx is the one asking, else the peer's
+/// Who signs in. The address nginx reports when nginx is the one asking, else the peer's
 fn client(peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
     let peer = peer.ip().to_canonical();
     let reported = headers
@@ -400,7 +400,7 @@ async fn purge(pool: PgPool, budget: Option<Budget>) {
     }
 }
 
-/// The ways this host signs people in, for its sign-in page; public, as the page is
+/// The ways this host signs people in, for its sign-in page. Public, like the page
 async fn providers_offered(
     State(directory): State<Option<Arc<Directory>>>,
     State(oidc): State<Arc<[OidcProvider]>>,
@@ -444,7 +444,7 @@ async fn oidc_start(
     }
 }
 
-// The provider's `error` and anything else are ignored: no code is a refusal
+// The provider's `error` and anything else are ignored, so no code means a refusal
 #[derive(Deserialize)]
 struct Callback {
     code: Option<String>,
@@ -616,7 +616,7 @@ async fn submit(
     Ok((StatusCode::ACCEPTED, Json(Submitted { id })))
 }
 
-// At most one run in progress per student: a newer one replaces the run still waiting (ADR-0008, ADR-0030)
+// At most one run in progress per student, so a newer one replaces the run still waiting (ADR-0008, ADR-0030)
 async fn enqueue_replacing(
     pool: &PgPool,
     author: AccountId,
@@ -690,7 +690,7 @@ mod tests {
         .layer(nginx())
     }
 
-    // Tests send no connection: requests come from nginx, on the same host
+    // Requests come from nginx on the same host, so tests connect from localhost
     fn nginx() -> MockConnectInfo<SocketAddr> {
         MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40000)))
     }
@@ -2447,7 +2447,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn unknown_course_is_not_found(pool: PgPool) {
-        // A role, but no release: its course is not published
+        // A role but no release, so its course is not published
         give_role(&pool, "log121", "etudiant1").await;
         let router = app(
             pool.clone(),
@@ -2600,7 +2600,7 @@ mod tests {
 
         let (status, mut events) = Events::open(&pool, &signed_in(&pool).await).await;
         assert_eq!(status, StatusCode::OK);
-        // By space, then exercise: product before sum
+        // Ordered by space, then exercise, so product comes before sum
         assert_eq!(
             events.next().await,
             Some(format!(

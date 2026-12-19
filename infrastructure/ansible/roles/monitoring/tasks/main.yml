@@ -1,6 +1,6 @@
 ---
-# The operations view (ADR-0019): Prometheus scrapes every VM, Grafana shows it with the queue.
-# Both listen on 127.0.0.1 only: operators reach them through SSH (README), which is the sign-in.
+# Prometheus scrapes every VM and Grafana shows it with the queue (ADR-0019). Both listen on
+# 127.0.0.1 only, so operators reach them through SSH (README), which is the sign-in.
 
 - name: Install Prometheus
   ansible.builtin.apt:
@@ -37,7 +37,7 @@
     state: started
     enabled: true
 
-# Ubuntu does not package Grafana: its own repository, as PostgreSQL's and gVisor's
+# Ubuntu does not package Grafana, so it comes from its own repository, as PostgreSQL and gVisor do
 - name: Add the Grafana repository
   ansible.builtin.deb822_repository:
     name: grafana
@@ -83,7 +83,7 @@
     mode: "0640"
   notify: Restart Grafana
 
-# From the repository only: a change made in the interface is not kept (dashboards.yaml)
+# From the repository only, so a change made in the interface is not kept (dashboards.yaml)
 - name: Install the dashboards
   ansible.builtin.copy:
     src: dashboards/

@@ -1,5 +1,5 @@
-// The Markdown of course content (architecture, Markdown): a grammar kept small, with no HTML and no links, read
-// into nodes that Markdown.svelte draws. Untrusted input (ADR-0023): whatever it does not know stays text.
+// The Markdown of course content (architecture, Markdown), a small grammar with no HTML and no links, read
+// into nodes that Markdown.svelte draws. Untrusted input (ADR-0023), so whatever it does not know stays text.
 import { parseFormula, type MathNode } from "./math.ts";
 
 export type Inline =
@@ -18,7 +18,7 @@ export type Block =
     | { kind: "table"; head: Inline[][]; rows: Inline[][][] };
 
 const CODE = "(?<!`)(?<ticks>`+)(?!`)(?<code>.+?)(?<!`)\\k<ticks>(?!`)";
-// Pandoc's rule: the price in "5 $ à 10 $" opens nothing
+// Pandoc's rule, so the price in "5 $ à 10 $" opens nothing
 const MATH = "\\$(?![\\s$])(?<math>[^$]*[^\\s$])\\$(?![\\d$])";
 const ESCAPE = "\\\\(?<escaped>[!-/:-@[-`{-~])";
 const INLINE = new RegExp(`${CODE}|${MATH}|${ESCAPE}|(?<stars>\\*+)`, "g");
@@ -27,7 +27,7 @@ const CELL = new RegExp(`${CODE}|${MATH}|${ESCAPE}|\\|`, "g");
 const WORD = /[\p{L}\p{N}_]/u;
 const QUOTE = /["'’]/;
 
-// Stricter than CommonMark, for C's pointers and products: a word inside, none outside
+// Stricter than CommonMark because of C's pointers and products; needs a word inside and none outside
 function sides(before: string, after: string): { opens: boolean; closes: boolean } {
     if (QUOTE.test(before) && QUOTE.test(after)) return { opens: false, closes: false };
     return {

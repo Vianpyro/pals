@@ -7,14 +7,14 @@ pals_image_prefix: ghcr.io/vianpyro/pals
 pals_verify_attestation: true
 pals_repository: Vianpyro/pals
 
-# Each course's content repository, at a tag or commit: never a branch, so a rerun deploys the same
+# Each course's content repository at a tag or commit, never a branch, so a rerun deploys the same
 pals_courses: []
 #  - id: log200
 #    repository: git@github.com:<owner>/<log200-content>.git
 #    version: <tag or commit>
 #    path: <directory>               # only when the content is not at the top of the repository
 
-# From the ÉTS: the name students type, and where its certificate comes from (README)
+# From the ÉTS, the name students type and where its certificate comes from (README)
 nginx_server_name: ""
 nginx_tls_source: files
 
@@ -27,9 +27,9 @@ api_identity:
     base_dn: ""
     user_attribute: uid
     bind_dn: ""
-    # The CA that signs the directory's certificate (PEM), from the ÉTS: the only one the API trusts
+    # From the ÉTS, PEM of the CA that signs the directory's certificate, the only one the API trusts
     ca_certificate: ""
-    # From the ÉTS: fewer failures than make Active Directory lock the account, over the same window
+    # From the ÉTS. Below the failures that make Active Directory lock the account, same window
     lockout_budget: null
     lockout_window_minutes: null
     # open: anyone the directory knows gets an account; enrolled: only people a roster names

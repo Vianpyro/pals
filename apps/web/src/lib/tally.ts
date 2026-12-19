@@ -1,7 +1,7 @@
 import type { SearchQuery } from "@codemirror/search";
 import type { EditorState } from "@codemirror/state";
 
-/** Past this, the exact number helps nobody, and counting a whole file on every key would slow typing */
+/** Past this the exact number helps nobody, and counting a whole file on every key would slow typing */
 export const MOST = 999;
 
 export type Tally = { kind: "idle" } | { kind: "found"; total: number; current: number | null } | { kind: "many" };

@@ -2,16 +2,16 @@
 // Usage: node tests/load/sizing.js <budget.json> <measure.json>...
 // Prints a Markdown report and fails when a measured memory is over its budget.
 //
-// A job's duration depends on how many judges share a machine, so judges alone do not scale: past
+// A job's duration depends on how many judges share a machine, so judges alone do not scale. Past
 // a ceiling, more of them only make each job slower. A machine is therefore sized from what bursts
 // measure, the rate it sustains at each number of judges, and the load from how many such machines
-// keep the queue under the target utilization. The queue stays a bounded M/M/c: c judges serve one
-// job at a time and a student has one job waiting at most (apps/api/src/main.rs, enqueue_replacing).
+// keep the queue under the target utilization. The queue stays a bounded M/M/c because c judges serve
+// one job at a time and a student has one job waiting at most (apps/api/src/main.rs, enqueue_replacing).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const LIMITS = {
-    sandbox_mib: 256, // MEMORY in apps/judge/src/sandbox.rs: a student's program may reach it
+    sandbox_mib: 256, // MEMORY in apps/judge/src/sandbox.rs, which a student's program may reach
     utilization: 0.7, // Also the longest wait after a burst, as a share of the period
     period: 180, // Seconds between two submissions of a student (docs/architecture.typ, target load)
 };
@@ -24,7 +24,7 @@ const AT_CEILING = 0.9;
 
 export const worstBurst = ({ students, service, judges }) => (students * service) / judges;
 
-// Erlang B's recurrence, then C: the factorials of the closed form overflow at these sizes
+// Erlang B's recurrence, then C, because the closed form's factorials overflow at these sizes
 function probabilityOfWaiting(judges, load) {
     let blocked = 1;
     for (let k = 1; k <= judges; k++) blocked = (load * blocked) / (k + load * blocked);

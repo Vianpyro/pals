@@ -1,4 +1,4 @@
-// The staff's table of grades: how it sorts, and what changed between two reads.
+// Sorting of the staff's grade table, and what changed between two reads.
 import type { ResultRow } from "@pals/contracts/ResultRow";
 
 export type Column = "account" | "group" | "grade";
@@ -10,7 +10,7 @@ export const reorder = (order: Order, column: Column): Order => ({
     direction: order.column === column && order.direction === "ascending" ? "descending" : "ascending",
 });
 
-/** How the table names someone: a member by their name, else their subject; an invitation by its email */
+/** A member by their name, else their subject; an invitation by its email */
 export const person = (row: ResultRow) => (row.kind === "member" ? (row.name ?? row.subject) : row.email);
 
 /** Who the row is about, unique across providers and kinds */

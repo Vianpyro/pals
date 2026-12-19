@@ -208,7 +208,7 @@ fn is_data(name: &OsStr) -> bool {
         .is_some_and(|extension| extension == "in" || extension == "out")
 }
 
-// Untrusted content
+// Untrusted content, so no symlink and a bounded size
 fn read_file(path: &Path) -> io::Result<Vec<u8>> {
     let metadata = fs::symlink_metadata(path)?;
     (metadata.is_file() && metadata.len() <= MAX_CASE_FILE).ok_or_else(|| {

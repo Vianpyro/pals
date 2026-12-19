@@ -52,7 +52,7 @@ pub(super) async fn download<E: Export>(
     Path(key): Path<ActivityKey>,
 ) -> Result<([(HeaderName, String); 2], String), StatusCode> {
     let grades = grades(&pool, &courses, &session, &key).await?;
-    // Safe in a header: identifiers hold only [a-z0-9-] (ADR-0023)
+    // Safe in a header because identifiers hold only [a-z0-9-] (ADR-0023)
     let file = format!(
         "attachment; filename=\"{}-{}.{}\"",
         key.space.as_str(),
@@ -98,7 +98,7 @@ async fn grades(
     let mut activities = HashMap::new();
     let mut grades = Vec::with_capacity(members.len());
     for member in members {
-        // The schedule says for whom: no window, no sitting to grade (ADR-0044)
+        // The schedule says for whom. No window means no sitting to grade (ADR-0044)
         let Some(seat) = schedules[&member.account].seat(space, id, member.account) else {
             continue;
         };
@@ -300,7 +300,7 @@ async fn finals(
     Ok(finals)
 }
 
-/// None for a state no final reaches, or a done one without its result: a broken database is a 500
+/// None for a state no final reaches, or a done one without its result, so a broken database is a 500
 fn final_of(state: JobState, passed: Option<bool>, score: Option<i16>) -> Option<Final> {
     match (state, passed, score) {
         (JobState::Waiting | JobState::Running, _, _) => Some(Final::Pending),
@@ -347,8 +347,6 @@ mod tests {
         courses
     }
 
-    // alice and bob are in g01 with tina, their TA; carol and erin in g02; dave, uma (a TA)
-    // and irene (an instructor) in no group
     async fn members(pool: &PgPool) {
         for statement in [
             "INSERT INTO groups VALUES ('log200', 'g01'), ('log200', 'g02')",
@@ -385,7 +383,6 @@ mod tests {
         }
     }
 
-    // g01-a, a lab of g01, takes these people from g01
     async fn lab(pool: &PgPool, people: &[&str]) {
         sqlx::query("INSERT INTO groups VALUES ('log200', 'g01-a', 'g01')")
             .execute(pool)
@@ -770,7 +767,6 @@ mod tests {
         );
     }
 
-    // celine signed in at Dex and joined g01; new@ waits; shared@ is held by two accounts; ta@ would be a TA
     async fn invited(pool: &PgPool) {
         sqlx::query("INSERT INTO identity_providers VALUES ('dex', 'oidc', 'https://dex.invalid')")
             .execute(pool)

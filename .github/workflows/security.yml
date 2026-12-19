@@ -1,5 +1,4 @@
-# Static analysis of the code (CodeQL) and of the whole history for secrets (gitleaks). Findings go
-# to the repository's Security tab; ci.yml scans a pull request's own commits for secrets.
+# Findings go to the Security tab. ci.yml scans a pull request's own commits for secrets.
 name: Security
 
 on:
@@ -26,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The workflows too: they hold the tokens that publish the images
+        # The workflows too, since they hold the tokens that publish the images
         language: [rust, javascript-typescript, actions]
     steps:
       - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -37,7 +36,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # No build: none of these needs one, and a build would run the build scripts of every crate
+      # No build, since none of these needs one and it would run every crate's build script
       - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           languages: ${{ matrix.language }}
@@ -48,7 +47,7 @@ jobs:
         with:
           category: codeql-${{ matrix.language }}
 
-  # Every commit ever pushed: a secret removed by a later commit is still in the history
+  # Every commit ever pushed, because a secret removed by a later commit is still in the history
   secrets:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest

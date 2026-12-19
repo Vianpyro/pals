@@ -1,15 +1,14 @@
 // How the exercise screen shares its room between the statement, the code and the results (spec D56, D62)
 
 export type Pane = "statement" | "code" | "results";
-/** The results under or beside the code: their latest verdict alone, or with what explains it */
+/** The results under or beside the code, showing their latest verdict alone or with what explains it */
 export type Drawer = "folded" | "open";
-/** What the open results show: the latest run, or every run */
 export type Tab = "latest" | "history";
 
 export type Layout =
     | { kind: "split"; drawer: Drawer }
     | { kind: "focus"; pane: "statement"; drawer: Drawer }
-    /** The code keeps the results beside it: a submission must show its verdict. `back`: how the panes find them */
+    /** The code keeps the results beside it because a submission must show its verdict. `back` is how the panes find them */
     | { kind: "focus"; pane: "code"; drawer: Drawer; back: Drawer }
     | { kind: "focus"; pane: "results" };
 
@@ -34,10 +33,10 @@ export const hasFocus = (layout: Layout, pane: Pane) => layout.kind === "focus" 
 
 export function withDrawer(layout: Layout, drawer: Drawer): Layout {
     if (!("drawer" in layout)) return drawer === "open" ? layout : { kind: "split", drawer };
-    // Opened or folded while the code is alone: so the panes find them too
+    // Opened or folded while the code is alone, so the panes find them too
     return "back" in layout ? { ...layout, drawer, back: drawer } : { ...layout, drawer };
 }
 
-/** Back to the panes when the code is hidden: a draft that is not saved is told beside it */
+/** Back to the panes when the code is hidden, so an unsaved draft is reported beside it */
 export const withCode = (layout: Layout): Layout =>
     layout.kind === "split" || layout.pane === "code" ? layout : leaveFocus(layout);

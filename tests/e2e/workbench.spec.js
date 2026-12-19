@@ -1,4 +1,4 @@
-// The exercise fills the window: its panes scroll, not the page, and each can take all the room
+// The exercise fills the window. Its panes scroll rather than the page, and each can take all the room
 import { expect, expectAccessible, openHistory, test, verdict } from "./fixtures.js";
 import { DRAFT, EXERCISE, openSumWithFakeApi, SCREENS } from "./screens.js";
 
@@ -8,7 +8,7 @@ const submit = (page) => page.getByRole("button", { name: "Soumettre" });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const pageScrolls = (page) => page.evaluate(() => document.documentElement.scrollHeight > innerHeight);
 
-// A 1920×1080 laptop at 150 %, less the browser's own bars; then SEB's full screen; then a large one
+// A 1920×1080 laptop at 150 % less the browser's own bars, then SEB's full screen, then a large one
 for (const [width, height] of [
     [1280, 590],
     [1280, 720],
@@ -48,10 +48,9 @@ test("the results stay folded until a submission, then open on it", async ({ pag
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(verdict(page)).toHaveText("Rien n'a encore été soumis.");
     await expect(page.getByRole("tabpanel")).toHaveCount(0);
-    // Reading the earlier runs does not hide the next one
     await openHistory(page);
 
-    // At the click, whatever the server's answer takes
+    // The server never answers, so what follows shows at the click
     await page.route("**/api/submissions", () => {});
     await editor(page).fill("x");
     await submit(page).click();
@@ -118,7 +117,7 @@ test("expanding the code folds the results, and the panes find them as they were
     await SCREENS["exercise-failed"](page);
     await button(page, "Agrandir le code").click();
     await expect(page.getByRole("tabpanel")).toHaveCount(0);
-    // A column too narrow for a sentence: icon and word, the sentence still read out
+    // Too narrow for a sentence, so it shows icon and word and the sentence is still read out
     await expect(results(page).getByText("Échoué", { exact: true })).toBeVisible();
     await expect(verdict(page)).toHaveText("Échoué : au moins un test ne passe pas.");
     await button(page, "Revenir aux volets").click();
@@ -147,7 +146,6 @@ test("the column's divider moves like the statement's, within its own limits", a
     expect((await results(page).boundingBox()).width).toBeGreaterThan(width);
     await divider.press("End");
     await expect(divider).toHaveAttribute("aria-valuenow", "70");
-    // At its narrowest, nothing sticks out of it
     const cut = () => results(page).evaluate((section) => section.scrollWidth - section.clientWidth);
     expect(await cut()).toBe(0);
 });

@@ -100,7 +100,7 @@ mod tests {
         let course = course_with_release("catalog-link");
         add_activity(&course, "sum.toml");
         let link = course.join("releases/abc123/activities/link.toml");
-        let _ = fs::remove_file(&link); // left by a previous run
+        let _ = fs::remove_file(&link);
         std::os::unix::fs::symlink(course.join("current"), &link).unwrap();
         assert_eq!(names(&listed(&course).unwrap()), ["sum"]);
     }

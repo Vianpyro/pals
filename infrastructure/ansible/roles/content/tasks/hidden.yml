@@ -1,6 +1,6 @@
 ---
-# Run by the judge play after the judge role, whose group owns the hidden tests: a host that is
-# also a web host must not reach them from the web play first
+# Run by the judge play after the judge role, whose group owns the hidden tests, so a host that
+# is also a web host does not reach them from the web play first
 - name: Copy the hidden tests to the judges
   ansible.builtin.include_tasks: raw.yml
   loop: "{{ pals_publications | dict2items }}"

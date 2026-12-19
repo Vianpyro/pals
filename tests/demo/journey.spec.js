@@ -1,4 +1,4 @@
-// The student's journey in the demo: the real components, with Python running in the browser.
+// The student's journey in the demo, on the real components with Python running in the browser.
 import { readFileSync } from "node:fs";
 import { cases, expect, expectAccessible, openHistory, test, verdict as verdictOf } from "../e2e/fixtures.js";
 
@@ -57,7 +57,7 @@ test("the band stays closed for the session, and comes back when it ends", async
     await page.reload();
     await expect(band).toBeVisible();
 
-    // Ended from another tab: told by the next thing asked
+    // A sign-out from another tab shows on the next request
     await signInHere(page);
     await close();
     const other = await context.newPage();
@@ -105,10 +105,9 @@ test("each visible test shows its input, the expected output and what the progra
     await editor(page).fill("print(8)\n");
     await page.getByRole("button", { name: "Soumettre" }).click();
 
-    // sum has two visible cases: 3 5 gives 8, -3 -5 gives -8
+    // sum has two visible cases, 3 5 gives 8 and -3 -5 gives -8
     const tests = cases(page);
     await expect(tests).toHaveText(["Deux entiers positifs : réussi", "Deux entiers négatifs : mauvaise réponse"], VERDICT);
-    // The first that does not pass is open; the arrows go to the others
     const shown = page.getByRole("definition");
     await expect(shown).toHaveText(["-3 -5", "-8", "8"]);
     await tests.nth(1).press("ArrowLeft");
@@ -129,7 +128,7 @@ test("the Python pack's conformance programs get the judge's verdicts", async ({
         ["crashed/exception.py", "Échoué"],
         ["crashed/syntax-error.py", "Échoué"],
         ["timed-out/endless.py", "Échoué"],
-        // After the timeout: on the new worker
+        // Runs on the worker that replaced the timed-out one
         ["passed/sum.py", "Réussi"],
     ];
     for (const [index, [file, verdict]] of programs.entries()) {
@@ -147,12 +146,10 @@ test("a program runs as its own process would", async ({ page }) => {
     await openSum(page);
 
     const programs = [
-        // Raw standard streams
         ["import sys\na, b = sys.stdin.buffer.read().split()\nsys.stdout.buffer.write(b'%d\\n' % (int(a) + int(b)))\n", "Réussi"],
-        // An exit status of 0 is a success, and only that
         ["import sys\nprint(sum(map(int, input().split())))\nsys.exit(0)\n", "Réussi"],
         ["import sys\nprint(sum(map(int, input().split())))\nsys.exit(1)\n", "Échoué"],
-        // A previous program's globals are gone: this one passes only if it does not see them
+        // Passes only if the previous program's globals are gone
         ["leak = 1\n" + SOLUTION, "Réussi"],
         ["if 'leak' in globals(): raise SystemExit(1)\n" + SOLUTION, "Réussi"],
     ];
@@ -191,7 +188,7 @@ test("a draft saved from another tab meanwhile lets the student choose", async (
     await expect(editor(page)).toHaveText("print('mine')\n");
 });
 
-// What each role sees (demo/classroom.ts, as the API's own roles): 12 students in each of three groups
+// demo/classroom.ts has 12 students in each of three groups, scoped by role as the API does
 for (const [role, groups, count] of [
     ["Auxiliaire d'enseignement", ["g01"], 12],
     ["Enseignant", ["g02"], 12],
@@ -206,7 +203,6 @@ for (const [role, groups, count] of [
         const shown = await table.getByRole("row").locator("td:nth-child(2)").allTextContents();
         expect([...new Set(shown.map((group) => group.trim()))].sort()).toEqual(groups);
         await expectAccessible(page);
-        // A grade arrives while they read
         await expect(page.getByText(/ligne a changé à/)).toBeVisible({ timeout: 40_000 });
     });
 }
@@ -217,7 +213,7 @@ test("a link opens the demo as the student, with no way to the results", async (
     await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Quiz 1" })).toBeDisabled();
     await expect(page.getByRole("button", { name: /^Résultats/ })).toHaveCount(0);
 
-    // The link signs in once: the address no longer says so
+    // The link signs in only once, since the address no longer carries it
     await page.getByRole("button", { name: "Se déconnecter" }).click();
     await page.reload();
     await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();

@@ -1,4 +1,4 @@
-//! Submissions run on every unit test of an exercise, one program per suite (ADR-0045)
+//! Runs a submission on every unit test of an exercise, one program per suite (ADR-0045)
 
 use std::{fs::File, io, io::Write, path::Path, time::Duration};
 
@@ -26,7 +26,7 @@ pub enum Tested {
         build: Build,
         reports: Vec<TestReport>,
     },
-    /// No test ran: a failed compilation or link passes none (ADR-0045)
+    /// A failed compilation or link passes no test (ADR-0045)
     NotBuilt(BuildFailure),
 }
 
@@ -64,7 +64,7 @@ pub async fn judge_tests(
             .map(|programs| (build, programs)),
         Err(failure) => Err(failure),
     };
-    // The compiler's warnings, or what failed: the linker's messages are shown only when it fails
+    // The compiler's warnings are always shown, the linker's messages only when linking fails
     if kind.reports(Visibility::Visible) {
         let shown = BuildReport::new(built.as_ref().map(|(build, _)| build));
         report(Reported::Build(shown)).await?;
@@ -134,7 +134,6 @@ async fn link(
     Ok(Ok(programs))
 }
 
-/// What every run of a job's tests shares, and the results so far, in published order
 struct Runs<'a, R> {
     name: &'a str,
     kind: JobKind,
@@ -147,7 +146,7 @@ struct Runs<'a, R> {
 }
 
 impl<R: AsyncFnMut(Reported<(i32, &TestReport)>) -> io::Result<()>> Runs<'_, R> {
-    /// A suite's tests, run again without those done after a crash or a timeout (ADR-0033)
+    /// After a crash or a timeout, runs the suite again on the tests not yet judged (ADR-0033)
     async fn suite(&mut self, suite: &Suite, program: &str) -> io::Result<()> {
         let visibility = suite.visibility();
         let mut left = suite.tests();
@@ -166,7 +165,7 @@ impl<R: AsyncFnMut(Reported<(i32, &TestReport)>) -> io::Result<()>> Runs<'_, R> 
         Ok(())
     }
 
-    /// Past a failure a check runs no more hidden test (ADR-0040)
+    /// A check stops running hidden tests after a failure (ADR-0040)
     fn stops(&self, visibility: Visibility) -> bool {
         !self.kind.runs_after_failure(visibility)
             && self
@@ -175,7 +174,7 @@ impl<R: AsyncFnMut(Reported<(i32, &TestReport)>) -> io::Result<()>> Runs<'_, R> 
                 .any(|report| report.result != TestResult::Passed)
     }
 
-    /// How many of `tests` one run judged: at least the first
+    /// How many of `tests` one run judged, always at least one
     async fn run(
         &mut self,
         visibility: Visibility,
@@ -214,7 +213,7 @@ impl<R: AsyncFnMut(Reported<(i32, &TestReport)>) -> io::Result<()>> Runs<'_, R> 
         Ok(self.reports.len() - before)
     }
 
-    /// A visible tet is reported as soon as it ends (ADR-0030)
+    /// A visible test is reported as soon as it ends (ADR-0030)
     async fn record(
         &mut self,
         visibility: Visibility,

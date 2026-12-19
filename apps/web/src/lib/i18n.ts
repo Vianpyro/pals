@@ -17,7 +17,7 @@ export async function loadTranslator(): Promise<{ language: string; t: Translate
     try {
         return { language, t: translator<Key>(language, load ? await load() : english, english) };
     } catch {
-        // The language's file did not arrive: English beats a blank page
+        // The language's file did not arrive, and English beats a blank page
         return { language: "en", t: translator<Key>("en", english, english) };
     }
 }

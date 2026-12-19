@@ -1,6 +1,6 @@
 ---
 # Erases a person's account with its sessions, drafts and runs, on request (Law 25). Refused while
-# the account holds a role in a space or owns one: drop the person from those rosters first
+# the account holds a role in a space or owns one, so drop the person from those rosters first
 # (enroll.yml). Prints the account's uuid and the counts, never who it was. The database owner's
 # password stays in the vault.
 #   ansible-playbook -i inventory/ets delete-account.yml -e person=<provider>:<subject>

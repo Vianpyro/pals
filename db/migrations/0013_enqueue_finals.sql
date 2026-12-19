@@ -2,13 +2,13 @@
 
 CREATE UNIQUE INDEX jobs_one_final_idx ON jobs (author, space, activity, exercise) WHERE kind = 'final';
 
--- Nothing to judge: no file holds code, no choice is picked
+-- False when no file holds code and no choice is picked
 CREATE FUNCTION judgeable(work jsonb)
 RETURNS boolean
 LANGUAGE sql IMMUTABLE STRICT
 RETURN jsonb_path_exists(work, '$ ? (exists(@.files[*] ? (@.source != "")) || exists(@.selected[*]))');
 
--- Each activity with a judgeable draft and no final yet, and its authors: the judge applies the window rule (ADR-0044)
+-- Each activity with a judgeable draft and no final yet, and its authors. The judge applies the window rule (ADR-0044)
 CREATE FUNCTION final_candidates()
 RETURNS TABLE (space text, course text, activity text, authors uuid[])
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -35,7 +35,7 @@ RETURNS integer
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 BEGIN ATOMIC
     WITH queued AS (
-        -- Saved before the close: the judge accepts it as submitted in time
+        -- Enqueued at its save time, so the judge accepts it as submitted before the close
         INSERT INTO public.jobs (contract, kind, space, activity, exercise, release, author, work, enqueued_at)
         SELECT 1, 'final', drafts.space, drafts.activity, drafts.exercise, enqueue_final.release, drafts.author, drafts.work, drafts.saved_at
         FROM public.drafts

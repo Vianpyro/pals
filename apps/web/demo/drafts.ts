@@ -1,4 +1,4 @@
-// A student's drafts, with the revisions of ADR-0038: a write based on an older revision is refused.
+// A student's drafts with ADR-0038 revisions. A write based on an older revision is refused.
 import type { Draft } from "@pals/contracts/Draft";
 import type { DraftWrite } from "@pals/contracts/DraftWrite";
 import type { DraftSave } from "@pals/ui/api";

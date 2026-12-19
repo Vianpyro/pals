@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts the demo behind the page at localhost:80: the example course published, its activities open,
-# the API and the judge running. Safe to rerun; Ctrl+C stops both.
+# Starts the demo behind the page at localhost:80, with the example course published, its activities
+# open, and the API and the judge running. Safe to rerun; Ctrl+C stops both.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,9 +18,8 @@ for pack in packs/languages/*/pack.toml; do
   docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
 done
 
-# From .sqlx/: the queries cannot be checked against a database the binary has yet to migrate
+# Offline, because the queries cannot be checked against a database the binary has yet to migrate
 SQLX_OFFLINE=true cargo build -p api -p judge -p publisher
-# The page nginx serves at localhost:80
 npm run build -w apps/web
 
 rm -rf "$demo"
@@ -29,17 +28,17 @@ release=$("$bin/publisher" examples/content "$demo/courses/log200")
 ln -s "$PWD/examples/content" "$demo/content/log200/$(basename "$release")"
 "$bin/api" migrate
 "$bin/api" create-offering log200-a26 log200 a26 dev:enseignant1 >/dev/null
-# DO UPDATE, not DO NOTHING: a row left closed would hide the activity
+# DO UPDATE rather than DO NOTHING, because a row left closed would hide the activity
 psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "
   INSERT INTO schedules (space, activity, opens_at, closes_at)
   VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL), ('log200-a26', 'algorithms', now() - interval '1 hour', NULL)
   ON CONFLICT (space, activity, group_id, account) DO UPDATE SET opens_at = excluded.opens_at, closes_at = NULL"
-# The space opens only to the accounts on its roster (ADR-0012); admin1 and Dex's etudiant3 are left off
-# for the e2e tests; Dex's etudiant4 waits by email for a first sign-in
+# The space opens only to the accounts on its roster (ADR-0012). admin1 and Dex's etudiant3 stay off it
+# for the e2e tests, and Dex's etudiant4 waits by email for a first sign-in
 printf 'provider,subject,email,role\ndev,etudiant1,,student\ndev,etudiant2,,student\ndev,enseignant1,,instructor\ndex,,etudiant4@pals.local,student\n' |
   "$bin/api" enroll log200-a26 >/dev/null
 
-# Whichever stops first, the other goes with it; traps cleared first, or kill 0 would run them again
+# Whichever stops first takes the other with it. The traps are cleared first, or kill 0 would run them again
 trap 'trap - EXIT INT TERM HUP; kill 0' EXIT INT TERM HUP
 COURSES="$demo/courses" "$bin/api" &
 PACKS="$PWD/packs/languages" CONTENT="$demo/content" COURSES="$demo/courses" "$bin/judge" &
