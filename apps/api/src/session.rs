@@ -6,7 +6,7 @@ use axum::{
     extract::FromRequestParts,
     http::{HeaderMap, StatusCode, header, request::Parts},
 };
-use contracts::AccountId;
+use contracts::{AccountId, ProviderSlug};
 use sqlx::PgPool;
 
 use super::{AppState, accounts::IdentityKey};
@@ -120,6 +120,44 @@ impl FromRequestParts<AppState> for Account {
     }
 }
 
+/// Ends every session of the account this identity names, whichever of its identity opened them
+pub(super) async fn revoke_account(
+    pool: &PgPool,
+    identity: &IdentityKey,
+) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar!(
+        r#"
+            WITH target AS (
+                SELECT account FROM identities WHERE provider = $1 AND subject = $2
+            ), revoked AS (
+                DELETE FROM sessions s USING identities i, target t
+                WHERE (i.provider, i.subject) = (s.provider, s.subject) AND i.account = t.account
+                RETURNING 1
+            )
+            SELECT (SELECT count(*) FROM revoked) AS "sessions!" FROM target
+        "#,
+        identity.provider.as_str(),
+        identity.subject.as_str()
+    )
+    .fetch_optional(pool)
+    .await
+}
+
+/// Ends every session opened through a provider
+pub(super) async fn revoke_provider(
+    pool: &PgPool,
+    provider: &ProviderSlug,
+) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar!(
+        r#"
+            WITH revoked AS (DELETE FROM sessions WHERE provider = $1 RETURNING 1)
+            SELECT (SELECT count(*) FROM revoked) AS "sessions!" FROM identity_providers WHERE slug = $1
+        "#,
+        provider.as_str()
+    )
+    .fetch_optional(pool).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,6 +166,23 @@ mod tests {
         fixtures::{self, key},
     };
     use contracts::Subject;
+
+    // A second identity for the account, at an OpenID provider
+    async fn dex(pool: &PgPool, account: AccountId) -> IdentityKey {
+        sqlx::query("INSERT INTO identity_providers VALUES ('dex', 'oidc', 'https://dex.invalid') ON CONFLICT DO NOTHING")
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO identities (provider, protocol, subject, account) VALUES ('dex', 'oidc', 'Cg1', $1)")
+            .bind(account.uuid())
+            .execute(pool)
+            .await
+            .unwrap();
+        IdentityKey {
+            provider: "dex".parse().unwrap(),
+            subject: Subject::Oidc("Cg1".parse().unwrap()),
+        }
+    }
 
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
@@ -158,20 +213,7 @@ mod tests {
     #[ignore = "needs PostgreSQL"]
     async fn session_reads_its_identity(pool: PgPool) {
         let student = fixtures::account(&pool, "etudiant1").await;
-        sqlx::query("INSERT INTO identity_providers VALUES ('dex', 'oidc', 'https://dex.invalid')")
-            .execute(&pool)
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO identities (provider, protocol, subject, account) VALUES ('dex', 'oidc', 'Cg1', $1)")
-            .bind(student.uuid())
-            .execute(&pool)
-            .await
-            .unwrap();
-        let dex = IdentityKey {
-            provider: "dex".parse().unwrap(),
-            subject: Subject::Oidc("Cg1".parse().unwrap()),
-        };
-        let token = open(&pool, &dex).await.unwrap();
+        let token = open(&pool, &dex(&pool, student).await).await.unwrap();
         assert_eq!(account(&pool, &token).await.unwrap(), Some(student));
     }
 
@@ -208,5 +250,51 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(account(&pool, &token).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn revoke_ends_every_identity(pool: PgPool) {
+        let alice = fixtures::account(&pool, "alice").await;
+        let directory = fixtures::token(&pool, "alice").await;
+        let openid = open(&pool, &dex(&pool, alice).await).await.unwrap();
+        let bob = fixtures::token(&pool, "bob").await;
+        let api = fixtures::as_api(&pool).await;
+
+        assert_eq!(revoke_account(&api, &key("alice")).await.unwrap(), Some(2));
+        assert_eq!(account(&api, &directory).await.unwrap(), None);
+        assert_eq!(account(&api, &openid).await.unwrap(), None);
+        assert!(account(&api, &bob).await.unwrap().is_some());
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn revoke_unknown_identity(pool: PgPool) {
+        fixtures::token(&pool, "alice").await;
+        let api = fixtures::as_api(&pool).await;
+        assert_eq!(revoke_account(&api, &key("nobody")).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn revoke_ends_one_provider(pool: PgPool) {
+        let alice = fixtures::account(&pool, "alice").await;
+        let directory = fixtures::token(&pool, "alice").await;
+        let openid = open(&pool, &dex(&pool, alice).await).await.unwrap();
+        let api = fixtures::as_api(&pool).await;
+
+        let dex = "dex".parse().unwrap();
+        assert_eq!(revoke_provider(&api, &dex).await.unwrap(), Some(1));
+        assert_eq!(account(&api, &openid).await.unwrap(), None);
+        assert_eq!(account(&api, &directory).await.unwrap(), Some(alice));
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn revoke_unknown_provider(pool: PgPool) {
+        fixtures::token(&pool, "alice").await;
+        let api = fixtures::as_api(&pool).await;
+        let nowhere = "nowhere".parse().unwrap();
+        assert_eq!(revoke_provider(&api, &nowhere).await.unwrap(), None);
     }
 }

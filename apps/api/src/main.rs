@@ -93,11 +93,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .await
             .map_err(|error| error.to_string())?,
         Some("migrate") => MIGRATOR.run(&pool).await?,
-        Some("providers") => repoint_provider(&pool)
+        Some("providers") => provider_command(&pool)
             .await
             .map_err(|error| error.to_string())?,
         Some("enroll") => enroll(&pool).await.map_err(|error| error.to_string())?,
-        Some("accounts") => delete_account(&pool)
+        Some("accounts") => account_command(&pool)
             .await
             .map_err(|error| error.to_string())?,
         Some(command) => return Err(format!("unknown command: {command}").into()),
@@ -150,15 +150,33 @@ async fn enroll(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-async fn delete_account(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+async fn account_command(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(2).collect();
-    let [command, person] = arguments.as_slice() else {
-        return Err("usage: api accounts delete <provider>:<subject>".into());
-    };
-    if command != "delete" {
-        return Err(format!("unknown accounts command: {command}").into());
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match arguments.as_slice() {
+        ["delete", person] => delete_account(pool, &designated(pool, person).await?).await,
+        ["revoke", person] => revoke_account(pool, &designated(pool, person).await?).await,
+        _ => Err("usage: api accounts delete|revoke <provider>:<subject>".into()),
     }
-    let key = roster::designated(person, &providers(pool).await?.declared())?;
+}
+
+// A person as the operator names them, at a provider identity.toml declares
+async fn designated(pool: &PgPool, person: &str) -> Result<IdentityKey, Box<dyn Error>> {
+    Ok(roster::designated(
+        person,
+        &providers(pool).await?.declared(),
+    )?)
+}
+
+async fn revoke_account(pool: &PgPool, key: &IdentityKey) -> Result<(), Box<dyn Error>> {
+    let revoked = session::revoke_account(pool, key)
+        .await?
+        .ok_or("no account has this identity")?;
+    println!("{revoked} sessions revoked");
+    Ok(())
+}
+
+async fn delete_account(pool: &PgPool, key: &IdentityKey) -> Result<(), Box<dyn Error>> {
     let mut connection = pool.acquire().await?;
     match accounts::erase(&mut connection, &key).await? {
         Erasure::Unknown => Err("no account has this identity".into()),
@@ -181,17 +199,31 @@ async fn delete_account(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     }
 }
 
-async fn repoint_provider(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+async fn provider_command(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(2).collect();
-    let [command, slug, anchor] = arguments.as_slice() else {
-        return Err("usage: api providers repoint <slug> <anchor>".into());
-    };
-    if command != "repoint" {
-        return Err(format!("unknown providers command: {command}").into());
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match arguments.as_slice() {
+        ["repoint", slug, anchor] => repoint_provider(pool, &slug.parse()?, anchor).await,
+        ["revoke", slug] => revoke_provider(pool, &slug.parse()?).await,
+        _ => Err("usage: api providers repoint <slug> <anchor> | revoke <slug>".into()),
     }
-    let slug: ProviderSlug = slug.parse()?;
-    let former = repoint(pool, &slug, anchor).await?;
+}
+
+async fn repoint_provider(
+    pool: &PgPool,
+    slug: &ProviderSlug,
+    anchor: &str,
+) -> Result<(), Box<dyn Error>> {
+    let former = repoint(pool, slug, anchor).await?;
     println!("{}: {former} -> {anchor}", slug.as_str());
+    Ok(())
+}
+
+async fn revoke_provider(pool: &PgPool, slug: &ProviderSlug) -> Result<(), Box<dyn Error>> {
+    let revoked = session::revoke_provider(pool, slug)
+        .await?
+        .ok_or_else(|| format!("{}: no provider has this slug", slug.as_str()))?;
+    println!("{}: {revoked} sessions revoked", slug.as_str());
     Ok(())
 }
 
