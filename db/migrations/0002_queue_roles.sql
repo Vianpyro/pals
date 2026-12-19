@@ -30,5 +30,5 @@ GRANT SELECT, INSERT, UPDATE (state, finished_at) ON jobs TO api;
 
 -- API: finds the account of a person who signs in, or creates it
 GRANT SELECT, INSERT ON accounts, identities TO api;
-GRANT SELECT, INSERT ON identity_providers TO api;
+GRANT SELECT, INSERT, UPDATE (retired_at) ON identity_providers TO api;
 GRANT UPDATE (name, email) ON identities TO api;

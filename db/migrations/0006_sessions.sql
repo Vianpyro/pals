@@ -20,7 +20,8 @@ CREATE VIEW live_sessions AS
     SELECT s.token_hash, i.account
     FROM sessions s
     JOIN identities i USING (provider, subject)
-    WHERE s.expires_at > now();
+    JOIN identity_providers p ON p.slug = s.provider
+    WHERE s.expires_at > now() AND p.retired_at IS NULL;
 
 GRANT SELECT, INSERT, DELETE ON sessions TO api;
 GRANT SELECT ON live_sessions TO api;

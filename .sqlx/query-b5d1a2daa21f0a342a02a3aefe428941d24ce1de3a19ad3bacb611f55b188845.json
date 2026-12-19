@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE identity_providers AS pinned SET retired_at = NULL\n            FROM (SELECT slug, retired_at FROM identity_providers WHERE slug = $1 FOR UPDATE) AS former\n            WHERE pinned.slug = former.slug\n            RETURNING former.retired_at IS NOT NULL AS \"retired!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "retired!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b5d1a2daa21f0a342a02a3aefe428941d24ce1de3a19ad3bacb611f55b188845"
+}

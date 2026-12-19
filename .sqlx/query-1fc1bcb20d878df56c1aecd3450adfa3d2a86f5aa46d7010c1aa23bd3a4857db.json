@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH retired AS (\n                UPDATE identity_providers SET retired_at = now()\n                WHERE retired_at IS NULL AND NOT slug = ANY($1::text[])\n                RETURNING slug\n            ), revoked AS (\n                DELETE FROM sessions s USING retired r WHERE s.provider = r.slug RETURNING s.provider\n            )\n            SELECT\n                r.slug::text AS \"slug!\",\n                (SELECT count(*) FROM revoked v WHERE v.provider = r.slug) AS \"sessions!\"\n            FROM retired r\n            ORDER BY r.slug\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slug!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "sessions!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "1fc1bcb20d878df56c1aecd3450adfa3d2a86f5aa46d7010c1aa23bd3a4857db"
+}

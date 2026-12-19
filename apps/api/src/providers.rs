@@ -172,6 +172,7 @@ pub(super) enum PinError {
         pinned: String,
         configured: ProviderSlug,
     },
+    Retired(ProviderSlug),
     Database(sqlx::Error),
 }
 
@@ -195,6 +196,11 @@ impl fmt::Display for PinError {
                 f,
                 "{anchor} is named {pinned}, not {}; renaming a provider would split its accounts",
                 configured.as_str()
+            ),
+            Self::Retired(slug) => write!(
+                f,
+                "{slug} was retired when identity.toml stopped declaring it; to bring it back, run `api providers reinstate {slug}`",
+                slug = slug.as_str()
             ),
             Self::Database(error) => write!(f, "pinning the identity providers: {error}"),
         }
@@ -228,15 +234,92 @@ impl fmt::Display for RepointError {
 
 impl Error for RepointError {}
 
+#[derive(Debug)]
+pub(super) enum ReinstateError {
+    Unknown(ProviderSlug),
+    NotRetired(ProviderSlug),
+    Database(sqlx::Error),
+}
+
+impl fmt::Display for ReinstateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unknown(slug) => write!(f, "no provider named {}", slug.as_str()),
+            Self::NotRetired(slug) => write!(f, "{} is not retired", slug.as_str()),
+            Self::Database(error) => write!(f, "reinstating the provider: {error}"),
+        }
+    }
+}
+
+impl Error for ReinstateError {}
+
+impl From<sqlx::Error> for ReinstateError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+/// A provider identity.toml stopped declaring, with the sessions that ended with it
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Retired {
+    pub(super) slug: String,
+    pub(super) sessions: i64,
+}
+
 /// Records each provider's slug the first time, then refuses any other meaning for it
-pub(super) async fn pin(pool: &PgPool, providers: &Providers) -> Result<(), PinError> {
+pub(super) async fn pin(pool: &PgPool, providers: &Providers) -> Result<Vec<Retired>, PinError> {
+    let mut declared = Vec::new();
     if let Some(directory) = &providers.ldap {
         pin_one(pool, directory.slug(), Protocol::Ldap, &directory.anchor()).await?;
+        declared.push(directory.slug().as_str());
     }
     for provider in &providers.oidc {
         pin_one(pool, provider.slug(), Protocol::Oidc, &provider.anchor()).await?;
+        declared.push(provider.slug().as_str());
     }
-    Ok(())
+    Ok(retire(pool, &declared).await?)
+}
+
+// One statement, so a provider is never retired with its sessions left behind
+async fn retire(pool: &PgPool, declared: &[&str]) -> sqlx::Result<Vec<Retired>> {
+    sqlx::query_as!(
+        Retired,
+        r#"
+            WITH retired AS (
+                UPDATE identity_providers SET retired_at = now()
+                WHERE retired_at IS NULL AND NOT slug = ANY($1::text[])
+                RETURNING slug
+            ), revoked AS (
+                DELETE FROM sessions s USING retired r WHERE s.provider = r.slug RETURNING s.provider
+            )
+            SELECT
+                r.slug::text AS "slug!",
+                (SELECT count(*) FROM revoked v WHERE v.provider = r.slug) AS "sessions!"
+            FROM retired r
+            ORDER BY r.slug
+        "#,
+        declared as &[&str]
+    )
+    .fetch_all(pool).await
+}
+
+/// Lets a retired provider be declared again
+pub(super) async fn reinstate(pool: &PgPool, slug: &ProviderSlug) -> Result<(), ReinstateError> {
+    let retired = sqlx::query_scalar!(
+        r#"
+            UPDATE identity_providers AS pinned SET retired_at = NULL
+            FROM (SELECT slug, retired_at FROM identity_providers WHERE slug = $1 FOR UPDATE) AS former
+            WHERE pinned.slug = former.slug
+            RETURNING former.retired_at IS NOT NULL AS "retired!"
+        "#,
+        slug.as_str()
+    )
+    .fetch_optional(pool).await?;
+    match retired {
+        None => Err(ReinstateError::Unknown(slug.clone())),
+        Some(false) => Err(ReinstateError::NotRetired(slug.clone())),
+        Some(true) => Ok(()),
+    }
 }
 
 async fn pin_one(
@@ -257,7 +340,8 @@ async fn pin_one(
 
     let pins = sqlx::query!(
         r#"
-            SELECT slug::text AS "slug!", anchor FROM identity_providers
+            SELECT slug::text AS "slug!", anchor, retired_at IS NOT NULL AS "retired!"
+            FROM identity_providers
             WHERE slug = $1 OR (protocol = $2 AND anchor = $3)
         "#,
         slug.as_str(),
@@ -281,6 +365,9 @@ async fn pin_one(
                 pinned: pin.anchor,
                 configured: anchor.to_owned(),
             });
+        }
+        if pin.retired {
+            return Err(PinError::Retired(slug.clone()));
         }
     }
     Ok(())
@@ -323,6 +410,7 @@ mod tests {
     use super::*;
     use crate::accounts::{AccountPolicy, Admission, EmailTrust};
     use crate::fixtures::ANCHOR;
+    use crate::session;
     use sqlx::PgPool;
 
     fn fixture(name: &str) -> String {
@@ -661,5 +749,92 @@ mod tests {
             .unwrap();
         let error = repoint(&pool, &slug("ets"), ANCHOR).await.unwrap_err();
         assert!(matches!(error, RepointError::Taken(_)), "{error}");
+    }
+
+    fn nothing() -> Providers {
+        crate::fixtures::ldap_only(None)
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn undeclared_provider_is_retired(pool: PgPool) {
+        let token = crate::fixtures::token(&pool, "alice").await;
+        let api = crate::fixtures::as_api(&pool).await;
+        let retired = pin(&api, &nothing()).await.unwrap();
+        let expected = Retired {
+            slug: "dev".into(),
+            sessions: 1,
+        };
+        assert_eq!(retired, [expected]);
+        assert_eq!(session::account(&api, &token).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn retiring_is_done_once(pool: PgPool) {
+        pin(&pool, &dev()).await.unwrap();
+        pin(&pool, &nothing()).await.unwrap();
+        assert!(pin(&pool, &nothing()).await.unwrap().is_empty());
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn retired_provider_opens_nothing(pool: PgPool) {
+        crate::fixtures::account(&pool, "alice").await;
+        pin(&pool, &nothing()).await.unwrap();
+        let api = crate::fixtures::as_api(&pool).await;
+        let key = crate::fixtures::key("alice");
+        assert!(session::open(&api, &key).await.is_err());
+    }
+
+    // A session opened while another instance retires its provider
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn retired_session_is_refused(pool: PgPool) {
+        let token = crate::fixtures::token(&pool, "alice").await;
+        sqlx::query("UPDATE identity_providers SET retired_at = now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let api = crate::fixtures::as_api(&pool).await;
+        assert_eq!(session::account(&api, &token).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn retired_provider_is_refused(pool: PgPool) {
+        pin(&pool, &dev()).await.unwrap();
+        pin(&pool, &nothing()).await.unwrap();
+        let error = pin(&pool, &dev()).await.unwrap_err();
+        assert!(matches!(error, PinError::Retired(_)), "{error}");
+        assert!(
+            error.to_string().contains("api providers reinstate dev"),
+            "{error}"
+        );
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn reinstated_provider_pins_again(pool: PgPool) {
+        let token = crate::fixtures::token(&pool, "alice").await;
+        pin(&pool, &nothing()).await.unwrap();
+        reinstate(&pool, &slug("dev")).await.unwrap();
+        pin(&pool, &dev()).await.unwrap();
+        assert_eq!(session::account(&pool, &token).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn reinstate_needs_known_slug(pool: PgPool) {
+        let error = reinstate(&pool, &slug("dev")).await.unwrap_err();
+        assert!(matches!(error, ReinstateError::Unknown(_)), "{error}");
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn reinstate_needs_retired(pool: PgPool) {
+        pin(&pool, &dev()).await.unwrap();
+        let error = reinstate(&pool, &slug("dev")).await.unwrap_err();
+        assert!(matches!(error, ReinstateError::NotRetired(_)), "{error}");
     }
 }

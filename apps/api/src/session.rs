@@ -25,14 +25,20 @@ pub(super) async fn open(pool: &PgPool, identity: &IdentityKey) -> Result<String
     let token = format!("{:032x}", u128::from_ne_bytes(random));
 
     // Only the token's hash is stored, so the table or a backup of it opens no session
-    sqlx::query!(
-        "INSERT INTO sessions (token_hash, provider, subject) VALUES (sha256($1), $2, $3)",
+    let opened = sqlx::query!(
+        r#"
+            INSERT INTO sessions (token_hash, provider, subject)
+            SELECT sha256($1), slug, $3 FROM identity_providers WHERE slug = $2 AND retired_at IS NULL
+        "#,
         token.as_bytes(),
         identity.provider.as_str(),
         identity.subject.as_str()
     )
     .execute(pool)
     .await?;
+    if opened.rows_affected() == 0 {
+        return Err(format!("{} is retired", identity.provider.as_str()).into());
+    }
     Ok(token)
 }
 

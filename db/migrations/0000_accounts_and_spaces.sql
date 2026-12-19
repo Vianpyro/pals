@@ -17,6 +17,7 @@ CREATE TABLE identity_providers (
     slug identifier PRIMARY KEY,
     protocol identity_protocol NOT NULL,
     anchor text NOT NULL CHECK (anchor <> ''),
+    retired_at timestamptz,
 
     UNIQUE (slug, protocol),
     UNIQUE (protocol, anchor)

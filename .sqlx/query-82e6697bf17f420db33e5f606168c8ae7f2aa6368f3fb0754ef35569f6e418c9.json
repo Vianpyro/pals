@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO sessions (token_hash, provider, subject)\n            SELECT sha256($1), slug, $3 FROM identity_providers WHERE slug = $2 AND retired_at IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "82e6697bf17f420db33e5f606168c8ae7f2aa6368f3fb0754ef35569f6e418c9"
+}

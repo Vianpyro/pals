@@ -28,7 +28,7 @@ use gate::{ActivityKey, ExerciseKey};
 use kind::JobKind;
 use notify::Changed;
 use oidc::{OidcError, OidcProvider, ReturnPath};
-use providers::{Providers, pin, repoint};
+use providers::{Providers, pin, reinstate, repoint};
 use serde::Deserialize;
 use session::Session;
 use spaces::{Creation, Offering};
@@ -205,7 +205,11 @@ async fn provider_command(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     match arguments.as_slice() {
         ["repoint", slug, anchor] => repoint_provider(pool, &slug.parse()?, anchor).await,
         ["revoke", slug] => revoke_provider(pool, &slug.parse()?).await,
-        _ => Err("usage: api providers repoint <slug> <anchor> | revoke <slug>".into()),
+        ["reinstate", slug] => reinstate_provider(pool, &slug.parse()?).await,
+        _ => Err(
+            "usage: api providers repoint <slug> <anchor> | revoke <slug> | reinstate <slug>"
+                .into(),
+        ),
     }
 }
 
@@ -227,11 +231,22 @@ async fn revoke_provider(pool: &PgPool, slug: &ProviderSlug) -> Result<(), Box<d
     Ok(())
 }
 
+async fn reinstate_provider(pool: &PgPool, slug: &ProviderSlug) -> Result<(), Box<dyn Error>> {
+    reinstate(pool, slug).await?;
+    println!("{}: reinstated", slug.as_str());
+    Ok(())
+}
+
 /// The host's providers, each pinned to what it names before anything uses its slug
 async fn providers(pool: &PgPool) -> Result<Providers, Box<dyn Error>> {
     let config = env::var("IDENTITY_CONFIG")?;
     let providers = Providers::load(path::Path::new(&config))?;
-    pin(pool, &providers).await?;
+    for retired in pin(pool, &providers).await? {
+        eprintln!(
+            "api: retired provider {}, {} sessions revoked",
+            retired.slug, retired.sessions
+        );
+    }
     Ok(providers)
 }
 
