@@ -12,14 +12,19 @@ use futures_util::{Stream, StreamExt, stream};
 use sqlx::PgPool;
 use tokio::{sync::broadcast, time};
 
-use super::{builds, cases, notify::Changed, runs, session::Account};
+use super::{
+    builds, cases,
+    notify::Changed,
+    runs,
+    session::{self, Session},
+};
 
 const LIFETIME: Duration = Duration::from_secs(5 * 60);
 // Nginx would hold the events back to fill its buffer (ADR-0008)
 const UNBUFFERED: (HeaderName, &str) = (HeaderName::from_static("x-accel-buffering"), "no");
 
 pub(super) async fn events(
-    Account(author): Account,
+    session: Session,
     State(pool): State<PgPool>,
     State(changes): State<broadcast::Sender<Changed>>,
 ) -> Result<
@@ -31,10 +36,19 @@ pub(super) async fn events(
 > {
     // Subscribe before the snapshot so a change made while it is read still arrives
     let changes = changes.subscribe();
+    let Session {
+        account: author,
+        token,
+    } = session;
     let snapshot = snapshot(&pool, author).await?;
 
+    let sessions = pool.clone();
     let updates = received(changes)
         .filter(move |change| future::ready(change.author() == author))
+        .take_while(move |_| {
+            let (pool, token) = (sessions.clone(), token.clone());
+            async move { live(&pool, &token, author).await }
+        })
         .filter_map(move |change| {
             let pool = pool.clone();
             async move { update(&pool, change).await }
@@ -64,6 +78,10 @@ async fn snapshot(
         .chain(builds.into_iter().map(build_event))
         .chain(cases.into_iter().map(case_event))
         .collect())
+}
+
+async fn live(pool: &PgPool, token: &str, author: AccountId) -> bool {
+    matches!(session::account(pool, token).await, Ok(Some(account)) if account == author)
 }
 
 async fn update(pool: &PgPool, change: Changed) -> Option<Result<Event, axum::Error>> {

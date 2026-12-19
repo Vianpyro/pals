@@ -807,6 +807,19 @@ mod tests {
             self.next_event().await.map(|(_, data)| data)
         }
 
+        async fn ended(&mut self) -> bool {
+            use futures_util::StreamExt;
+            loop {
+                match tokio::time::timeout(std::time::Duration::from_secs(2), self.body.next())
+                    .await
+                {
+                    Ok(None) => return true,
+                    Ok(Some(_)) => continue,
+                    Err(_) => return false,
+                }
+            }
+        }
+
         async fn next_of(&mut self, wanted: &str) -> Option<String> {
             loop {
                 let (name, data) = self.next_event().await?;
@@ -2694,6 +2707,23 @@ mod tests {
             }
         };
         assert!(next.contains(&second.to_string()), "{next}");
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn events_end_once_revoked(pool: PgPool) {
+        let (_, mut events) = Events::open(&pool, &signed_in(&pool).await).await;
+        listening(&pool).await;
+
+        sqlx::query("DELETE FROM sessions")
+            .execute(&pool)
+            .await
+            .unwrap();
+        enqueue(&pool).await;
+        assert!(events.ended().await);
     }
 
     #[sqlx::test(
