@@ -100,7 +100,7 @@ pub(super) async fn choose_theme(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{directory::Directory, fixtures::account, notify, session};
+    use crate::{directory::Directory, notify, session};
     use axum::{
         body::{self, Body},
         http::{Method, Request},
@@ -126,9 +126,7 @@ mod tests {
             .uri(path)
             .header(header::CONTENT_TYPE, "application/json");
         if let Some(person) = who {
-            let token = session::open(pool, account(pool, person).await)
-                .await
-                .unwrap();
+            let token = crate::fixtures::token(pool, person).await;
             request = request.header(header::COOKIE, format!("{}={token}", session::COOKIE));
         }
         let router = crate::app(

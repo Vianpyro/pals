@@ -9,7 +9,7 @@ use axum::{
 use contracts::AccountId;
 use sqlx::PgPool;
 
-use super::AppState;
+use super::{AppState, accounts::IdentityKey};
 
 pub(super) const COOKIE: &str = "__Host-session";
 
@@ -19,16 +19,17 @@ pub(super) fn cookie(token: &str) -> String {
 }
 
 // The token is 128 bits from the system's CSPRNG, written as 32 hexadecimal digits
-pub(super) async fn open(pool: &PgPool, account: AccountId) -> Result<String, Box<dyn Error>> {
+pub(super) async fn open(pool: &PgPool, identity: &IdentityKey) -> Result<String, Box<dyn Error>> {
     let mut random = [0; 16];
     getrandom::fill(&mut random)?;
     let token = format!("{:032x}", u128::from_ne_bytes(random));
 
     // Only the token's hash is stored, so the table or a backup of it opens no session
     sqlx::query!(
-        "INSERT INTO sessions (token_hash, account) VALUES (sha256($1), $2)",
+        "INSERT INTO sessions (token_hash, provider, subject) VALUES (sha256($1), $2, $3)",
         token.as_bytes(),
-        account.uuid()
+        identity.provider.as_str(),
+        identity.subject.as_str()
     )
     .execute(pool)
     .await?;
@@ -68,7 +69,7 @@ pub(super) fn read_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a 
 
 pub(super) async fn account(pool: &PgPool, token: &str) -> sqlx::Result<Option<AccountId>> {
     let account = sqlx::query_scalar!(
-        "SELECT account FROM sessions WHERE token_hash = sha256($1) AND expires_at > now()",
+        r#"SELECT account AS "account!" FROM live_sessions WHERE token_hash = sha256($1)"#,
         token.as_bytes(),
     )
     .fetch_optional(pool)
@@ -122,17 +123,20 @@ impl FromRequestParts<AppState> for Account {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures;
+    use crate::{
+        accounts::IdentityKey,
+        fixtures::{self, key},
+    };
+    use contracts::Subject;
 
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn purge_keeps_live_sessions(pool: PgPool) {
         let student = fixtures::account(&pool, "etudiant1").await;
-        let live = open(&pool, student).await.unwrap();
+        let live = open(&pool, &key("etudiant1")).await.unwrap();
         sqlx::query(
-            "INSERT INTO sessions (token_hash, account, opened_at, expires_at) VALUES (sha256('old'), $1, now() - interval '13 hours', now() - interval '1 hour')",
+            "INSERT INTO sessions (token_hash, provider, subject, opened_at, expires_at) VALUES (sha256('old'), 'dev', 'etudiant1', now() - interval '13 hours', now() - interval '1 hour')",
         )
-        .bind(student.uuid())
         .execute(&pool)
         .await
         .unwrap();
@@ -141,38 +145,56 @@ mod tests {
         assert_eq!(account(&pool, &live).await.unwrap(), Some(student));
     }
 
-    #[sqlx::test(
-        migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("spaces"))
-    )]
+    #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn session_is_found_by_its_token(pool: PgPool) {
         let student = fixtures::account(&pool, "etudiant1").await;
-        let token = open(&pool, student).await.unwrap();
+        let api = fixtures::as_api(&pool).await;
+        let token = open(&api, &key("etudiant1")).await.unwrap();
+        assert_eq!(account(&api, &token).await.unwrap(), Some(student));
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn session_reads_its_identity(pool: PgPool) {
+        let student = fixtures::account(&pool, "etudiant1").await;
+        sqlx::query("INSERT INTO identity_providers VALUES ('dex', 'oidc', 'https://dex.invalid')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO identities (provider, protocol, subject, account) VALUES ('dex', 'oidc', 'Cg1', $1)")
+            .bind(student.uuid())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let dex = IdentityKey {
+            provider: "dex".parse().unwrap(),
+            subject: Subject::Oidc("Cg1".parse().unwrap()),
+        };
+        let token = open(&pool, &dex).await.unwrap();
         assert_eq!(account(&pool, &token).await.unwrap(), Some(student));
     }
 
-    #[sqlx::test(
-        migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("spaces"))
-    )]
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn unknown_identity_opens_nothing(pool: PgPool) {
+        fixtures::provider(&pool).await;
+        assert!(open(&pool, &key("nobody")).await.is_err());
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn unknown_token_has_no_session(pool: PgPool) {
-        let student = fixtures::account(&pool, "etudiant1").await;
-        open(&pool, student).await.unwrap();
+        fixtures::token(&pool, "etudiant1").await;
         let account = account(&pool, &"0".repeat(32)).await.unwrap();
         assert_eq!(account, None);
     }
 
-    #[sqlx::test(
-        migrations = "../../db/migrations",
-        fixtures(path = "../../../db/fixtures", scripts("spaces"))
-    )]
+    #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn each_session_has_its_own_token(pool: PgPool) {
-        let student = fixtures::account(&pool, "etudiant1").await;
-        let first = open(&pool, student).await.unwrap();
-        let second = open(&pool, student).await.unwrap();
+        let first = fixtures::token(&pool, "etudiant1").await;
+        let second = fixtures::token(&pool, "etudiant1").await;
         assert_ne!(first, second);
         assert_eq!(first.len(), 32);
     }
@@ -180,8 +202,7 @@ mod tests {
     #[sqlx::test(migrations = "../../db/migrations")]
     #[ignore = "needs PostgreSQL"]
     async fn deleted_account_has_no_session(pool: PgPool) {
-        let student = fixtures::account(&pool, "etudiant1").await;
-        let token = open(&pool, student).await.unwrap();
+        let token = fixtures::token(&pool, "etudiant1").await;
         sqlx::query("DELETE FROM accounts")
             .execute(&pool)
             .await

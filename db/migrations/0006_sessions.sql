@@ -1,17 +1,29 @@
--- Session opened by an LDAP sign-in (ADR-0017)
--- Only the token's hash is stored, so reading this table or a backup of it opens no session
+-- Session opened by a sign-in at an identity provider (ADR-0017, ADR-0057)
+-- Only the token hash is stored, so reading this table or a backup of it opens no session
 
 CREATE TABLE sessions (
     token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
-    account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
+    -- The identity that signed in, so revoking a provider ends only the sessions it opened
+    provider identifier NOT NULL,
+    subject text NOT NULL,
     opened_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL DEFAULT now() + interval '12 hours',
 
+    FOREIGN KEY (provider, subject) REFERENCES identities ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT sessions_expire_after_opening CHECK (expires_at > opened_at)
 );
 
--- API: opens, checks and closes sessions
+CREATE INDEX sessions_identity ON sessions (provider, subject);
+
+-- What a token opens now, the one definition every reader of a session goes through
+CREATE VIEW live_sessions AS
+    SELECT s.token_hash, i.account
+    FROM sessions s
+    JOIN identities i USING (provider, subject)
+    WHERE s.expires_at > now();
+
 GRANT SELECT, INSERT, DELETE ON sessions TO api;
+GRANT SELECT ON live_sessions TO api;
 
 -- LDAP sign-ins that may count against the directory's lockout (ADR-0057)
 CREATE TABLE sign_in_failures (

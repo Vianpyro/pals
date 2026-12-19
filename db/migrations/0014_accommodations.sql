@@ -22,9 +22,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 BEGIN ATOMIC
     SELECT a.extra_numerator, a.extra_denominator, extract(epoch FROM a.extra_fixed)::bigint, extract(epoch FROM a.start_shift)::bigint
     FROM public.accommodations a
-    JOIN public.sessions s ON s.account = a.account
+    JOIN public.live_sessions s ON s.account = a.account
     WHERE s.token_hash = session_accommodation.token_hash
-        AND s.expires_at > now()
         AND a.space = session_accommodation.space;
 END;
 

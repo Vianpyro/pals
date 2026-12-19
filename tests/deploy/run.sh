@@ -78,7 +78,7 @@ printf 'provider,subject,email,role\nlocal,etudiant1,,student\n' > "$work/roster
 ansible-playbook -i inventory/local enroll.yml -e space=log200-a26 -e "roster=$work/roster.csv"
 docker exec pals-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 pals -c "
   INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL);
-  INSERT INTO sessions (token_hash, account) SELECT sha256('deploy-test'::bytea), account FROM identities WHERE subject = 'etudiant1';"
+  INSERT INTO sessions (token_hash, provider, subject) SELECT sha256('deploy-test'::bytea), provider, subject FROM identities WHERE subject = 'etudiant1';"
 
 echo "Submitting through nginx"
 api() { docker exec pals-test-web curl -sfk -H 'cookie: __Host-session=deploy-test' "$@"; }

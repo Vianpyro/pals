@@ -95,10 +95,7 @@ pub(super) async fn windows(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        fixtures,
-        session::{self, Session},
-    };
+    use crate::{fixtures, session::Session};
     use content::{ExtraTime, Sitting};
     use std::{
         assert_matches,
@@ -172,7 +169,7 @@ mod tests {
         let space = "log200".parse().unwrap();
         let sum = "sum".parse().unwrap();
         let account = fixtures::account(pool, student).await;
-        let token = session::open(pool, account).await.unwrap();
+        let token = fixtures::token(pool, student).await;
         read(pool, &Session { account, token }, &space, &sum)
             .await
             .unwrap()

@@ -319,7 +319,7 @@ pub(super) async fn erase(
         r#"
             SELECT
                 (SELECT count(*) FROM identities WHERE account = $1) AS "identities!",
-                (SELECT count(*) FROM sessions WHERE account = $1) AS "sessions!",
+                (SELECT count(*) FROM sessions JOIN identities USING (provider, subject) WHERE account = $1) AS "sessions!",
                 (SELECT count(*) FROM drafts WHERE author = $1) AS "drafts!",
                 (SELECT count(*) FROM jobs WHERE author = $1) AS "runs!"
         "#,
@@ -732,7 +732,10 @@ mod tests {
         let mut counts = Vec::new();
         for (table, column) in [
             ("identities", "account"),
-            ("sessions", "account"),
+            (
+                "sessions JOIN identities USING (provider, subject)",
+                "account",
+            ),
             ("drafts", "author"),
             ("jobs", "author"),
             ("group_members", "account"),
@@ -792,7 +795,7 @@ mod tests {
     async fn erase_cascades(pool: PgPool) {
         let alice = account(&pool, "alice").await;
         let bob = account(&pool, "bob").await;
-        crate::session::open(&pool, alice).await.unwrap();
+        crate::session::open(&pool, &key("alice")).await.unwrap();
         sqlx::query("INSERT INTO groups VALUES ('log200', 'g01')")
             .execute(&pool)
             .await

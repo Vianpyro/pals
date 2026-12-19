@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                (SELECT count(*) FROM identities WHERE account = $1) AS \"identities!\",\n                (SELECT count(*) FROM sessions WHERE account = $1) AS \"sessions!\",\n                (SELECT count(*) FROM drafts WHERE author = $1) AS \"drafts!\",\n                (SELECT count(*) FROM jobs WHERE author = $1) AS \"runs!\"\n        ",
+  "query": "\n            SELECT\n                (SELECT count(*) FROM identities WHERE account = $1) AS \"identities!\",\n                (SELECT count(*) FROM sessions JOIN identities USING (provider, subject) WHERE account = $1) AS \"sessions!\",\n                (SELECT count(*) FROM drafts WHERE author = $1) AS \"drafts!\",\n                (SELECT count(*) FROM jobs WHERE author = $1) AS \"runs!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -40,5 +40,5 @@
       null
     ]
   },
-  "hash": "42ea4ffb1c7609609028a4b4198609392d0723ede5df2a0a6cd73e8ab195f59c"
+  "hash": "5f68840358596f6ad9e819a817723aa2fcf4c9101a01771f1800378c14d47a3c"
 }

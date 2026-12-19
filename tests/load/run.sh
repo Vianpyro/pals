@@ -78,8 +78,8 @@ sql "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log20
 # The space opens only to the accounts on its roster (ADR-0012). Not seq -f %g, which writes 1e+06
 { echo provider,subject,email,role; seq "$students" | sed "s/.*/dev,student&,,student/"; } |
   DATABASE_URL=$database "$bin/api" enroll log200-a26 >/dev/null
-sql "INSERT INTO sessions (token_hash, account)
-     SELECT sha256(('load-' || i)::bytea), account FROM generate_series(1, $students) i
+sql "INSERT INTO sessions (token_hash, provider, subject)
+     SELECT sha256(('load-' || i)::bytea), provider, subject FROM generate_series(1, $students) i
      JOIN identities ON subject = 'student' || i"
 
 DATABASE_URL=$database COURSES="$work/courses" "$bin/api" &

@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use accounts::{Admission, Erasure, Refusal, VerifiedIdentity};
+use accounts::{Admission, Erasure, IdentityKey, Refusal, VerifiedIdentity};
 use axum::{
     Json, Router,
     extract::{ConnectInfo, FromRef, Path, Query, State},
@@ -337,7 +337,9 @@ async fn sign_in(
             Refusal::NotEnrolled => Rejection::Status(StatusCode::FORBIDDEN),
             Refusal::Database(error) => failed(error),
         })?;
-    let (token, theme) = open_session(&pool, account).await.map_err(failed)?;
+    let (token, theme) = open_session(&pool, account, &identity.key)
+        .await
+        .map_err(failed)?;
     let cookies = [
         (header::SET_COOKIE, session::cookie(&token)),
         (header::SET_COOKIE, preferences::cookie(theme)),
@@ -481,7 +483,7 @@ async fn oidc_callback(
             return back_to_sign_in(OidcError::Unavailable);
         }
     };
-    match open_session(&pool, account).await {
+    match open_session(&pool, account, &identity.key).await {
         Ok((token, theme)) => {
             let headers = [
                 (header::LOCATION, return_to.as_str().to_owned()),
@@ -521,9 +523,10 @@ async fn admit(
 async fn open_session(
     pool: &PgPool,
     account: AccountId,
+    identity: &IdentityKey,
 ) -> Result<(String, preferences::Theme), Box<dyn Error>> {
     let theme = preferences::theme(pool, account).await?;
-    Ok((session::open(pool, account).await?, theme))
+    Ok((session::open(pool, identity).await?, theme))
 }
 
 async fn sign_out(
@@ -808,8 +811,7 @@ mod tests {
     }
 
     async fn signed_in_without_role(pool: &PgPool, student: &str) -> String {
-        let student = account(pool, student).await;
-        let token = session::open(pool, student).await.unwrap();
+        let token = crate::fixtures::token(pool, student).await;
         format!("{}={token}", session::COOKIE)
     }
 
@@ -2428,11 +2430,7 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn owner_needs_no_role(pool: PgPool) {
-        let owner: Uuid = sqlx::query_scalar("SELECT owner FROM spaces WHERE id = 'log200'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        let token = session::open(&pool, owner.into()).await.unwrap();
+        let token = crate::fixtures::owner_token(&pool).await;
         let cookie = format!("{}={token}", session::COOKIE);
         let courses = open_sum(&pool, "role-owner").await;
         assert_eq!(

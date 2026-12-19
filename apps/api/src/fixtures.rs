@@ -11,6 +11,7 @@ use super::{
     accounts::{self, IdentityKey},
     directory::Directory,
     providers::Providers,
+    session,
 };
 
 // The dev container's directory, as identity.toml pins it
@@ -42,6 +43,24 @@ pub(super) async fn account(pool: &PgPool, id: &str) -> AccountId {
     accounts::find_or_create(&mut connection, &key(id))
         .await
         .unwrap()
+}
+
+pub(super) async fn token(pool: &PgPool, id: &str) -> String {
+    account(pool, id).await;
+    session::open(pool, &key(id)).await.unwrap()
+}
+
+// The owner of the spaces fixture, signed in through the dev directory
+pub(super) async fn owner_token(pool: &PgPool) -> String {
+    provider(pool).await;
+    sqlx::query(
+        "INSERT INTO identities (provider, protocol, subject, account) SELECT $1, 'ldap', 'owner', owner FROM spaces WHERE id = 'log200'",
+    )
+    .bind(PROVIDER)
+    .execute(pool)
+    .await
+    .unwrap();
+    session::open(pool, &key("owner")).await.unwrap()
 }
 
 pub(super) fn providers() -> Providers {

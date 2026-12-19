@@ -56,7 +56,11 @@ pub(super) async fn capabilities(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{directory::Directory, fixtures::account, notify, session};
+    use crate::{
+        directory::Directory,
+        fixtures::{self, account},
+        notify, session,
+    };
     use axum::{
         body::{self, Body},
         http::{Request, header},
@@ -64,8 +68,7 @@ mod tests {
     use std::path::PathBuf;
     use tower::ServiceExt;
 
-    async fn held(pool: &PgPool, account: AccountId) -> (StatusCode, String) {
-        let token = session::open(pool, account).await.unwrap();
+    async fn held(pool: &PgPool, token: &str) -> (StatusCode, String) {
         let request = Request::get("/spaces/log200/capabilities")
             .header(header::COOKIE, format!("{}={token}", session::COOKIE))
             .body(Body::empty())
@@ -84,16 +87,14 @@ mod tests {
         (status, String::from_utf8(body.to_vec()).unwrap())
     }
 
-    async fn member(pool: &PgPool, space: &str, person: &str, role: &str) -> AccountId {
-        let person = account(pool, person).await;
+    async fn member(pool: &PgPool, space: &str, person: &str, role: &str) {
         sqlx::query("INSERT INTO member_roles VALUES ($1, $2, $3)")
             .bind(space)
-            .bind(person.uuid())
+            .bind(account(pool, person).await.uuid())
             .bind(role)
             .execute(pool)
             .await
             .unwrap();
-        person
     }
 
     #[sqlx::test(
@@ -102,9 +103,9 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn member_holds_its_roles(pool: PgPool) {
-        let tina = member(&pool, "log200", "tina", "ta").await;
+        member(&pool, "log200", "tina", "ta").await;
         assert_eq!(
-            held(&pool, tina).await,
+            held(&pool, &fixtures::token(&pool, "tina").await).await,
             (StatusCode::OK, r#"["run","view_results"]"#.to_owned())
         );
     }
@@ -115,12 +116,8 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn owner_holds_every_capability(pool: PgPool) {
-        let owner: uuid::Uuid = sqlx::query_scalar("SELECT owner FROM spaces WHERE id = 'log200'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
         assert_eq!(
-            held(&pool, owner.into()).await,
+            held(&pool, &fixtures::owner_token(&pool).await).await,
             (
                 StatusCode::OK,
                 [
@@ -139,7 +136,8 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn role_elsewhere_holds_nothing(pool: PgPool) {
-        let alice = member(&pool, "log121", "alice", "student").await;
-        assert_eq!(held(&pool, alice).await, (StatusCode::OK, "[]".to_owned()));
+        member(&pool, "log121", "alice", "student").await;
+        let token = fixtures::token(&pool, "alice").await;
+        assert_eq!(held(&pool, &token).await, (StatusCode::OK, "[]".to_owned()));
     }
 }

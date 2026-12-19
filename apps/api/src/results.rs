@@ -442,9 +442,7 @@ mod tests {
     }
 
     async fn get(pool: &PgPool, courses: PathBuf, person: &str, uri: &str) -> Response {
-        let token = session::open(pool, account(pool, person).await)
-            .await
-            .unwrap();
+        let token = crate::fixtures::token(pool, person).await;
         let request = Request::get(uri)
             .header(header::COOKIE, format!("{}={token}", session::COOKIE))
             .body(Body::empty())
