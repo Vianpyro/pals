@@ -1,6 +1,6 @@
 //! Test fixtures shared by the API's modules
 
-use std::{env, fs, path::Path};
+use std::{env, path::Path};
 
 use reqwest::{header, redirect::Policy};
 
@@ -11,7 +11,7 @@ use super::{
     accounts::{self, IdentityKey},
     directory::Directory,
     providers::Providers,
-    session,
+    session, tls,
 };
 
 // The dev container's directory, as identity.toml pins it
@@ -91,9 +91,9 @@ pub(super) fn ldap_only(directory: Option<Directory>) -> Providers {
 
 // Plays a student's browser at the dev container's Dex, through its login form and back with a code
 pub(super) async fn signed_in_at_dex(authorize: &str) -> (String, String) {
-    let ca = reqwest::Certificate::from_pem(&fs::read("/tls/ldap-ca.crt").unwrap()).unwrap();
+    let ca = tls::pinned(Path::new("/tls/ldap-ca.crt")).unwrap();
     let browser = reqwest::Client::builder()
-        .add_root_certificate(ca)
+        .use_preconfigured_tls(ca)
         .redirect(Policy::custom(|attempt| {
             if attempt.url().host_str() == Some("localhost") {
                 attempt.stop()

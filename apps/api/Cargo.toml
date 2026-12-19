@@ -13,13 +13,14 @@ contracts.workspace = true
 futures-util = "0.3.34"
 getrandom = "0.4.3"
 ldap3 = { version = "0.12.1", default-features = false, features = [
-    "tls-rustls-ring",
+    "tls-rustls-aws-lc-rs",
 ] }
 rustls = { version = "0.23.46", default-features = false, features = [
-    "ring",
+    "aws_lc_rs",
     "std",
     "tls12",
 ] }
+rustls-native-certs = "0.8.5"
 serde = { version = "1.0.229", features = ["derive"] }
 toml = { version = "1.2.1", default-features = false, features = [
     "parse",
@@ -35,7 +36,7 @@ tokio = { version = "1.53.2", features = [
 ] }
 uuid = { version = "1.27.0", features = ["serde"] }
 openidconnect = { version = "4.0.1", default-features = false, features = ["reqwest"] }
-reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-native-roots"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-no-provider"] }
 
 [lints]
 workspace = true

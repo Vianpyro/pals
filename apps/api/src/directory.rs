@@ -1,20 +1,12 @@
 //! Sign-in by an LDAP bind against the institution's directory over LDAPS only (ADR-0017)
 
-use std::{
-    num::NonZeroU32,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+use std::{num::NonZeroU32, path::PathBuf, sync::Arc, time::Duration};
 
 use contracts::{LdapSubject, ProviderLabel, ProviderSlug, SignInProvider, Subject};
 use ldap3::{
     Ldap, LdapConnAsync, LdapConnSettings, LdapError, ResultEntry, Scope, SearchEntry, ldap_escape,
 };
-use rustls::{
-    ClientConfig, RootCertStore,
-    pki_types::{CertificateDer, pem::PemObject},
-};
+use rustls::ClientConfig;
 use serde::Deserialize;
 use tokio::time;
 
@@ -22,6 +14,7 @@ use super::{
     accounts::{AccountPolicy, Admission, EmailTrust, IdentityKey, Profile, VerifiedIdentity},
     budget::Budget,
     providers::{ConfigError, read_secret},
+    tls,
 };
 
 // Covers the whole sign-in, so a silent directory refuses it instead of holding the request
@@ -82,7 +75,7 @@ impl Directory {
     pub(super) fn new(config: LdapConfig) -> Result<Self, ConfigError> {
         Ok(Self {
             url: ldaps(config.url)?,
-            tls: pinned(&config.ca_file)?,
+            tls: Arc::new(tls::pinned(&config.ca_file)?),
             bind_password: read_secret(&config.bind_password_file)?,
             slug: config.slug,
             label: config.label,
@@ -130,9 +123,7 @@ impl Directory {
 
     #[cfg(test)]
     pub(super) fn unreachable() -> Directory {
-        let tls = ClientConfig::builder()
-            .with_root_certificates(RootCertStore::empty())
-            .with_no_client_auth();
+        let tls = tls::client(rustls::RootCertStore::empty()).unwrap();
         Directory {
             slug: "dev".parse().unwrap(),
             label: "Dev".parse().unwrap(),
@@ -219,31 +210,6 @@ fn ldaps(url: String) -> Result<String, ConfigError> {
     Ok(url)
 }
 
-fn pinned(ca_file: &Path) -> Result<Arc<ClientConfig>, ConfigError> {
-    let refused = |error: String| ConfigError::Certificate {
-        path: ca_file.to_owned(),
-        error,
-    };
-    let mut roots = RootCertStore::empty();
-    let certificates =
-        CertificateDer::pem_file_iter(ca_file).map_err(|error| refused(error.to_string()))?;
-    for certificate in certificates {
-        let certificate = certificate.map_err(|error| refused(error.to_string()))?;
-        roots
-            .add(certificate)
-            .map_err(|error| refused(error.to_string()))?;
-    }
-    if roots.is_empty() {
-        return Err(refused("no certificate".to_string()));
-    }
-
-    let config = ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-
-    Ok(Arc::new(config))
-}
-
 fn password_verdict(rc: u32) -> Result<(), SignInError> {
     match rc {
         SUCCESS => Ok(()),
@@ -303,22 +269,6 @@ mod tests {
     fn ldaps_url_is_kept() {
         let url = "ldaps://ldap:6360".to_string();
         assert_eq!(ldaps(url.clone()).unwrap(), url);
-    }
-
-    #[test]
-    fn ca_file_is_read() {
-        assert!(pinned(Path::new(&unrelated_ca())).is_ok());
-    }
-
-    #[test]
-    fn file_without_ca_is_refused() {
-        let manifest = format!("{}/Cargo.toml", env!("CARGO_MANIFEST_DIR"));
-        assert!(pinned(Path::new(&manifest)).is_err());
-    }
-
-    #[test]
-    fn missing_ca_file_is_refused() {
-        assert!(pinned(Path::new("/nonexistent/ca.pem")).is_err());
     }
 
     #[tokio::test]
@@ -392,7 +342,7 @@ mod tests {
     #[ignore = "needs LDAP"]
     async fn other_ca_is_unavailable() {
         let directory = Directory {
-            tls: pinned(Path::new(&unrelated_ca())).unwrap(),
+            tls: Arc::new(tls::pinned(std::path::Path::new(&unrelated_ca())).unwrap()),
             ..local()
         };
         assert_eq!(

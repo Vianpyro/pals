@@ -61,6 +61,7 @@ mod schedule;
 mod session;
 mod sittings;
 mod spaces;
+mod tls;
 
 static MIGRATOR: Migrator = sqlx::migrate!("../../db/migrations");
 

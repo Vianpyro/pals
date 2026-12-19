@@ -1,7 +1,6 @@
 //! Sign-in through an OpenID provider: the authorization code flow with PKCE and a nonce (ADR-0057)
 
 use std::{
-    fs,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -22,6 +21,7 @@ use tokio::sync::RwLock;
 use super::{
     accounts::{AccountPolicy, Admission, EmailTrust, IdentityKey, Profile, VerifiedIdentity},
     providers::{ConfigError, read_secret},
+    tls,
 };
 
 // Discovery is fetched again daily; keys at most once a minute, when a token names an unknown one
@@ -403,26 +403,15 @@ impl OidcProvider {
 
 // Never follows a redirect, because a provider answering with one could send the API anywhere
 fn http(ca_file: Option<PathBuf>) -> Result<reqwest::Client, ConfigError> {
-    let builder = reqwest::Client::builder()
+    let tls = match ca_file {
+        None => tls::native()?,
+        Some(path) => tls::pinned(&path)?,
+    };
+    reqwest::Client::builder()
+        .use_preconfigured_tls(tls)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(TIMEOUT)
-        .https_only(true);
-    let builder = match ca_file {
-        None => builder,
-        Some(path) => {
-            let refused = |error: String| ConfigError::Certificate {
-                path: path.clone(),
-                error,
-            };
-            let pem = fs::read(&path).map_err(|error| refused(error.to_string()))?;
-            let certificate =
-                reqwest::Certificate::from_pem(&pem).map_err(|error| refused(error.to_string()))?;
-            builder
-                .tls_built_in_root_certs(false)
-                .add_root_certificate(certificate)
-        }
-    };
-    builder
+        .https_only(true)
         .build()
         .map_err(|error| ConfigError::Http(error.to_string()))
 }
