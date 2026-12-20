@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+    import type { Access } from "@pals/contracts/Access";
     import type { Draft } from "@pals/contracts/Draft";
     import type { Run } from "@pals/contracts/Run";
     import type { VisibleCase } from "@pals/contracts/VisibleCase";
@@ -20,6 +21,7 @@
     import CodeField from "./lib/CodeField.svelte";
     import Divider from "./lib/Divider.svelte";
     import FocusToggle from "./lib/FocusToggle.svelte";
+    import Icon from "./lib/Icon.svelte";
     import Markdown from "./lib/Markdown.svelte";
     import RowList from "./lib/RowList.svelte";
     import SplitPane from "./lib/SplitPane.svelte";
@@ -41,6 +43,7 @@
         cases,
         streaming,
         activity,
+        access,
         id,
         title,
         statement,
@@ -58,6 +61,8 @@
         streaming: boolean;
         /** The activity the exercise is read through (ADR-0044) */
         activity: string;
+        /** Read only once the activity has closed and leaves it to be read (ADR-0044) */
+        access: Access;
         id: string;
         title: string;
         statement: string;
@@ -79,7 +84,7 @@
     let sending = $state(false);
     let draftState = $state<SaveState>({ kind: "blank" });
     let saver: Autosave | undefined;
-    let form: HTMLFormElement;
+    let form = $state<HTMLFormElement>();
 
     let layout = $state<Layout>(START);
     let tab = $state<Tab>("latest");
@@ -127,7 +132,8 @@
         // Without the server's copy, start from revision 0 so a save over the one it holds shows both (ADR-0038)
         const start: Draft = outcome.ok ? outcome.value : { revision: 0, work: null };
         if (start.work) draftState = { kind: "saved" };
-        saver = new Autosave(start, (write) => saveDraft(space, activity, id, write), showDraftState);
+        // Nothing is typed in a closed activity, so nothing is saved
+        if (access === "write") saver = new Autosave(start, (write) => saveDraft(space, activity, id, write), showDraftState);
         source = sourceOf(start.work);
     }
 
@@ -203,26 +209,45 @@
         <div class="work" class:alone={hasFocus(layout, "code")} class:split={layout.kind === "split"}>
             <div class="halves {drawerOf(layout)}" bind:this={halves} style:--split={split.current}>
                 <div class="code" class:aside={hasFocus(layout, "results")}>
-                    <form bind:this={form} onsubmit={send}>
-                        <CodeField
-                            {t}
-                            label={t("exercise.source", { language: LANGUAGE })}
-                            language={LANGUAGE}
-                            describedBy="draft-state"
-                            bind:source
-                            onedit={(typed) => saver?.edit(codeWork(typed))}
-                            onsubmit={() => form.requestSubmit()}
-                        >
-                            {#snippet tools()}<FocusToggle {t} pane="code" bind:layout />{/snippet}
-                        </CodeField>
-                        {#if draftProblem}<Alert text={draftProblem} />{/if}
-                        <div class="actions">
-                            <Button variant="primary" type="submit">{t("exercise.submit")}</Button>
-                            <span class="shortcut" aria-hidden="true"><kbd>{MODIFIER}</kbd> <kbd>{t("exercise.enterKey")}</kbd></span>
-                            <p id="draft-state">{source === null ? "" : saveText(t, draftState)}</p>
-                        </div>
-                        {#if refusal}<Alert text={refusal} />{/if}
-                    </form>
+                    {#if access === "read"}
+                        <!-- Code that is only shown is a code block, never a read-only editor (DESIGN.md) -->
+                        <section class="kept" aria-labelledby="kept-code">
+                            <div class="bar">
+                                <span id="kept-code" class="name">{t("exercise.source", { language: LANGUAGE })}</span>
+                                <FocusToggle {t} pane="code" bind:layout />
+                            </div>
+                            <p class="notice"><Icon name="eye" />{t("exercise.readOnly")}</p>
+                            {#if source === null}
+                                <div class="reading" aria-busy="true"></div>
+                            {:else if source}
+                                <CodeBlock text={source} language={LANGUAGE} />
+                            {:else}
+                                <p class="none">{t("exercise.noCode")}</p>
+                            {/if}
+                            {#if draftProblem}<Alert text={draftProblem} />{/if}
+                        </section>
+                    {:else}
+                        <form bind:this={form} onsubmit={send}>
+                            <CodeField
+                                {t}
+                                label={t("exercise.source", { language: LANGUAGE })}
+                                language={LANGUAGE}
+                                describedBy="draft-state"
+                                bind:source
+                                onedit={(typed) => saver?.edit(codeWork(typed))}
+                                onsubmit={() => form?.requestSubmit()}
+                            >
+                                {#snippet tools()}<FocusToggle {t} pane="code" bind:layout />{/snippet}
+                            </CodeField>
+                            {#if draftProblem}<Alert text={draftProblem} />{/if}
+                            <div class="actions">
+                                <Button variant="primary" type="submit">{t("exercise.submit")}</Button>
+                                <span class="shortcut" aria-hidden="true"><kbd>{MODIFIER}</kbd> <kbd>{t("exercise.enterKey")}</kbd></span>
+                                <p id="draft-state">{source === null ? "" : saveText(t, draftState)}</p>
+                            </div>
+                            {#if refusal}<Alert text={refusal} />{/if}
+                        </form>
+                    {/if}
 
                     {#if draftState.kind === "conflict"}
                         <!-- Both versions shown, nothing replaced until the student chooses (ADR-0038) -->
@@ -313,6 +338,7 @@
     .halves,
     .code,
     form,
+    .kept,
     .conflict {
         display: flex;
         flex-direction: column;
@@ -328,8 +354,45 @@
     }
 
     form,
+    .kept,
     .conflict {
         gap: var(--space-2);
+    }
+
+    /* As the editor's heading, so the code stays where the student left it */
+    .bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: var(--space-3);
+    }
+
+    .name {
+        margin-inline-end: auto;
+        font-weight: var(--weight-medium);
+    }
+
+    .notice {
+        display: flex;
+        gap: var(--space-2);
+        margin: 0;
+        color: var(--text-2);
+    }
+
+    .notice :global(.icon) {
+        flex: none;
+        margin-top: calc((1lh - var(--size-icon)) / 2);
+    }
+
+    .kept {
+        --code-height: clamp(14lh, 45dvh, 36lh);
+    }
+
+    .reading {
+        height: var(--code-height);
+        border: var(--border-width) solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
     }
 
     h2 {
@@ -434,8 +497,20 @@
         .code,
         .halves > :global(.open),
         form,
+        .kept,
         .conflict {
             flex: 1 1 0;
+            min-height: 0;
+        }
+
+        /* The code fills what the editor would */
+        .kept {
+            --code-height: none;
+        }
+
+        .kept > :global(pre),
+        .reading {
+            flex: 1;
             min-height: 0;
         }
 

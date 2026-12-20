@@ -2381,12 +2381,28 @@ mod tests {
             (
                 StatusCode::OK,
                 concat!(
-                    r#"[{"id":"product","title":"Produit","open":false,"opens_at":null,"closes_at":null},"#,
-                    r#"{"id":"sum","title":"Somme","open":true,"opens_at":"2000-01-01T00:00:00Z","closes_at":null}]"#
+                    r#"[{"id":"product","title":"Produit","open":false,"access":null,"opens_at":null,"closes_at":null},"#,
+                    r#"{"id":"sum","title":"Somme","open":true,"access":"write","opens_at":"2000-01-01T00:00:00Z","closes_at":null}]"#
                 )
                 .to_string()
             )
         );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn catalog_tells_read_only(pool: PgPool) {
+        schedule_sum(&pool, "-2 hours", Some("-1 hour")).await;
+        let courses = published_courses("catalog-read-only");
+        let activity = courses.join("log200/releases/abc123/activities/sum.toml");
+        fs::write(activity, format!("after_close = \"read-only\"\n{PRACTICE}")).unwrap();
+        let router = app(pool.clone(), Directory::unreachable(), courses);
+        let (status, body) = fetch(router, &signed_in(&pool).await, "/spaces/log200/activities").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains(r#""open":false,"access":"read""#), "{body}");
     }
 
     #[sqlx::test(

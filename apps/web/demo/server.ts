@@ -132,8 +132,8 @@ export function createServer(
                 const { id, title } = content.quiz;
                 const ago = (days: number) => new Date(now() - days * DAY_MS).toISOString();
                 return ok([
-                    ...content.activities.map((activity) => ({ id: activity.id, title: activity.title, open: true, opens_at: null, closes_at: null })),
-                    { id, title, open: false, opens_at: ago(2), closes_at: ago(1) },
+                    ...content.activities.map((activity) => ({ id: activity.id, title: activity.title, open: true, access: "write" as const, opens_at: null, closes_at: null })),
+                    { id, title, open: false, access: null, opens_at: ago(2), closes_at: ago(1) },
                 ]);
             }),
 

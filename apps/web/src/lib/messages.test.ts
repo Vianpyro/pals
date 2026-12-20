@@ -1,3 +1,4 @@
+import type { Access } from "@pals/contracts/Access";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Translate } from "./i18n.ts";
@@ -76,17 +77,34 @@ test("a draft is saved, being saved, or not saved whatever the reason", () => {
 const at = "2026-01-01T09:00:00Z";
 const now = new Date("2026-01-01T08:00:00Z");
 
-const entry = (open: boolean, opens_at: string | null, closes_at: string | null) => ({ id: "sum", title: "Somme", open, opens_at, closes_at });
+const before = "2025-01-01T00:00:00Z";
+
+const entry = (access: Access | null, open: boolean, opens_at: string | null, closes_at: string | null) => ({
+    id: "sum",
+    title: "Somme",
+    open,
+    access,
+    opens_at,
+    closes_at,
+});
 
 test("an open activity knows when it closes, if it ever does", () => {
-    assert.deepEqual(availability(entry(true, null, at), now), { kind: "open", until: new Date(at) });
-    assert.deepEqual(availability(entry(true, null, null), now), { kind: "open", until: null });
+    assert.deepEqual(availability(entry("write", true, null, at), now), { kind: "open", until: new Date(at) });
+    assert.deepEqual(availability(entry("write", true, null, null), now), { kind: "open", until: null });
+});
+
+test("an activity left open after its close tells no end", () => {
+    assert.deepEqual(availability(entry("write", false, before, before), now), { kind: "open", until: null });
+});
+
+test("a closed activity may still be read", () => {
+    assert.deepEqual(availability(entry("read", false, before, before), now), { kind: "readOnly" });
 });
 
 test("a locked activity is upcoming, closed, or not scheduled", () => {
-    assert.deepEqual(availability(entry(false, at, null), now), { kind: "upcoming", opens: new Date(at) });
-    assert.deepEqual(availability(entry(false, "2025-01-01T00:00:00Z", null), now), { kind: "closed" });
-    assert.deepEqual(availability(entry(false, null, null), now), { kind: "unscheduled" });
+    assert.deepEqual(availability(entry(null, false, at, null), now), { kind: "upcoming", opens: new Date(at) });
+    assert.deepEqual(availability(entry(null, false, before, null), now), { kind: "closed" });
+    assert.deepEqual(availability(entry(null, false, null, null), now), { kind: "unscheduled" });
 });
 
 test("only an absent answer or a server fault may pass on its own", () => {

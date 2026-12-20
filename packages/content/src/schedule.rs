@@ -416,9 +416,4 @@ mod tests {
             None
         );
     }
-
-    #[test]
-    fn write_includes_read() {
-        assert!(Access::Write > Access::Read);
-    }
 }

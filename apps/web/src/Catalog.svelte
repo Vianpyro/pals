@@ -27,6 +27,7 @@
 
     const BADGES = {
         open: { family: "success", icon: "lock-open", label: "catalog.open" },
+        readOnly: { family: "info", icon: "eye", label: "catalog.readOnly" },
         upcoming: { family: "info", icon: "clock", label: "catalog.upcoming" },
         closed: { family: "info", icon: "lock", label: "catalog.closed" },
         unscheduled: { family: "info", icon: "calendar-off", label: "catalog.notScheduled" },
@@ -48,7 +49,7 @@
             {#snippet row(entry)}
                 {@const state = availability(entry, now)}
                 {@const badge = BADGES[state.kind]}
-                <button type="button" class="main" disabled={!entry.open} onclick={() => onOpen(entry)}>
+                <button type="button" class="main" disabled={entry.access === null} onclick={() => onOpen(entry)}>
                     {entry.title}
                 </button>
                 <span class="meta">

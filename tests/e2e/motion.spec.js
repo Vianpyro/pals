@@ -53,7 +53,7 @@ test("a short list's items enter one after another", async ({ page }) => {
     await SCREENS.catalog(page);
     await expect
         .poll(() => page.evaluate(() => window.motion.filter(({ property }) => property === "transform")))
-        .toEqual(Array(4).fill({ element: expect.stringMatching(/^li/), property: "transform", ms: FADE_MS }));
+        .toEqual(Array(5).fill({ element: expect.stringMatching(/^li/), property: "transform", ms: FADE_MS }));
 });
 
 test.describe("with reduced motion", () => {

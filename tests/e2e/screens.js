@@ -13,7 +13,7 @@ const VHOME = { slug: "vhome", label: "VHome" };
 // As long as a real title, because it has to fit a phone's header and catalog
 const TITLE = "Laboratoire 3 : somme de deux entiers relatifs";
 const NAME = "Additionner deux entiers relatifs";
-const SUM = { id: "sum", title: TITLE, open: true, opens_at: null, closes_at: null };
+const SUM = { id: "sum", title: TITLE, open: true, access: "write", opens_at: null, closes_at: null };
 const CASES = [
     { title: "Deux entiers positifs", input: "3 5\n", expected: "8\n" },
     { title: "Deux entiers négatifs", input: "-3 -5\n", expected: "-8\n" },
@@ -46,6 +46,8 @@ int somme(int a, int b)
 | \`printf("%d\\n", somme(3, 5));\` | \`8\` |
 | \`printf("%d\\n", somme(-3, -5) || 0);\` | \`-8\`, le signe **compris** |
 `;
+
+export const KEPT = "a, b = map(int, input().split())\nprint(a + b)\n";
 
 const run = (id, status) => ({ id, kind: "check", enqueued_at: "2026-09-14T13:30:00Z", ...status });
 const output = (position, verdict, actual) => ({ run: "latest", position, kind: "output", verdict, actual, truncated: false });
@@ -191,9 +193,10 @@ export const SCREENS = {
         await answer(page, "**/api/spaces/log200-a26/capabilities", ["view_results"]);
         await answer(page, CATALOG, [
             SUM,
-            { id: "quiz", title: "Quiz 1", open: false, opens_at: "2099-01-15T14:00:00Z", closes_at: "2099-01-15T16:00:00Z" },
-            { id: "lab", title: "Laboratoire 1", open: false, opens_at: "2026-01-15T14:00:00Z", closes_at: "2026-01-15T16:00:00Z" },
-            { id: "exam", title: "Examen final", open: false, opens_at: null, closes_at: null },
+            { id: "quiz", title: "Quiz 1", open: false, access: null, opens_at: "2099-01-15T14:00:00Z", closes_at: "2099-01-15T16:00:00Z" },
+            { id: "lab", title: "Laboratoire 1", open: false, access: "read", opens_at: "2026-01-15T14:00:00Z", closes_at: "2026-01-15T16:00:00Z" },
+            { id: "lab2", title: "Laboratoire 2", open: false, access: null, opens_at: "2026-01-22T14:00:00Z", closes_at: "2026-01-22T16:00:00Z" },
+            { id: "exam", title: "Examen final", open: false, access: null, opens_at: null, closes_at: null },
         ]);
         await page.goto("/");
         await expect(page.getByRole("button", { name: `Résultats de ${TITLE}` })).toBeVisible();
@@ -226,6 +229,15 @@ export const SCREENS = {
         await openSum(page);
         await expect(page.getByRole("table")).toBeVisible();
         await expect(page.getByLabel("Code Python")).toBeVisible();
+    },
+    "exercise-read-only": async (page) => {
+        await fakeApi(page);
+        await answer(page, CATALOG, [{ ...SUM, open: false, access: "read", opens_at: "2026-01-15T14:00:00Z", closes_at: "2026-01-15T16:00:00Z" }]);
+        await answer(page, DRAFT, { revision: 3, work: { type: "code", language_pack: "python", files: [{ path: "main.py", source: KEPT }] } });
+        await answer(page, `${EXERCISE}/submissions`, [run("latest", { state: "done", passed: true })]);
+        await tell(page, [["run", run("latest", { state: "done", passed: true })]]);
+        await openSum(page);
+        await expect(page.getByText("print(a + b)")).toBeVisible();
     },
     "exercise-search": async (page) => {
         await SCREENS.exercise(page);

@@ -3,6 +3,7 @@
 //! The types the API exchanges with the web interface also have a TypeScript twin in `bindings/`,
 //! written by `cargo test -p contracts` (ts-rs). CI fails when the committed ones differ.
 
+mod access;
 mod account;
 mod build;
 mod capability;

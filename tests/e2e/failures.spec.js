@@ -30,7 +30,7 @@ test("an unreachable server is explained, and the course read again once it answ
     await expect(page.getByRole("alert")).toHaveText("Serveur injoignable.");
 
     await page.unroute(CATALOG);
-    await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }] }));
+    await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", title: "Somme", open: true, access: "write", opens_at: null, closes_at: null }] }));
     await page.getByRole("button", { name: "Réessayer" }).click();
     await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Somme" })).toBeVisible();
 });
@@ -67,7 +67,7 @@ test("a submission the server took shows its state, even with no history to read
 
 test("a screen slow to come shows its frame, and gives way to a later choice", async ({ page }) => {
     await page.route("**/api/**", (route) => route.fulfill({ status: 401 }));
-    await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }] }));
+    await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", title: "Somme", open: true, access: "write", opens_at: null, closes_at: null }] }));
     let answer;
     const held = new Promise((resolve) => (answer = resolve));
     await page.route(`${CATALOG}/sum`, async (route) => {

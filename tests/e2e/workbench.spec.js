@@ -1,6 +1,6 @@
 // The exercise fills the window. Its panes scroll rather than the page, and each can take all the room
 import { expect, expectAccessible, openHistory, test, verdict } from "./fixtures.js";
-import { DRAFT, EXERCISE, openSumWithFakeApi, SCREENS } from "./screens.js";
+import { DRAFT, EXERCISE, KEPT, openSumWithFakeApi, SCREENS } from "./screens.js";
 
 const editor = (page) => page.getByLabel("Code Python");
 const statement = (page) => page.getByRole("region", { name: "Additionner deux entiers relatifs" });
@@ -189,4 +189,16 @@ test("what is typed survives a pane taking all the room", async ({ page }) => {
     await expect(editor(page)).toHaveText("print(1)");
     await editor(page).press("ControlOrMeta+z");
     await expect(editor(page)).not.toHaveText("print(1)");
+});
+
+test("a closed activity shows the code it kept and sends nothing", async ({ page }) => {
+    const sent = [];
+    page.on("request", (request) => request.method() !== "GET" && sent.push(request.url()));
+    await SCREENS["exercise-read-only"](page);
+    await expect(page.getByText("Cette activité est fermée.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Code Python" })).toContainText(KEPT.trim().split("\n")[0]);
+    await expect(submit(page)).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Code Python" })).toHaveCount(0);
+    await expect(verdict(page)).toHaveText("Réussi : tous les tests passent.");
+    expect(sent).toEqual([]);
 });

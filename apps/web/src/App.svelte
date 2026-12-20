@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { Access } from "@pals/contracts/Access";
     import type { CatalogEntry } from "@pals/contracts/CatalogEntry";
     import type { ExerciseEntry } from "@pals/contracts/ExerciseEntry";
     import type { Identity } from "@pals/contracts/Identity";
@@ -41,7 +42,8 @@
     // shortcut: one space picked by the URL, until the API lists a student's spaces (ADR-0012)
     const space = new URLSearchParams(location.search).get("space") ?? "log200-a26";
 
-    type Opened = { id: string; title: string; exercises: ExerciseEntry[] };
+    // Never null: the catalog opens only what the student may at least read
+    type Opened = { id: string; title: string; access: Access; exercises: ExerciseEntry[] };
     // An exercise and a results table are never open together
     type Screen =
         | { kind: "catalog" }
@@ -223,13 +225,16 @@
         if (request === asked) move(screen);
     }
 
-    const openActivity = (entry: CatalogEntry) =>
-        open(
+    function openActivity(entry: CatalogEntry) {
+        const { access } = entry;
+        if (access === null) return;
+        return open(
             "rows",
             () => exercises(space, entry.id),
             { 403: "activity.notOpen", 404: "activity.notFound" },
-            (list) => ({ kind: "activity", activity: { id: entry.id, title: entry.title, exercises: list } }),
+            (list) => ({ kind: "activity", activity: { id: entry.id, title: entry.title, access, exercises: list } }),
         );
+    }
 
     const openResults = (entry: CatalogEntry) =>
         open(
@@ -358,6 +363,7 @@
                             {cases}
                             {streaming}
                             activity={screen.activity.id}
+                            access={screen.activity.access}
                             id={screen.exercise.id}
                             title={screen.exercise.title}
                             statement={screen.statement}

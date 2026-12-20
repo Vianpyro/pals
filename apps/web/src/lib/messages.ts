@@ -121,16 +121,19 @@ export function saveText(t: Translate, state: SaveState): string {
     }
 }
 
-/** The note beside an activity in the catalog. Whether it is open is the server's call (ADR-0020). */
+/** The note beside an activity in the catalog. What the student may do is the server's call (ADR-0020, ADR-0044). */
 export type Availability =
     | { kind: "open"; until: Date | null }
+    | { kind: "readOnly" }
     | { kind: "upcoming"; opens: Date }
     | { kind: "closed" }
     | { kind: "unscheduled" };
 
 /** Where an activity stands at `now`, shown in the catalog as a badge with its date beside it */
 export function availability(entry: CatalogEntry, now: Date): Availability {
-    if (entry.open) return { kind: "open", until: entry.closes_at ? new Date(entry.closes_at) : null };
+    // An activity left open after its close has no end left to tell
+    if (entry.access === "write") return { kind: "open", until: entry.open && entry.closes_at ? new Date(entry.closes_at) : null };
+    if (entry.access === "read") return { kind: "readOnly" };
     if (!entry.opens_at) return { kind: "unscheduled" };
     const opens = new Date(entry.opens_at);
     return opens > now ? { kind: "upcoming", opens } : { kind: "closed" };

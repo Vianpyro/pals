@@ -79,7 +79,7 @@ fn closed(id: &Id) -> io::Error {
 mod tests {
     use super::*;
     use crate::{
-        Access, PUBLIC_MANIFEST, Window,
+        PUBLIC_MANIFEST, Window,
         fixtures::{ACTIVITY, course_with_activity, student},
     };
     use std::{

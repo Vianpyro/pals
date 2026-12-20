@@ -133,7 +133,7 @@ test("the session survives a reload", async () => {
 test("lists the space's open activities and its closed quiz, their exercises and statements", async () => {
     const { api } = await signedIn();
     const [practised, closed, ...others] = value(await api.catalog(SPACE));
-    assert.deepEqual(practised, { id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null });
+    assert.deepEqual(practised, { id: "sum", title: "Somme", open: true, access: "write", opens_at: null, closes_at: null });
     assert.equal(closed.open, false);
     assert.ok(Date.parse(closed.closes_at ?? "") < noon);
     assert.deepEqual(others, []);

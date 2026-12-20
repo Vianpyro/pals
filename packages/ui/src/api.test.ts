@@ -28,7 +28,7 @@ function serve(response: Response | "unreachable"): Sent[] {
 }
 
 test("reads a space's catalog, its identifier kept inside one path segment", async () => {
-    const entries = [{ id: "sum", title: "Somme", open: true, opens_at: null, closes_at: null }];
+    const entries = [{ id: "sum", title: "Somme", open: true, access: "write", opens_at: null, closes_at: null }];
     const sent = serve(Response.json(entries));
     assert.deepEqual(await catalog("log/200"), { ok: true, value: entries });
     assert.equal(sent[0].url, "/api/spaces/log%2F200/activities");
