@@ -1,0 +1,33 @@
+---
+# Lets a retired provider be declared again (ADR-0057). The API retires a provider when api_identity
+# stops declaring it, and then refuses to start while the inventory declares it again. Run this
+# first, then add it back and run site.yml. Its former sessions stay ended. The database owner's
+# password stays in the vault.
+#   ansible-playbook -i inventory/ets reinstate-provider.yml -e provider=<slug>
+
+- name: The database host tells its address, unless the inventory sets pals_address
+  hosts: db
+  gather_facts: true
+  tasks: []
+
+- name: A web VM reinstates the provider
+  hosts: web[0]
+  become: true
+  tasks:
+    - name: Check the provider
+      ansible.builtin.assert:
+        that:
+          - provider is defined
+        fail_msg: "Pass -e provider=<slug>"
+
+    - name: Reinstate the provider
+      ansible.builtin.command:
+        argv: ["{{ pals_bin }}/api", providers, reinstate, "{{ provider }}"]
+      environment:
+        DATABASE_URL: "{{ pals_database_owner_url }}"
+      register: reinstate_result
+      changed_when: true
+
+    - name: Say that the provider is back
+      ansible.builtin.debug:
+        msg: "{{ reinstate_result.stdout }}"

@@ -1,0 +1,33 @@
+---
+# Ends every session of a person's account, whichever of their identities opened it (ADR-0057). The
+# account and its work stay, and the person can sign in again. Prints only the count. The database
+# owner's password stays in the vault.
+#   ansible-playbook -i inventory/ets revoke-account.yml -e person=<provider>:<subject>
+
+- name: The database host tells its address, unless the inventory sets pals_address
+  hosts: db
+  gather_facts: true
+  tasks: []
+
+- name: A web VM revokes the sessions
+  hosts: web[0]
+  become: true
+  tasks:
+    - name: Check the person
+      ansible.builtin.assert:
+        that:
+          - person is defined
+        fail_msg: "Pass -e person=<provider>:<subject>"
+
+    - name: Revoke the account's sessions
+      ansible.builtin.command:
+        argv: ["{{ pals_bin }}/api", accounts, revoke, "{{ person }}"]
+      environment:
+        DATABASE_URL: "{{ pals_database_owner_url }}"
+        IDENTITY_CONFIG: "{{ pals_identity_config }}"
+      register: revoke_result
+      changed_when: true
+
+    - name: Say how many sessions ended
+      ansible.builtin.debug:
+        msg: "{{ revoke_result.stdout }}"

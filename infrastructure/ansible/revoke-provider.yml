@@ -1,0 +1,32 @@
+---
+# Ends every session a provider opened, for instance after a leak at that provider (ADR-0057). The
+# provider stays declared, so people sign in again through it. To remove it, drop it from
+# api_identity and run site.yml instead. The database owner's password stays in the vault.
+#   ansible-playbook -i inventory/ets revoke-provider.yml -e provider=<slug>
+
+- name: The database host tells its address, unless the inventory sets pals_address
+  hosts: db
+  gather_facts: true
+  tasks: []
+
+- name: A web VM revokes the sessions
+  hosts: web[0]
+  become: true
+  tasks:
+    - name: Check the provider
+      ansible.builtin.assert:
+        that:
+          - provider is defined
+        fail_msg: "Pass -e provider=<slug>"
+
+    - name: Revoke the provider's sessions
+      ansible.builtin.command:
+        argv: ["{{ pals_bin }}/api", providers, revoke, "{{ provider }}"]
+      environment:
+        DATABASE_URL: "{{ pals_database_owner_url }}"
+      register: revoke_result
+      changed_when: true
+
+    - name: Say how many sessions ended
+      ansible.builtin.debug:
+        msg: "{{ revoke_result.stdout }}"
