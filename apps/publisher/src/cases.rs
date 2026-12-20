@@ -9,8 +9,13 @@ use content::{
 };
 use contracts::{Id, VisibleCase};
 
+use crate::Failure;
+
 // In the judge's order, so a case's index is its position in a run
-pub fn visible_cases_json(exercise: &Path, suites: &BTreeMap<Id, Suites>) -> io::Result<Vec<u8>> {
+pub fn visible_cases_json(
+    exercise: &Path,
+    suites: &BTreeMap<Id, Suites>,
+) -> Result<Vec<u8>, Failure> {
     let dir = exercise.join("assessment").join(Visibility::Visible.dir());
     let cases = visible_cases(exercise, suites)?
         .into_iter()
@@ -22,11 +27,11 @@ pub fn visible_cases_json(exercise: &Path, suites: &BTreeMap<Id, Suites>) -> io:
                 expected: text(&dir.join(format!("{name}.out")), case.expected)?,
             })
         })
-        .collect::<io::Result<Vec<_>>>()?;
-    serde_json::to_vec(&cases).map_err(io::Error::other)
+        .collect::<Result<Vec<_>, Failure>>()?;
+    Ok(serde_json::to_vec(&cases).map_err(io::Error::other)?)
 }
 
-fn visible_cases(exercise: &Path, suites: &BTreeMap<Id, Suites>) -> io::Result<Vec<Case>> {
+fn visible_cases(exercise: &Path, suites: &BTreeMap<Id, Suites>) -> Result<Vec<Case>, Failure> {
     let assessment = exercise.join("assessment");
     if assessment.join("choice.toml").try_exists()? {
         return Ok(Vec::new());
@@ -49,19 +54,15 @@ fn declares_cases(assessment: &Path) -> io::Result<bool> {
     Ok(visible || hidden)
 }
 
-fn text(file: &Path, bytes: Vec<u8>) -> io::Result<String> {
-    String::from_utf8(bytes).map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("{}: not UTF-8", file.display()),
-        )
-    })
+fn text(file: &Path, bytes: Vec<u8>) -> Result<String, Failure> {
+    String::from_utf8(bytes).map_err(|_| Failure::invalid(file, "not UTF-8"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
+        Failure,
         fixtures::{assert_invalid, temp_dir},
         unit_suites,
     };
@@ -78,7 +79,7 @@ mod tests {
         b"void test_sum(void) {}\n",
     );
 
-    fn published(name: &str, files: Files) -> io::Result<String> {
+    fn published(name: &str, files: Files) -> Result<String, Failure> {
         let exercise = temp_dir(name);
         for (file, bytes) in files {
             let path = exercise.join(file);
@@ -145,7 +146,7 @@ mod tests {
 
     #[test]
     fn binary_case_is_refused() {
-        let error = published(
+        let found = assert_invalid(published(
             "cases-binary",
             &[
                 GRADED,
@@ -156,9 +157,7 @@ mod tests {
                 ("assessment/visible/raw.in", b"1"),
                 ("assessment/visible/raw.out", b"\xff"),
             ],
-        )
-        .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-        assert!(error.to_string().contains("raw.out"), "{error}");
+        ));
+        assert!(found.as_slice()[0].file.ends_with("raw.out"), "{found}");
     }
 }

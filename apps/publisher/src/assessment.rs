@@ -1,15 +1,16 @@
 //! What a release names without showing it: each exercise's manifest and assessment (ADR-0044)
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
 };
 
 use content::MANIFEST;
+use contracts::Id;
 use sha2::{Digest, Sha256};
 
-use crate::{exercises, release::hash_file};
+use crate::{Failure, release::hash_file};
 
 /// Only a digest, so whatever writes a release has no hidden test to leak
 #[derive(Debug, PartialEq, Eq)]
@@ -22,9 +23,12 @@ impl AssessmentDigest {
 }
 
 /// Covers every file of the content that the judge reads
-pub fn assessment_digest(content: &Path) -> io::Result<AssessmentDigest> {
+pub(crate) fn assessment_digest(
+    content: &Path,
+    exercises: &BTreeMap<Id, PathBuf>,
+) -> Result<AssessmentDigest, Failure> {
     let mut files = BTreeSet::new();
-    for exercise in exercises(content)?.into_values() {
+    for exercise in exercises.values() {
         for part in [MANIFEST, "assessment"] {
             add_files(exercise.join(part), &mut files)?;
         }
@@ -39,10 +43,16 @@ pub fn assessment_digest(content: &Path) -> io::Result<AssessmentDigest> {
 }
 
 // Links are refused because their target can change without changing the digest
-fn add_files(path: PathBuf, files: &mut BTreeSet<PathBuf>) -> io::Result<()> {
-    let kind = fs::symlink_metadata(&path)
-        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))?
-        .file_type();
+fn add_files(path: PathBuf, files: &mut BTreeSet<PathBuf>) -> Result<(), Failure> {
+    let kind = match fs::symlink_metadata(&path) {
+        Ok(metadata) => metadata.file_type(),
+        // The projection refuses a missing manifest or assessment, with its place
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            let named = io::Error::new(error.kind(), format!("{}: {error}", path.display()));
+            return Err(named.into());
+        }
+    };
     if kind.is_dir() {
         for entry in fs::read_dir(path)? {
             add_files(entry?.path(), files)?;
@@ -50,10 +60,7 @@ fn add_files(path: PathBuf, files: &mut BTreeSet<PathBuf>) -> io::Result<()> {
     } else if kind.is_file() {
         files.insert(path);
     } else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("{}: not a file or a directory", path.display()),
-        ));
+        return Err(Failure::invalid(&path, "not a file or a directory"));
     }
     Ok(())
 }
@@ -61,14 +68,21 @@ fn add_files(path: PathBuf, files: &mut BTreeSet<PathBuf>) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{assert_invalid, content_with_sum};
+    use crate::{
+        Failure, exercises,
+        fixtures::{assert_invalid, content_with_sum},
+    };
     use content::MANIFEST;
+
+    fn digest(content: &Path) -> Result<AssessmentDigest, Failure> {
+        assessment_digest(content, &exercises(content)?)
+    }
 
     fn changed(name: &str, change: impl FnOnce(&Path)) -> bool {
         let content = content_with_sum(name);
-        let before = assessment_digest(&content).unwrap();
+        let before = digest(&content).unwrap();
         change(&content.join("exercises/sum"));
-        before != assessment_digest(&content).unwrap()
+        before != digest(&content).unwrap()
     }
 
     #[test]
@@ -125,19 +139,9 @@ mod tests {
 
     #[test]
     fn digest_ignores_location() {
-        let here = assessment_digest(&content_with_sum("digest-here")).unwrap();
-        let there = assessment_digest(&content_with_sum("digest-there")).unwrap();
+        let here = digest(&content_with_sum("digest-here")).unwrap();
+        let there = digest(&content_with_sum("digest-there")).unwrap();
         assert_eq!(here, there);
-    }
-
-    #[test]
-    fn missing_manifest_is_named() {
-        let content = content_with_sum("digest-no-manifest");
-        let manifest = content.join("exercises/sum").join(MANIFEST);
-        fs::remove_file(&manifest).unwrap();
-        let error = assessment_digest(&content).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::NotFound);
-        assert!(error.to_string().contains(manifest.to_str().unwrap()));
     }
 
     #[cfg(unix)]
@@ -145,7 +149,8 @@ mod tests {
     fn linked_test_is_refused() {
         let content = content_with_sum("digest-link");
         let link = content.join("exercises/sum/assessment/c");
-        std::os::unix::fs::symlink(std::env::temp_dir(), link).unwrap();
-        assert_invalid(assessment_digest(&content));
+        std::os::unix::fs::symlink(std::env::temp_dir(), &link).unwrap();
+        let found = assert_invalid(digest(&content));
+        assert_eq!(found.as_slice()[0].file, link);
     }
 }

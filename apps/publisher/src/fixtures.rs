@@ -1,6 +1,8 @@
-use std::{assert_matches, fmt, fs, io, path::PathBuf};
+use std::{fmt, fs, path::PathBuf};
 
-use content::MANIFEST;
+use content::{Diagnostics, MANIFEST};
+
+use crate::Failure;
 
 pub(crate) fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("publisher-test-{name}"));
@@ -23,6 +25,9 @@ pub(crate) fn content_with_sum(name: &str) -> PathBuf {
 }
 
 #[track_caller]
-pub(crate) fn assert_invalid<T: fmt::Debug>(result: io::Result<T>) {
-    assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidData);
+pub(crate) fn assert_invalid<T: fmt::Debug>(result: Result<T, Failure>) -> Diagnostics {
+    match result {
+        Err(Failure::Invalid(found)) => found,
+        other => panic!("expected invalid content, got {other:?}"),
+    }
 }

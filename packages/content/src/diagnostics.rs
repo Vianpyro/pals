@@ -33,7 +33,7 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-    pub(crate) fn file(file: &Path, message: impl Into<String>) -> Self {
+    pub fn file(file: &Path, message: impl Into<String>) -> Self {
         Self {
             file: file.to_path_buf(),
             at: None,
@@ -86,6 +86,21 @@ impl Diagnostics {
         } else {
             Err(Self(found))
         }
+    }
+}
+
+impl IntoIterator for Diagnostics {
+    type Item = Diagnostic;
+    type IntoIter = std::vec::IntoIter<Diagnostic>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
+impl Extend<Diagnostic> for Diagnostics {
+    fn extend<T: IntoIterator<Item = Diagnostic>>(&mut self, more: T) {
+        self.0.extend(more);
     }
 }
 
@@ -165,6 +180,16 @@ mod tests {
         assert_eq!(Diagnostics::check(Vec::new()), Ok(()));
         let found = Diagnostics::check(vec![diagnostic(None)]).unwrap_err();
         assert_eq!(found.as_slice(), [diagnostic(None)]);
+    }
+
+    #[test]
+    fn extend_appends_in_order() {
+        let mut found = Diagnostics::from(diagnostic(None));
+        found.extend(Diagnostics::from(diagnostic(Some(position(3, 8)))));
+        assert_eq!(
+            found.into_iter().map(|found| found.at).collect::<Vec<_>>(),
+            [None, Some(position(3, 8))]
+        );
     }
 
     #[test]

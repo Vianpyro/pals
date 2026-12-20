@@ -74,6 +74,6 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" --memory 512m --pids-limit 64 \
             -v "$RUNNER_TEMP/publisher:/publisher:ro" -v "$PWD/content:/content:ro" -v "$RUNNER_TEMP/out:/out" \
-            debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc /publisher /content /out
+            debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc /publisher publish /content /out
           echo "### Published" >> "$GITHUB_STEP_SUMMARY"
           (cd "$RUNNER_TEMP/out" && find . -type f | sort) >> "$GITHUB_STEP_SUMMARY"

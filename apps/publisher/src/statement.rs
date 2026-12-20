@@ -5,33 +5,26 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::Failure;
+
 const FILES: [&str; 3] = ["statement.md", "statement.typ", "statement.tex"];
 
-pub fn statement(exercise: &Path) -> io::Result<PathBuf> {
+pub fn statement(exercise: &Path) -> Result<PathBuf, Failure> {
     let mut found = Vec::new();
     for name in FILES {
         let path = exercise.join(name);
         match fs::symlink_metadata(&path) {
             Ok(metadata) if metadata.is_file() => found.push(path),
-            Ok(_) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("{}: expected a regular file", path.display()),
-                ));
-            }
+            Ok(_) => return Err(Failure::invalid(&path, "expected a regular file")),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
         }
     }
     match <[PathBuf; 1]>::try_from(found) {
         Ok([statement]) => Ok(statement),
-        Err(found) => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!(
-                "{}: expected one of {FILES:?}, found {}",
-                exercise.display(),
-                found.len()
-            ),
+        Err(found) => Err(Failure::invalid(
+            exercise,
+            format!("expected one of {FILES:?}, found {}", found.len()),
         )),
     }
 }

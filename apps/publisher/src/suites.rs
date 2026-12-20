@@ -1,20 +1,22 @@
 //! The unit tests of an exercise, listed so that the judge never parses a test file (ADR-0045)
 
-use std::{collections::BTreeMap, fs, io, path::Path};
+use std::{collections::BTreeMap, fs, io, num::NonZeroUsize, path::Path};
 
-use content::{Suite, Suites, TestName, Visibility};
+use content::{Diagnostic, Position, Suite, Suites, TestName, Visibility};
 use contracts::Id;
 
-/// A test file's tests in declaration order, or why it is refused, with its line
-type Syntax = fn(&str) -> Result<Vec<TestName>, String>;
+use crate::Failure;
+
+/// A test file's tests in declaration order, or the line that refuses it and why
+type Syntax = fn(&str) -> Result<Vec<TestName>, (NonZeroUsize, String)>;
 
 /// Each pack's suites: `assessment/<pack>/visible/`, then `hidden/`, each in file name order
-pub fn unit_suites(exercise: &Path) -> io::Result<BTreeMap<Id, Suites>> {
+pub fn unit_suites(exercise: &Path) -> Result<BTreeMap<Id, Suites>, Failure> {
     let mut packs = BTreeMap::new();
     let entries = match fs::read_dir(exercise.join("assessment")) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(packs),
-        Err(error) => return Err(error),
+        Err(error) => return Err(error.into()),
     };
     for entry in entries {
         let entry = entry?;
@@ -27,11 +29,11 @@ pub fn unit_suites(exercise: &Path) -> io::Result<BTreeMap<Id, Suites>> {
         let pack: Id = name
             .to_str()
             .and_then(|name| name.parse().ok())
-            .ok_or_else(|| invalid(&dir, "expected a pack directory named [a-z0-9-]+"))?;
-        let tests_of =
-            syntax(&pack).ok_or_else(|| invalid(&dir, "no unit-test syntax for this pack"))?;
+            .ok_or_else(|| Failure::invalid(&dir, "expected a pack directory named [a-z0-9-]+"))?;
+        let tests_of = syntax(&pack)
+            .ok_or_else(|| Failure::invalid(&dir, "no unit-test syntax for this pack"))?;
         let suites = Suites::new(pack_suites(&dir, tests_of)?)
-            .map_err(|error| invalid(&dir, &error.to_string()))?;
+            .map_err(|error| Failure::invalid(&dir, error))?;
         packs.insert(pack, suites);
     }
     Ok(packs)
@@ -44,29 +46,29 @@ fn syntax(pack: &Id) -> Option<Syntax> {
     }
 }
 
-fn pack_suites(dir: &Path, tests_of: Syntax) -> io::Result<Vec<Suite>> {
+fn pack_suites(dir: &Path, tests_of: Syntax) -> Result<Vec<Suite>, Failure> {
     let mut suites = Vec::new();
     for visibility in [Visibility::Visible, Visibility::Hidden] {
         let mut files = match fs::read_dir(dir.join(visibility.dir())) {
             Ok(entries) => entries.collect::<io::Result<Vec<_>>>()?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
         };
         files.sort_by_key(fs::DirEntry::file_name);
         for file in files {
             let path = file.path();
             file.file_type()?
                 .is_file()
-                .ok_or_else(|| invalid(&path, "not a test file"))?;
-            let tests =
-                tests_of(&fs::read_to_string(&path)?).map_err(|reason| invalid(&path, &reason))?;
+                .ok_or_else(|| Failure::invalid(&path, "not a test file"))?;
+            let tests = tests_of(&fs::read_to_string(&path)?)
+                .map_err(|(line, reason)| refused_at(&path, line, reason))?;
             let name = file
                 .file_name()
                 .to_str()
                 .and_then(|name| name.parse().ok())
-                .ok_or_else(|| invalid(&path, "not a valid file name"))?;
+                .ok_or_else(|| Failure::invalid(&path, "not a valid file name"))?;
             let suite = Suite::new(visibility, name, tests)
-                .map_err(|error| invalid(&path, &error.to_string()))?;
+                .map_err(|error| Failure::invalid(&path, error))?;
             suites.push(suite);
         }
     }
@@ -74,10 +76,10 @@ fn pack_suites(dir: &Path, tests_of: Syntax) -> io::Result<Vec<Suite>> {
 }
 
 /// Matches `void test_<name>(` at the start of a line, `static` or not, as Unity's generator does
-fn c_tests(source: &str) -> Result<Vec<TestName>, String> {
+fn c_tests(source: &str) -> Result<Vec<TestName>, (NonZeroUsize, String)> {
     let mut tests = Vec::new();
     for (index, line) in source.lines().enumerate() {
-        let at = |reason: &str| format!("line {}: {reason}", index + 1);
+        let at = |reason: &str| (NonZeroUsize::MIN.saturating_add(index), reason.to_owned());
         if line.contains("TEST_IGNORE") {
             return Err(at("an ignored test would be neither passed nor failed"));
         }
@@ -104,10 +106,17 @@ fn c_tests(source: &str) -> Result<Vec<TestName>, String> {
     Ok(tests)
 }
 
-fn invalid(path: &Path, reason: &str) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidData,
-        format!("{}: {reason}", path.display()),
+fn refused_at(file: &Path, line: NonZeroUsize, reason: String) -> Failure {
+    let at = Position {
+        line,
+        column: NonZeroUsize::MIN,
+    };
+    Failure::Invalid(
+        Diagnostic {
+            at: Some(at),
+            ..Diagnostic::file(file, reason)
+        }
+        .into(),
     )
 }
 
@@ -115,7 +124,8 @@ fn invalid(path: &Path, reason: &str) -> io::Error {
 mod tests {
     use super::*;
     use crate::fixtures::{assert_invalid, temp_dir};
-    use std::path::PathBuf;
+    use content::Position;
+    use std::{num::NonZeroUsize, path::PathBuf};
 
     fn exercise_with(name: &str, files: &[(&str, &str)]) -> PathBuf {
         let exercise = temp_dir(name);
@@ -140,10 +150,9 @@ mod tests {
 
     #[track_caller]
     fn assert_refused(exercise: &Path, quoted: &[&str]) {
-        let error = unit_suites(exercise).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidData, "{error}");
+        let found = assert_invalid(unit_suites(exercise));
         for text in quoted {
-            assert!(error.to_string().contains(text), "{error}");
+            assert!(found.to_string().contains(text), "{found}");
         }
     }
 
@@ -194,25 +203,34 @@ mod tests {
 
     #[test]
     fn refusal_names_file_and_line() {
-        for (name, text, line) in [
+        for (name, text) in [
             (
                 "suites-main",
                 "void test_a(void) {}\nint main(void) { return 0; }\n",
-                "line 2",
             ),
             (
                 "suites-ignore",
                 "void test_a(void) {\n    TEST_IGNORE();\n}\n",
-                "line 2",
             ),
             (
                 "suites-name",
                 "void test_a(void) {}\nvoid test_a b(void) {}\n",
-                "line 2",
             ),
         ] {
             let exercise = exercise_with(name, &[("c/visible/test_x.c", text)]);
-            assert_refused(&exercise, &["test_x.c", line]);
+            let found = assert_invalid(unit_suites(&exercise));
+            let [diagnostic] = found.as_slice() else {
+                panic!("{found}");
+            };
+            assert_eq!(
+                diagnostic.file,
+                exercise.join("assessment/c/visible/test_x.c")
+            );
+            let line_two = Position {
+                line: NonZeroUsize::new(2).unwrap(),
+                column: NonZeroUsize::MIN,
+            };
+            assert_eq!(diagnostic.at, Some(line_two));
         }
     }
 

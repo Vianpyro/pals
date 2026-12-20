@@ -7,26 +7,22 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-use crate::{AssessmentDigest, Projection};
+use crate::{Projection, Validated};
 
-pub fn publish(
-    course: &Path,
-    projection: &Projection,
-    assessment: &AssessmentDigest,
-) -> io::Result<PathBuf> {
-    let revision = revision(projection, assessment);
+pub fn publish(course: &Path, validated: &Validated) -> io::Result<PathBuf> {
+    let revision = revision(validated);
     let release = course.join("releases").join(&revision);
     if !release.try_exists()? {
-        write_release(&release, projection)?;
+        write_release(&release, &validated.projection)?;
     }
     point_to(course, &revision)?;
     Ok(release)
 }
 
-fn revision(projection: &Projection, assessment: &AssessmentDigest) -> String {
+fn revision(validated: &Validated) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(assessment.as_bytes());
-    for (path, bytes) in projection {
+    hasher.update(validated.assessment.as_bytes());
+    for (path, bytes) in &validated.projection {
         hash_file(&mut hasher, path, bytes);
     }
     hex::encode(hasher.finalize())
@@ -68,29 +64,24 @@ fn point_to(course: &Path, revision: &str) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::{
-        assessment_digest,
         fixtures::{content_with_sum, temp_dir},
+        validate,
     };
 
-    fn digest_of(name: &str, expected: &str) -> AssessmentDigest {
+    fn validated(name: &str, statement: &str, expected: &str) -> Validated {
         let content = content_with_sum(name);
-        let output = content.join("exercises/sum/assessment/hidden/big.out");
-        fs::write(output, expected).unwrap();
-        assessment_digest(&content).unwrap()
-    }
-
-    fn projection_of(statement: &str) -> Projection {
-        Projection::from([(
-            PathBuf::from("exercises/sum/statement.md"),
-            statement.as_bytes().to_vec(),
-        )])
+        fs::create_dir_all(content.join("activities")).unwrap();
+        let sum = content.join("exercises/sum");
+        fs::write(sum.join("statement.md"), statement).unwrap();
+        fs::write(sum.join("assessment/hidden/big.out"), expected).unwrap();
+        validate(&content).unwrap()
     }
 
     #[test]
     fn pointer_names_the_published_release() {
         let course = temp_dir("release-pointer");
-        let digest = digest_of("release-pointer-tests", "3");
-        let release = publish(&course, &projection_of("# Somme"), &digest).unwrap();
+        let release =
+            publish(&course, &validated("release-pointer-tests", "# Somme", "3")).unwrap();
         assert_eq!(content::Release::active(&course).unwrap().dir(), release);
         assert_eq!(
             fs::read_to_string(release.join("exercises/sum/statement.md")).unwrap(),
@@ -101,9 +92,9 @@ mod tests {
     #[test]
     fn unchanged_content_creates_no_release() {
         let course = temp_dir("release-unchanged");
-        let digest = digest_of("release-unchanged-tests", "3");
-        let first = publish(&course, &projection_of("# Somme"), &digest).unwrap();
-        let second = publish(&course, &projection_of("# Somme"), &digest).unwrap();
+        let content = validated("release-unchanged-tests", "# Somme", "3");
+        let first = publish(&course, &content).unwrap();
+        let second = publish(&course, &content).unwrap();
         assert_eq!(first, second);
         assert_eq!(fs::read_dir(course.join("releases")).unwrap().count(), 1);
     }
@@ -111,9 +102,12 @@ mod tests {
     #[test]
     fn changed_content_keeps_previous() {
         let course = temp_dir("release-changed");
-        let digest = digest_of("release-changed-tests", "3");
-        let old = publish(&course, &projection_of("# Somme"), &digest).unwrap();
-        let new = publish(&course, &projection_of("# Addition"), &digest).unwrap();
+        let old = publish(&course, &validated("release-changed-old", "# Somme", "3")).unwrap();
+        let new = publish(
+            &course,
+            &validated("release-changed-new", "# Addition", "3"),
+        )
+        .unwrap();
         assert_ne!(old, new);
         assert!(old.is_dir());
         assert_eq!(content::Release::active(&course).unwrap().dir(), new);
@@ -122,11 +116,11 @@ mod tests {
     #[test]
     fn hidden_test_names_release() {
         let course = temp_dir("release-hidden");
-        let projection = projection_of("# Somme");
-        let wrong = digest_of("release-hidden-wrong", "4");
-        let fixed = digest_of("release-hidden-fixed", "3");
-        let old = publish(&course, &projection, &wrong).unwrap();
-        let new = publish(&course, &projection, &fixed).unwrap();
+        let wrong = validated("release-hidden-wrong", "# Somme", "4");
+        let fixed = validated("release-hidden-fixed", "# Somme", "3");
+        assert_eq!(wrong.projection, fixed.projection);
+        let old = publish(&course, &wrong).unwrap();
+        let new = publish(&course, &fixed).unwrap();
         assert_ne!(old, new);
         assert!(old.is_dir());
         assert_eq!(content::Release::active(&course).unwrap().dir(), new);
@@ -135,13 +129,12 @@ mod tests {
     #[test]
     fn interrupted_run_leaves_nothing() {
         let course = temp_dir("release-interrupted");
-        let projection = projection_of("# Somme");
-        let digest = digest_of("release-interrupted-tests", "3");
-        let release = course.join("releases").join(revision(&projection, &digest));
+        let content = validated("release-interrupted-tests", "# Somme", "3");
+        let release = course.join("releases").join(revision(&content));
         let staging = release.with_extension("staging");
         fs::create_dir_all(&staging).unwrap();
         fs::write(staging.join("stale"), "").unwrap();
-        publish(&course, &projection, &digest).unwrap();
+        publish(&course, &content).unwrap();
         assert!(!release.join("stale").exists());
     }
 }

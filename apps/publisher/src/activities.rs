@@ -2,58 +2,65 @@
 
 use std::{
     collections::BTreeMap,
-    fmt, fs, io,
+    fs, io,
     path::{Path, PathBuf},
 };
 
 use content::Activity;
 use contracts::Id;
 
-use crate::Projection;
+use crate::{Failure, Projection, failure::all};
 
-pub fn activities(content: &Path, exercises: &BTreeMap<Id, PathBuf>) -> io::Result<Projection> {
-    let mut files = Projection::new();
-    for entry in fs::read_dir(content.join("activities"))? {
-        let entry = entry?;
-        let path = entry.path();
-        let named = entry
-            .file_name()
-            .to_str()
-            .and_then(|name| name.strip_suffix(".toml"))
-            .is_some_and(|id| id.parse::<Id>().is_ok());
-        (named && entry.file_type()?.is_file())
-            .ok_or_else(|| invalid(&path, "expected a file named [a-z0-9-]+.toml"))?;
-
-        let text = fs::read_to_string(&path)?;
-        let activity = text
-            .parse::<Activity>()
-            .map_err(|error| invalid(&path, error))?;
-        if let Some(exercise) = activity
-            .exercises()
-            .find(|exercise| !exercises.contains_key(*exercise))
-        {
-            return Err(invalid(&path, format!("no exercise {}", exercise.as_str())));
-        }
-        files.insert(
-            Path::new("activities").join(entry.file_name()),
-            text.into_bytes(),
-        );
-    }
-    Ok(files)
+pub fn activities(
+    content: &Path,
+    exercises: &BTreeMap<Id, PathBuf>,
+) -> Result<Projection, Failure> {
+    let mut entries = fs::read_dir(content.join("activities"))?.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    let files = all(entries.iter().map(|entry| activity(entry, exercises)))?;
+    Ok(files.into_iter().collect())
 }
 
-fn invalid(path: &Path, reason: impl fmt::Display) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidData,
-        format!("{}: {reason}", path.display()),
-    )
+fn activity(
+    entry: &fs::DirEntry,
+    exercises: &BTreeMap<Id, PathBuf>,
+) -> Result<(PathBuf, Vec<u8>), Failure> {
+    let path = entry.path();
+    let named = entry
+        .file_name()
+        .to_str()
+        .and_then(|name| name.strip_suffix(".toml"))
+        .is_some_and(|id| id.parse::<Id>().is_ok());
+    (named && entry.file_type()?.is_file())
+        .ok_or_else(|| Failure::invalid(&path, "expected a file named [a-z0-9-]+.toml"))?;
+
+    let text = fs::read_to_string(&path)?;
+    let activity = text
+        .parse::<Activity>()
+        .map_err(|error| Failure::invalid(&path, error))?;
+    if let Some(exercise) = activity
+        .exercises()
+        .find(|exercise| !exercises.contains_key(*exercise))
+    {
+        return Err(Failure::invalid(
+            &path,
+            format!("no exercise {}", exercise.as_str()),
+        ));
+    }
+    Ok((
+        Path::new("activities").join(entry.file_name()),
+        text.into_bytes(),
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{assert_invalid, temp_dir};
-    use std::assert_matches;
+    use crate::{
+        Failure,
+        fixtures::{assert_invalid, temp_dir},
+    };
+    use std::{assert_matches, io};
 
     const SUM: &str = "title = \"Somme\"\n[[slots]]\npool = [\"sum\"]\n";
 
@@ -67,7 +74,7 @@ mod tests {
         content
     }
 
-    fn published(content: &Path) -> io::Result<Projection> {
+    fn published(content: &Path) -> Result<Projection, Failure> {
         activities(content, &crate::exercises(content)?)
     }
 
@@ -86,10 +93,25 @@ mod tests {
     fn unknown_exercise_is_refused() {
         let text = SUM.replace("sum", "product");
         let content = content_with("activities-unknown", &[("weekly.toml", &text)]);
-        let error = published(&content).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-        assert!(error.to_string().contains("weekly.toml"));
-        assert!(error.to_string().contains("product"));
+        let found = assert_invalid(published(&content));
+        assert_eq!(
+            found.as_slice()[0].file,
+            content.join("activities/weekly.toml")
+        );
+        assert!(found.to_string().contains("product"), "{found}");
+    }
+
+    #[test]
+    fn every_activity_is_checked() {
+        let unknown = SUM.replace("sum", "product");
+        let files = [("b.toml", unknown.as_str()), ("a.toml", "title = 3")];
+        let content = content_with("activities-every", &files);
+        let found = assert_invalid(published(&content));
+        let files = found.as_slice().iter().map(|at| at.file.clone());
+        assert_eq!(
+            files.collect::<Vec<_>>(),
+            ["a.toml", "b.toml"].map(|file| content.join("activities").join(file))
+        );
     }
 
     #[test]
@@ -127,6 +149,9 @@ mod tests {
     fn content_needs_activities() {
         let content = content_with("activities-missing", &[]);
         fs::remove_dir(content.join("activities")).unwrap();
-        assert_matches!(published(&content), Err(error) if error.kind() == io::ErrorKind::NotFound);
+        assert_matches!(
+            published(&content),
+            Err(Failure::Io(error)) if error.kind() == io::ErrorKind::NotFound
+        );
     }
 }

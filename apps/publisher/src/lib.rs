@@ -4,21 +4,27 @@ mod activities;
 mod assessment;
 mod cases;
 mod exercises;
+mod failure;
 mod import_report;
 mod projection;
 mod release;
 mod statement;
 mod suites;
+mod validate;
 
 pub use activities::activities;
-pub use assessment::{AssessmentDigest, assessment_digest};
+pub use assessment::AssessmentDigest;
+use assessment::assessment_digest;
 pub use cases::visible_cases_json;
 pub use exercises::exercises;
+pub use failure::Failure;
 pub use import_report::no_import_report;
-pub use projection::{Projection, projection};
+pub use projection::Projection;
+use projection::projection;
 pub use release::publish;
 pub use statement::statement;
 pub use suites::unit_suites;
+pub use validate::{Validated, validate};
 
 #[cfg(test)]
 mod fixtures;

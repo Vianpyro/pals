@@ -70,7 +70,7 @@ for _ in $(seq 60); do
 done
 
 mkdir -p "$work/content/log200" "$work/courses/log200"
-release=$("$bin/publisher" examples/content "$work/courses/log200")
+release=$("$bin/publisher" publish examples/content "$work/courses/log200")
 ln -s "$PWD/examples/content" "$work/content/log200/$(basename "$release")"
 DATABASE_URL=$database "$bin/api" migrate
 DATABASE_URL=$database "$bin/api" create-offering log200-a26 log200 a26 dev:teacher >/dev/null

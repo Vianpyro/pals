@@ -1,31 +1,63 @@
 //! Validates course content and publishes immutable releases.
 
 use std::{
-    env, io,
+    env,
+    ffi::OsString,
     path::{Path, PathBuf},
     process::ExitCode,
 };
 
+use publisher::Failure;
+
+const USAGE: &str = "usage: publisher validate <content>
+       publisher publish <content> <course>";
+
+enum Command {
+    Validate { content: PathBuf },
+    Publish { content: PathBuf, course: PathBuf },
+}
+
+impl Command {
+    fn parse(mut args: impl Iterator<Item = OsString>) -> Option<Self> {
+        let command = match args.next()?.to_str()? {
+            "validate" => Self::Validate {
+                content: args.next()?.into(),
+            },
+            "publish" => Self::Publish {
+                content: args.next()?.into(),
+                course: args.next()?.into(),
+            },
+            _ => return None,
+        };
+        args.next().is_none().then_some(command)
+    }
+}
+
 fn main() -> ExitCode {
-    let mut args = env::args_os().skip(1);
-    let (Some(content), Some(course)) = (args.next(), args.next()) else {
-        eprintln!("usage: publisher <content> <course>");
-        return ExitCode::FAILURE;
+    let Some(command) = Command::parse(env::args_os().skip(1)) else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
     };
-    match publish(Path::new(&content), Path::new(&course)) {
-        Ok(release) => {
-            println!("{}", release.display());
-            ExitCode::SUCCESS
+    let result = match command {
+        Command::Validate { content } => publisher::validate(&content).map(drop),
+        Command::Publish { content, course } => {
+            publish(&content, &course).map(|release| println!("{}", release.display()))
         }
-        Err(error) => {
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Invalid(found)) => {
+            eprintln!("{found}");
+            ExitCode::FAILURE
+        }
+        Err(Failure::Io(error)) => {
             eprintln!("publisher: {error}");
             ExitCode::FAILURE
         }
     }
 }
 
-fn publish(content: &Path, course: &Path) -> io::Result<PathBuf> {
-    let projection = publisher::projection(content)?;
-    let assessment = publisher::assessment_digest(content)?;
-    publisher::publish(course, &projection, &assessment)
+fn publish(content: &Path, course: &Path) -> Result<PathBuf, Failure> {
+    let validated = publisher::validate(content)?;
+    Ok(publisher::publish(course, &validated)?)
 }

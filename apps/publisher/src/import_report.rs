@@ -2,20 +2,19 @@
 
 use std::{fs, io, path::Path};
 
+use crate::Failure;
+
 const REPORT: &str = "import-report.md";
 
-pub fn no_import_report(exercise: &Path) -> io::Result<()> {
+pub fn no_import_report(exercise: &Path) -> Result<(), Failure> {
     let report = exercise.join(REPORT);
     match fs::symlink_metadata(&report) {
-        Ok(_) => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!(
-                "{}: resolve the import losses, then delete this report",
-                report.display()
-            ),
+        Ok(_) => Err(Failure::invalid(
+            &report,
+            "resolve the import losses, then delete this report",
         )),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
+        Err(error) => Err(error.into()),
     }
 }
 

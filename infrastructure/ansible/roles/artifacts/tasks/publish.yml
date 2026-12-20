@@ -32,7 +32,7 @@
 # Runs in check mode too, where drift.sh needs the name to find the release on the judges.
 - name: Publish the release of {{ artifacts_course.id }}
   ansible.builtin.command:
-    argv: ["{{ artifacts_dirs.publisher }}/publisher", "{{ artifacts_checkout }}/{{ artifacts_root }}", "{{ artifacts_published }}"]
+    argv: ["{{ artifacts_dirs.publisher }}/publisher", "publish", "{{ artifacts_checkout }}/{{ artifacts_root }}", "{{ artifacts_published }}"]
   register: artifacts_released
   changed_when: false
   check_mode: false
