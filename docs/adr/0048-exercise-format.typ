@@ -130,6 +130,8 @@ In `examples`, a `weight` or a `group` on a visible case is refused. Groups scor
 
 Checkers belong to the course. They sit at the root of its content repository and are named by identifier, never by path. A checker is generic by nature, and one copy per exercise would multiply the author code to audit. A change to a checker proves again every exercise that uses it. A comparison that the catalog lacks and that several courses need is added to the catalog, not written as a checker in each.
 
+A `lines` comparison that fails is tried again as `tokens`. When the second one matches, the case's verdict is `wrong-format` instead of `wrong-answer`, so a student whose values are right but whose spacing or line breaks are not is told which of the two to fix. It is still a failure. The case earns nothing, a group that holds it fails, and every rule that counts failures counts it like a wrong answer. The other comparisons never give this verdict, because they already ignore layout or leave it to a checker. A crash or a timeout keeps its own verdict whatever the output. What a check shows of hidden cases is unchanged (#adr("0040")), so a hidden `wrong-format` appears only as a failure. The browser compares visible cases with the same rule as the judge (#adr("0008")).
+
 ==== Inputs from generators
 
 A generated case runs an author program at publication. `generate = { by, args, seed }` names `generators/<by>/`, which receives the seed and then `args` as arguments, and writes the case's input on its standard output. The generator runs in its pack's sandbox as a deferred job charged to the offering (#adr("0023")). It runs twice, and if the two outputs differ the publication is refused. The reference then produces the expected output. Generated inputs and outputs are kept in a private, content-addressed artifact of the release, beside the content repository that the judge reads (#adr("0005")), and are generated again only when the generator, its arguments or its seed change. The size limit of a case file applies to them.
@@ -194,6 +196,7 @@ Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and the
 - The projection publishes directories whole, and no field of a published file needs filtering.
 - An exercise without a reference can no longer be published, so existing exercises gain a `solution/` before migration.
 - Tolerances and unordered outputs no longer need author code.
+- `wrong-format` is a new case verdict. The contract, the database enum of the judge, the API and the interface's messages all gain it.
 - Large inputs cost a generator instead of megabytes in Git. Generated data are a private artifact of the release, which adds a store to the publication.
 - Statements no longer repeat the input format when a stub exists.
 - A course in a second language translates file by file, without copying cases or solutions.
@@ -201,7 +204,7 @@ Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and the
 - The current reader of numbered cases, the `exercise.json` of #course("TCH009") and the example exercise are rewritten.
 
 #validation(id: "V-0048")[
-  The trace exercise above, written in this format with a Rust reference, publishes; its projection holds `visible/` and no hidden title. Each of these is refused with its file and line: a `.in` without `.out`, an undeclared data file, a declaration without data, a name used twice across `visible/` and `hidden/`, a visible case without a validator in `examples`, a validator with its visible case's input, a `weight` on a visible case in `examples`, an unknown tag, an unknown field, a reserved field, two family tables, a reference that fails a case, two references that disagree, a generator that writes two different outputs for one seed, a translation holding a key its source lacks. `validate --fix` writes a missing `.out`. A `real` comparison accepts `0.3333333` for `1/3` at `absolute = 1e-6`. A change to a course checker proves again every exercise that names it. A #course("TCH009") unit-test exercise converted by an agent passes `validate` and runs its tests in the order of its `cases.toml`. The complexity of a quadratic solution against a linear reference earns the last level or none.
+  The trace exercise above, written in this format with a Rust reference, publishes; its projection holds `visible/` and no hidden title. Each of these is refused with its file and line: a `.in` without `.out`, an undeclared data file, a declaration without data, a name used twice across `visible/` and `hidden/`, a visible case without a validator in `examples`, a validator with its visible case's input, a `weight` on a visible case in `examples`, an unknown tag, an unknown field, a reserved field, two family tables, a reference that fails a case, two references that disagree, a generator that writes two different outputs for one seed, a translation holding a key its source lacks. `validate --fix` writes a missing `.out`. A `real` comparison accepts `0.3333333` for `1/3` at `absolute = 1e-6`. Under `lines`, the output `1 2` for an expected `1\n2` is `wrong-format` in the judge and in the browser, `1 3` is `wrong-answer`, and a hidden `wrong-format` shows only that a hidden case fails. A change to a course checker proves again every exercise that names it. A #course("TCH009") unit-test exercise converted by an agent passes `validate` and runs its tests in the order of its `cases.toml`. The complexity of a quadratic solution against a linear reference earns the last level or none.
 ]
 
 === Decisions Log
@@ -248,6 +251,7 @@ Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and the
   [D36], [Optional titles], [`title` is optional, amending D5: without one, the case is shown by its number and a unit test by its function name], [A number is enough for most cases; a title is for those worth naming], [Interview], [2026-12-06],
   [D37], [Limits], [`time_ms` and `memory_mib` reserved, refused as "not yet supported" until the judge applies them without counting the start of the sandbox], [A limit that is ignored, or that fails a correct solution, is worse than none], [Interview], [2026-12-06],
   [D38], [Time limit], [`time_ms` accepted from 1000 to 10000, the default, amending D37; `memory_mib` stays reserved], [Below a second, the start of a language and a busy judge would fail correct solutions], [Interview], [2026-12-07],
+  [D39], [Wrong format], [A failed `lines` comparison that matches as `tokens` gives `wrong-format`, a failure like `wrong-answer`; other comparisons never give it], [A strict grader that calls a layout slip a wrong answer is the main complaint students make about Codio], [Interview], [2026-12-20],
 )
 
 === Dependency Graph & Implementation Order
