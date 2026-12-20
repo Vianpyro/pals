@@ -22,6 +22,7 @@ mod subject;
 mod submission;
 mod work;
 
+pub use access::Access;
 pub use account::AccountId;
 pub use build::{BuildOutcome, BuildResult};
 pub use capability::Capability;

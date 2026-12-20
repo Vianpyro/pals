@@ -8,10 +8,9 @@ use std::{
 
 use axum::http::StatusCode;
 use content::{
-    Access, ListedExercise, Release, Revision, Schedule, Seat, activity_exercise,
-    activity_exercises,
+    ListedExercise, Release, Revision, Schedule, Seat, activity_exercise, activity_exercises,
 };
-use contracts::{AccountId, ExerciseEntry, Id};
+use contracts::{Access, AccountId, ExerciseEntry, Id};
 use serde::Deserialize;
 use sqlx::PgPool;
 

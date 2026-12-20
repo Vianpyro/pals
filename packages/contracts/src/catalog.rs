@@ -4,7 +4,7 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use ts_rs::TS;
 
-use crate::Id;
+use crate::{Access, Id};
 
 #[derive(Serialize, TS)]
 #[ts(export)]
@@ -12,6 +12,8 @@ pub struct CatalogEntry {
     pub id: Id,
     pub title: String,
     pub open: bool,
+    /// What the student may do in it now, which after its close is what the activity allows
+    pub access: Option<Access>,
     #[serde(with = "time::serde::rfc3339::option")]
     #[ts(type = "string | null")]
     pub opens_at: Option<OffsetDateTime>,

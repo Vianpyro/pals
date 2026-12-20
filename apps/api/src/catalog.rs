@@ -40,6 +40,7 @@ pub(super) async fn catalog(
             title: activity.title().clone().into(),
             id,
             open: window.is_some_and(|window| window.contains(now)),
+            access: schedule.access(&activity, now),
             opens_at: window.map(|window| window.opens_at.into()),
             closes_at: window.and_then(|window| window.closes_at).map(Into::into),
         });

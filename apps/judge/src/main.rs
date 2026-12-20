@@ -11,11 +11,11 @@ use std::{
 };
 
 use content::{
-    Access, Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases, activity_exercise,
+    Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases, activity_exercise,
     assessment::{Case, read_assessment},
     published_suites, read_manifest,
 };
-use contracts::{Files, Id, Work};
+use contracts::{Access, Files, Id, Work};
 use judge::{
     CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, TestReport, TestResult, Tested,
     Tests, Verdict, claim, enqueue_finals, fail, finish, finish_choice, finish_tests, grade,

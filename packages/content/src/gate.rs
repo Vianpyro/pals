@@ -2,11 +2,10 @@
 
 use std::{io, path::PathBuf, time::SystemTime};
 
-use contracts::{AccountId, Id};
+use contracts::{Access, AccountId, Id};
 
 use crate::{
-    Access, Release, Schedule, Sitting, Title, activity, exercise::exercise_dir,
-    release::public_manifest,
+    Release, Schedule, Sitting, Title, activity, exercise::exercise_dir, release::public_manifest,
 };
 
 #[derive(Debug, Clone, Copy)]

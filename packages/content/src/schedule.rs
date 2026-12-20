@@ -14,16 +14,9 @@ pub use window::Window;
 
 use std::time::{Duration, SystemTime};
 
-use contracts::{AccountId, Id};
+use contracts::{Access, AccountId, Id};
 
 use crate::{Activity, Seat, Sitting};
-
-/// Write includes read, so a granted access is compared with `>=`
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Access {
-    Read,
-    Write,
-}
 
 #[derive(Debug, Clone)]
 pub struct GroupWindow {

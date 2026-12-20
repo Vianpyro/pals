@@ -614,7 +614,7 @@ async fn statement(
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ExerciseKey>,
 ) -> Result<String, StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, &session, &key, content::Access::Read)
+    let dir = gate::open_exercise(&pool, &courses, &session, &key, contracts::Access::Read)
         .await?
         .dir;
     fs::read_to_string(dir.join("statement.md")).map_err(gate::status_of)
@@ -626,7 +626,7 @@ async fn visible_cases(
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ExerciseKey>,
 ) -> Result<([(HeaderName, &'static str); 1], Vec<u8>), StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, &session, &key, content::Access::Read)
+    let dir = gate::open_exercise(&pool, &courses, &session, &key, contracts::Access::Read)
         .await?
         .dir;
     let cases = content::published_cases(&dir).map_err(gate::status_of)?;
@@ -656,7 +656,7 @@ async fn submit(
         exercise,
     };
     let opened =
-        gate::open_exercise(&pool, &courses, &session, &key, content::Access::Write).await?;
+        gate::open_exercise(&pool, &courses, &session, &key, contracts::Access::Write).await?;
 
     let id = enqueue_replacing(&pool, session.account, &key, &opened.release, work, kind)
         .await
@@ -2400,7 +2400,8 @@ mod tests {
         let activity = courses.join("log200/releases/abc123/activities/sum.toml");
         fs::write(activity, format!("after_close = \"read-only\"\n{PRACTICE}")).unwrap();
         let router = app(pool.clone(), Directory::unreachable(), courses);
-        let (status, body) = fetch(router, &signed_in(&pool).await, "/spaces/log200/activities").await;
+        let (status, body) =
+            fetch(router, &signed_in(&pool).await, "/spaces/log200/activities").await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.contains(r#""open":false,"access":"read""#), "{body}");
     }
