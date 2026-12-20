@@ -614,7 +614,7 @@ async fn statement(
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ExerciseKey>,
 ) -> Result<String, StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, &session, &key)
+    let dir = gate::open_exercise(&pool, &courses, &session, &key, content::Access::Read)
         .await?
         .dir;
     fs::read_to_string(dir.join("statement.md")).map_err(gate::status_of)
@@ -626,7 +626,7 @@ async fn visible_cases(
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ExerciseKey>,
 ) -> Result<([(HeaderName, &'static str); 1], Vec<u8>), StatusCode> {
-    let dir = gate::open_exercise(&pool, &courses, &session, &key)
+    let dir = gate::open_exercise(&pool, &courses, &session, &key, content::Access::Read)
         .await?
         .dir;
     let cases = content::published_cases(&dir).map_err(gate::status_of)?;
@@ -655,7 +655,8 @@ async fn submit(
         activity,
         exercise,
     };
-    let opened = gate::open_exercise(&pool, &courses, &session, &key).await?;
+    let opened =
+        gate::open_exercise(&pool, &courses, &session, &key, content::Access::Write).await?;
 
     let id = enqueue_replacing(&pool, session.account, &key, &opened.release, work, kind)
         .await
@@ -2186,6 +2187,27 @@ mod tests {
         let body = r#"{"space": "log200", "activity": "sum", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
         assert_eq!(
             post_submission(&pool, courses, &signed_in(&pool).await, body).await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(waiting_jobs(&pool).await, 0);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn read_only_shows_after_close(pool: PgPool) {
+        schedule_sum(&pool, "-2 hours", Some("-1 hour")).await;
+        let courses = published_courses("submission-read-only");
+        let activity = courses.join("log200/releases/abc123/activities/sum.toml");
+        fs::write(activity, format!("after_close = \"read-only\"\n{PRACTICE}")).unwrap();
+        let cookie = signed_in(&pool).await;
+        let (status, _) = get_statement(&pool, courses.clone(), &cookie, "sum").await;
+        assert_eq!(status, StatusCode::OK);
+        let body = r#"{"space": "log200", "activity": "sum", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": "print(0)"}]}}"#;
+        assert_eq!(
+            post_submission(&pool, courses, &cookie, body).await,
             StatusCode::FORBIDDEN
         );
         assert_eq!(waiting_jobs(&pool).await, 0);

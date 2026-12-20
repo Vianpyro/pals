@@ -89,7 +89,7 @@ pub(super) async fn draft(
     State(courses): State<Arc<path::Path>>,
     Path(key): Path<ExerciseKey>,
 ) -> Result<Json<Draft>, StatusCode> {
-    gate::open_exercise(&pool, &courses, &session, &key).await?;
+    gate::open_exercise(&pool, &courses, &session, &key, content::Access::Read).await?;
     let author = session.account;
     current(&pool, author, &key).await.map(Json)
 }
@@ -101,7 +101,7 @@ pub(super) async fn save(
     Path(key): Path<ExerciseKey>,
     Json(write): Json<DraftWrite>,
 ) -> Result<Response, StatusCode> {
-    gate::open_exercise(&pool, &courses, &session, &key).await?;
+    gate::open_exercise(&pool, &courses, &session, &key, content::Access::Write).await?;
     let author = session.account;
 
     if let Some(revision) = apply(&pool, author, &key, &write).await? {

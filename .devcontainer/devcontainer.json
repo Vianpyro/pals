@@ -2,7 +2,7 @@
   "name": "P.A.L.S.",
   "dockerComposeFile": "compose.yml",
   "service": "dev",
-  "runServices": ["dev", "postgres", "ldap", "ldap-seed", "tls", "web"],
+  "runServices": ["dev", "postgres", "ldap", "ldap-seed", "dex", "tls", "web"],
   "workspaceFolder": "/workspaces/PALS",
   "features": {
     // dockerd for runsc (see Dockerfile); Docker CE, as Moby has no trixie package

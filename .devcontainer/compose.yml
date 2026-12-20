@@ -16,6 +16,8 @@ services:
         exec /usr/local/share/docker-init.sh "$$@"
       - docker-init
     command: sleep infinity
+    # The stack comes back after a host reboot, or Zed restarts dev alone and check.sh fails on the rest
+    restart: unless-stopped
     volumes:
       - ..:/workspaces/PALS:cached
       # A volume because thousands of small files are slow on the bind mount, like the Cargo target below
@@ -42,6 +44,7 @@ services:
       POSTGRES_USER: pals
       POSTGRES_PASSWORD: pals
       POSTGRES_DB: pals
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "pals"]
       interval: 2s
@@ -58,6 +61,7 @@ services:
       LLDAP_LDAPS_OPTIONS__PORT: "6360"
       LLDAP_LDAPS_OPTIONS__CERT_FILE: /tls/ldap.crt
       LLDAP_LDAPS_OPTIONS__KEY_FILE: /tls/ldap.key
+    restart: unless-stopped
     volumes:
       - tls:/tls:ro
     healthcheck:
@@ -88,6 +92,7 @@ services:
   dex:
     image: ghcr.io/dexidp/dex:v2.46.0
     command: ["dex", "serve", "/etc/dex/config.yaml"]
+    restart: unless-stopped
     volumes:
       - ./dex.yaml:/etc/dex/config.yaml:ro
       - tls:/tls:ro
@@ -106,6 +111,7 @@ services:
   web:
     image: nginx:1.31.8-alpine
     network_mode: service:dev
+    restart: unless-stopped
     volumes:
       - ../apps/web:/srv/app:ro
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro

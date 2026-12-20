@@ -27,6 +27,12 @@ pub(crate) fn practice() -> Activity {
         .unwrap()
 }
 
+pub(super) fn after_close(policy: &str) -> Activity {
+    format!("title = \"Sum\"\nafter_close = \"{policy}\"\n[[slots]]\npool = [\"sum\"]\n")
+        .parse()
+        .unwrap()
+}
+
 pub(crate) fn timed(minutes: u32) -> Activity {
     format!("title = \"Quiz\"\nminutes = {minutes}\n[[slots]]\npool = [\"sum\"]\n")
         .parse()

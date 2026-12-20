@@ -6,7 +6,7 @@ use contracts::{AccountId, Grade, Id};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::{Final, Release, Seat, Title, exercise::exercise_dir, grade::Grading};
+use crate::{Access, Final, Release, Seat, Title, exercise::exercise_dir, grade::Grading};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,6 +37,26 @@ enum Order {
     Fixed,
 }
 
+/// What a student may still do once their window has closed
+#[derive(Debug, Default, Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum AfterClose {
+    #[default]
+    Hidden,
+    ReadOnly,
+    Open,
+}
+
+impl AfterClose {
+    pub(crate) fn access(self) -> Option<Access> {
+        match self {
+            AfterClose::Hidden => None,
+            AfterClose::ReadOnly => Some(Access::Read),
+            AfterClose::Open => Some(Access::Write),
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActivityFile {
@@ -46,6 +66,8 @@ pub struct ActivityFile {
     draw: Draw,
     #[serde(default)]
     order: Order,
+    #[serde(default)]
+    after_close: AfterClose,
     scale: Option<Vec<u8>>,
     slots: Vec<SlotFile>,
 }
@@ -57,6 +79,7 @@ pub struct Activity {
     minutes: Option<NonZeroU32>,
     draw: Draw,
     order: Order,
+    after_close: AfterClose,
     slots: Vec<Slot>,
     grading: Grading,
 }
@@ -88,6 +111,7 @@ impl TryFrom<ActivityFile> for Activity {
             minutes: file.minutes,
             draw: file.draw,
             order: file.order,
+            after_close: file.after_close,
             slots: file
                 .slots
                 .into_iter()
@@ -153,6 +177,10 @@ impl Activity {
 
     pub fn exercises(&self) -> impl Iterator<Item = &Id> {
         self.slots.iter().flat_map(|slot| &slot.pool)
+    }
+
+    pub(crate) fn after_close(&self) -> AfterClose {
+        self.after_close
     }
 
     pub fn has_final_submission(&self) -> bool {
@@ -385,6 +413,15 @@ mod tests {
     fn mode_field_is_refused() {
         let text = format!("mode = \"contest\"\n{VALID}");
         assert_kind(read("activity-mode", &text), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn unknown_after_close_refused() {
+        let text = format!("after_close = \"visible\"\n{VALID}");
+        assert_kind(
+            read("activity-after-close", &text),
+            io::ErrorKind::InvalidData,
+        );
     }
 
     #[test]

@@ -11,7 +11,7 @@ use std::{
 };
 
 use content::{
-    Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases, activity_exercise,
+    Access, Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases, activity_exercise,
     assessment::{Case, read_assessment},
     published_suites, read_manifest,
 };
@@ -311,7 +311,14 @@ fn exercise(
         .seat(&space, &activity, job.author)
         .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "no sitting"))?;
     let release = Release::at(&courses.join(course.as_str()), parse(&job.release)?);
-    let released = activity_exercise(&release, &exercise, seat, schedule, job.enqueued_at.into())?;
+    let released = activity_exercise(
+        &release,
+        &exercise,
+        seat,
+        schedule,
+        Access::Write,
+        job.enqueued_at.into(),
+    )?;
 
     Ok(Exercise {
         released,

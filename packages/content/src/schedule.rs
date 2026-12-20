@@ -18,6 +18,13 @@ use contracts::{AccountId, Id};
 
 use crate::{Activity, Seat, Sitting};
 
+/// Write includes read, so a granted access is compared with `>=`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Access {
+    Read,
+    Write,
+}
+
 #[derive(Debug, Clone)]
 pub struct GroupWindow {
     pub id: Id,
@@ -57,6 +64,16 @@ impl Schedule {
                 closes_at: Some(row.opens_at + length),
             },
         })
+    }
+
+    /// What the student may do now: inside the window, write; after it what the activity allows
+    pub fn access(&self, activity: &Activity, now: SystemTime) -> Option<Access> {
+        let window = self.window(activity)?;
+        if window.contains(now) {
+            return Some(Access::Write);
+        }
+        let closed = window.closes_at.is_some_and(|closes_at| closes_at <= now);
+        closed.then(|| activity.after_close().access()).flatten()
     }
 
     pub fn is_open(&self, activity: &Activity, now: SystemTime) -> bool {
@@ -100,7 +117,7 @@ impl Schedule {
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::{at, between, practice, since, timed};
+    use super::fixtures::{after_close, at, between, practice, since, timed};
     use super::*;
     use crate::fixtures::{g01, g01_a, student};
     use std::{assert_matches, num::NonZeroU32, time::Duration};
@@ -360,5 +377,48 @@ mod tests {
         };
         assert!(!schedule.has_closed(&practice(), at(u64::from(u32::MAX))));
         assert!(!Schedule::default().has_closed(&practice(), at(10)));
+    }
+
+    fn access_at(activity: &Activity, seconds: u64) -> Option<Access> {
+        let schedule = Schedule {
+            space: window(10, 20),
+            ..Default::default()
+        };
+        schedule.access(activity, at(seconds))
+    }
+
+    #[test]
+    fn open_window_writes() {
+        assert_eq!(access_at(&practice(), 15), Some(Access::Write));
+    }
+
+    #[test]
+    fn closed_hides_by_default() {
+        assert_eq!(access_at(&practice(), 20), None);
+        assert_eq!(access_at(&after_close("hidden"), 20), None);
+    }
+
+    #[test]
+    fn read_only_after_close() {
+        assert_eq!(access_at(&after_close("read-only"), 20), Some(Access::Read));
+    }
+
+    #[test]
+    fn open_after_close_writes() {
+        assert_eq!(access_at(&after_close("open"), 25), Some(Access::Write));
+    }
+
+    #[test]
+    fn unopened_grants_nothing() {
+        assert_eq!(access_at(&after_close("open"), 5), None);
+        assert_eq!(
+            Schedule::default().access(&after_close("open"), at(5)),
+            None
+        );
+    }
+
+    #[test]
+    fn write_includes_read() {
+        assert!(Access::Write > Access::Read);
     }
 }

@@ -1,4 +1,4 @@
-//! The API's side of the single gate: an exercise is read or submitted only while open (ADR-0020)
+//! The API side of the single gate: an exercise is read while its activity grants reading, and submitted while it grants writing (ADR-0020, ADR-0044)
 
 use std::{
     io,
@@ -8,7 +8,8 @@ use std::{
 
 use axum::http::StatusCode;
 use content::{
-    ListedExercise, Release, Revision, Schedule, Seat, activity_exercise, activity_exercises,
+    Access, ListedExercise, Release, Revision, Schedule, Seat, activity_exercise,
+    activity_exercises,
 };
 use contracts::{AccountId, ExerciseEntry, Id};
 use serde::Deserialize;
@@ -83,6 +84,7 @@ pub(super) async fn open_exercise(
     courses: &Path,
     session: &Session,
     key: &ExerciseKey,
+    wanted: Access,
 ) -> Result<Opened, StatusCode> {
     seated(
         pool,
@@ -91,7 +93,14 @@ pub(super) async fn open_exercise(
         &key.space,
         &key.activity,
         |release, seat, schedule| {
-            let dir = activity_exercise(release, &key.exercise, seat, schedule, SystemTime::now())?;
+            let dir = activity_exercise(
+                release,
+                &key.exercise,
+                seat,
+                schedule,
+                wanted,
+                SystemTime::now(),
+            )?;
             Ok(Opened {
                 release: release.revision().clone(),
                 dir,
