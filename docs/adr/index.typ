@@ -68,9 +68,11 @@
   [#adr("0056", body: "0056")], [Problem reports on exercises], [Proposed],
   [#adr("0057", body: "0057")], [Identity providers], [Proposed],
   [#adr("0058", body: "0058")], [Teaching-team workflows], [Proposed, deferred],
+  [#adr("0059", body: "0059")], [Case disclosure and verdict forms], [Proposed, deferred],
+  [#adr("0060", body: "0060")], [Test-first exercises], [Proposed, deferred],
 )
 
-The graphs below show the relations declared in the status of each ADR. A solid arrow refines, a thick arrow supersedes, and a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown. A single graph would exceed the diagram renderer's layout ceiling, so each graph holds the relations declared by a range of ADRs, and a new ADR goes into the last one.
+The graphs below show the relations declared in the status of each ADR. A solid arrow refines, a thick arrow supersedes, and a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown. A single graph would exceed the diagram renderer's layout ceiling, so each graph holds the relations declared by a range of ADRs, and a new ADR goes into the last one until it reaches that ceiling.
 
 *Relations declared by ADR-0001 to ADR-0029.*
 
@@ -139,7 +141,7 @@ The graphs below show the relations declared in the status of each ADR. A solid 
   width: 100%,
 )
 
-*Relations declared by ADR-0030 onward.*
+*Relations declared by ADR-0030 to ADR-0058.*
 
 #mermaid(
   "
@@ -287,6 +289,31 @@ The graphs below show the relations declared in the status of each ADR. A solid 
   width: 100%,
 )
 
+*Relations declared by ADR-0059 onward.*
+
+#mermaid(
+  "
+  flowchart LR
+    A0007[0007 Performance measurement]
+    A0032[0032 Find and fix]
+    A0033[0033 Independent test cases]
+    A0040[0040 Precheck and check]
+    A0048[0048 Exercise format]
+    A0059[0059 Case disclosure and verdicts]
+    A0060[0060 Test-first exercises]
+
+    A0059 --> A0007
+    A0059 --> A0033
+    A0059 --> A0040
+    A0059 --> A0048
+    A0060 -.->|extends| A0032
+    A0060 -.->|extends| A0048
+    A0060 --> A0040
+  ",
+  document-context: true,
+  width: 100%,
+)
+
 #set heading(numbering: none)
 
 #include "0001-postgresql-queue.typ"
@@ -347,3 +374,5 @@ The graphs below show the relations declared in the status of each ADR. A solid 
 #include "0056-problem-reports.typ"
 #include "0057-identity-providers.typ"
 #include "0058-teaching-workflows.typ"
+#include "0059-case-disclosure-and-verdicts.typ"
+#include "0060-test-first-exercises.typ"

@@ -2,7 +2,7 @@
 
 == ADR-0048 — Exercise format <adr-0048>
 
-*Status:* proposed. Refines #adr("0007"), #adr("0014"), #adr("0015"), #adr("0029"), #adr("0032"), #adr("0033"), #adr("0045") and #adr("0047"). Refined by #adr("0051") and #adr("0054"). \
+*Status:* proposed. Refines #adr("0007"), #adr("0014"), #adr("0015"), #adr("0029"), #adr("0032"), #adr("0033"), #adr("0045") and #adr("0047"). Refined by #adr("0051"), #adr("0054") and #adr("0059"); extended by #adr("0060"). \
 *See also:* #adr("0005"), #adr("0013"), #adr("0023"), #adr("0036"), #adr("0040"), #adr("0041"), #adr("0044"), #adr("0046"); #arch("content-proof")[Content proof].
 
 === Context
