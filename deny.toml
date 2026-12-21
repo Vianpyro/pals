@@ -11,10 +11,8 @@ targets = ["x86_64-unknown-linux-gnu"]
 unmaintained = "workspace"
 yanked = "deny"
 ignore = [
-    # shortcut: 1.0.229 is yanked and 1.0.230 is younger than global-min-publish-age (.cargo/config.toml); on 2026-12-16, run `cargo update -p serde -p serde_core -p serde_derive` and remove these
-    { crate = "serde@1.0.229", reason = "yanked; its fix is not 7 days old before 2026-12-16" },
-    { crate = "serde_core@1.0.229", reason = "yanked; its fix is not 7 days old before 2026-12-16" },
-    { crate = "serde_derive@1.0.229", reason = "yanked; its fix is not 7 days old before 2026-12-16" },
+    # shortcut: openidconnect 4.1.0, the latest, pins rsa 0.9; remove once a release depends on rsa >=0.10
+    { id = "RUSTSEC-2023-0071", reason = "Marvin attacks RSA private-key operations; the API only verifies ID token signatures with the provider's public key" },
 ]
 
 [licenses]
