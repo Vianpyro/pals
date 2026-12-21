@@ -6,46 +6,41 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use content::{CASES, PUBLIC_MANIFEST, PublicManifest, SUITES, read_manifest};
-use contracts::Id;
+use content::{CASES, PUBLIC_MANIFEST, PublicManifest, SUITES};
 
-use crate::{
-    Failure, activities,
-    failure::{all, both},
-    no_import_report, statement, unit_suites, visible_cases_json,
-};
+use crate::Exercise;
 
 pub type Projection = BTreeMap<PathBuf, Vec<u8>>;
 
 pub(crate) fn projection(
     content: &Path,
-    exercises: &BTreeMap<Id, PathBuf>,
-) -> Result<Projection, Failure> {
-    let published = exercises
-        .values()
-        .map(|exercise| exercise_files(content, exercise));
-    let (mut files, published) = both(activities(content, exercises), all(published))?;
-    files.extend(published.into_iter().flatten());
+    activities: Projection,
+    exercises: &[Exercise],
+) -> io::Result<Projection> {
+    let mut files = activities;
+    for exercise in exercises {
+        files.extend(exercise_files(content, exercise)?);
+    }
     Ok(files)
 }
 
-fn exercise_files(content: &Path, exercise: &Path) -> Result<Projection, Failure> {
-    let ((statement, ()), (manifest, suites)) = both(
-        both(statement(exercise), no_import_report(exercise)),
-        both(
-            read_manifest(exercise).map_err(Failure::from),
-            unit_suites(exercise),
-        ),
-    )?;
-    let dir = exercise.strip_prefix(content).map_err(io::Error::other)?;
-    let published = statement.strip_prefix(content).map_err(io::Error::other)?;
-    let mut files = Projection::from([(published.to_path_buf(), fs::read(&statement)?)]);
-    let manifest = serde_json::to_vec(&PublicManifest::from(manifest)).map_err(io::Error::other)?;
-    files.insert(dir.join(PUBLIC_MANIFEST), manifest);
-    files.insert(dir.join(CASES), visible_cases_json(exercise, &suites)?);
-    if !suites.is_empty() {
-        let json = serde_json::to_vec(&suites).map_err(io::Error::other)?;
-        files.insert(dir.join(SUITES), json);
+fn exercise_files(content: &Path, exercise: &Exercise) -> io::Result<Projection> {
+    let dir = exercise
+        .dir
+        .strip_prefix(content)
+        .map_err(io::Error::other)?;
+    let statement = exercise
+        .statement
+        .strip_prefix(content)
+        .map_err(io::Error::other)?;
+    let manifest = PublicManifest::from(&exercise.manifest);
+    let mut files = Projection::from([
+        (statement.to_path_buf(), fs::read(&exercise.statement)?),
+        (dir.join(PUBLIC_MANIFEST), serde_json::to_vec(&manifest)?),
+        (dir.join(CASES), serde_json::to_vec(&exercise.visible)?),
+    ]);
+    if !exercise.suites.is_empty() {
+        files.insert(dir.join(SUITES), serde_json::to_vec(&exercise.suites)?);
     }
     Ok(files)
 }
@@ -54,13 +49,14 @@ fn exercise_files(content: &Path, exercise: &Path) -> Result<Projection, Failure
 mod tests {
     use super::*;
     use crate::{
-        exercises,
+        Failure,
         fixtures::{assert_invalid, content_with_sum, temp_dir},
+        validate,
     };
     use content::MANIFEST;
 
     fn projected(content: &Path) -> Result<Projection, Failure> {
-        projection(content, &exercises(content)?)
+        validate(content).map(|validated| validated.projection)
     }
 
     fn example_content() -> &'static Path {

@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use crate::{
-    AssessmentDigest, Failure, Projection, assessment_digest, exercises, failure::both, projection,
+    AssessmentDigest, Failure, Projection, activities, assessment_digest, exercises,
+    failure::{all, both},
+    projection, read_exercise,
 };
 
 /// Content checked whole: only `validate` makes one, so only checked content is published
@@ -14,13 +16,14 @@ pub struct Validated {
 }
 
 pub fn validate(content: &Path) -> Result<Validated, Failure> {
-    let exercises = exercises(content)?;
-    let (projection, assessment) = both(
-        projection(content, &exercises),
-        assessment_digest(content, &exercises),
+    let dirs = exercises(content)?;
+    let read = all(dirs.values().map(|dir| read_exercise(dir)));
+    let ((activities, exercises), assessment) = both(
+        both(activities(content, &dirs), read),
+        assessment_digest(content, &dirs),
     )?;
     Ok(Validated {
-        projection,
+        projection: projection(content, activities, &exercises)?,
         assessment,
     })
 }

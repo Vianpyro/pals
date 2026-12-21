@@ -21,10 +21,10 @@ pub struct PublicManifest {
     pub title: Title,
 }
 
-impl From<Manifest> for PublicManifest {
-    fn from(manifest: Manifest) -> Self {
+impl From<&Manifest> for PublicManifest {
+    fn from(manifest: &Manifest) -> Self {
         Self {
-            title: manifest.title,
+            title: manifest.title.clone(),
         }
     }
 }

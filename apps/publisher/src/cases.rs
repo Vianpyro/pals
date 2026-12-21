@@ -3,21 +3,21 @@
 use std::{collections::BTreeMap, io, path::Path};
 
 use content::{
-    Family, Suites, Visibility,
+    Code, Suites, Visibility,
     assessment::{Case, read_assessment},
-    read_manifest,
 };
 use contracts::{Id, VisibleCase};
 
 use crate::Failure;
 
 // In the judge's order, so a case's index is its position in a run
-pub fn visible_cases_json(
+pub(crate) fn visible_cases(
     exercise: &Path,
+    code: &Code,
     suites: &BTreeMap<Id, Suites>,
-) -> Result<Vec<u8>, Failure> {
+) -> Result<Vec<VisibleCase>, Failure> {
     let dir = exercise.join("assessment").join(Visibility::Visible.dir());
-    let cases = visible_cases(exercise, suites)?
+    visible(exercise, code, suites)?
         .into_iter()
         .map(|case| {
             let name = case.name.as_str();
@@ -27,16 +27,18 @@ pub fn visible_cases_json(
                 expected: text(&dir.join(format!("{name}.out")), case.expected)?,
             })
         })
-        .collect::<Result<Vec<_>, Failure>>()?;
-    Ok(serde_json::to_vec(&cases).map_err(io::Error::other)?)
+        .collect()
 }
 
-fn visible_cases(exercise: &Path, suites: &BTreeMap<Id, Suites>) -> Result<Vec<Case>, Failure> {
+fn visible(
+    exercise: &Path,
+    code: &Code,
+    suites: &BTreeMap<Id, Suites>,
+) -> Result<Vec<Case>, Failure> {
     let assessment = exercise.join("assessment");
     if assessment.join("choice.toml").try_exists()? {
         return Ok(Vec::new());
     }
-    let Family::Code(code) = read_manifest(exercise)?.family;
     if !suites.is_empty() && !declares_cases(&assessment)? {
         return Ok(Vec::new());
     }
@@ -60,11 +62,10 @@ fn text(file: &Path, bytes: Vec<u8>) -> Result<String, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::{
         Failure,
         fixtures::{assert_invalid, temp_dir},
-        unit_suites,
+        read_exercise,
     };
     use std::fs;
 
@@ -86,8 +87,9 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, bytes).unwrap();
         }
-        let json = visible_cases_json(&exercise, &unit_suites(&exercise).unwrap())?;
-        Ok(String::from_utf8(json).unwrap())
+        fs::write(exercise.join("statement.md"), "").unwrap();
+        let json = serde_json::to_string(&read_exercise(&exercise)?.visible).unwrap();
+        Ok(json)
     }
 
     #[test]
@@ -118,7 +120,7 @@ mod tests {
 
     #[test]
     fn choice_item_has_no_case() {
-        let json = published("cases-choice", &[("assessment/choice.toml", b"")]);
+        let json = published("cases-choice", &[GRADED, ("assessment/choice.toml", b"")]);
         assert_eq!(json.unwrap(), "[]");
     }
 
