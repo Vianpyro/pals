@@ -38,6 +38,18 @@ impl Exercise {
     pub fn digest(&self) -> &ContentDigest {
         &self.digest
     }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    pub fn suites(&self) -> &BTreeMap<Id, Suites> {
+        &self.suites
+    }
 }
 
 pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {

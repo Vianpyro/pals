@@ -54,6 +54,19 @@ const RUNNER: &str = "unit";
 const COMPILER: &str = "stdio";
 const SUITE: &str = "{suite}";
 
+/// How a pack judges work in an exercise  (ADR-0045)
+#[derive(Debug, PartialEq, Eq)]
+pub enum Runs<S> {
+    Cases,
+    Tests(S),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Unjudgeable {
+    NoUnitRunner,
+    NoSource,
+}
+
 impl Pack {
     pub fn stdio(&self) -> &StdioRunner {
         &self.stdio
@@ -61,6 +74,17 @@ impl Pack {
 
     pub fn unit(&self) -> Option<&UnitRunner> {
         self.unit.as_ref()
+    }
+
+    /// On the exercise's unit tests in this pack if it has some, else on its standard I/O cases
+    pub fn runs<S>(&self, suites: Option<S>, files: &Files) -> Result<Runs<S>, Unjudgeable> {
+        match suites {
+            Some(suites) if self.unit.is_some() => Ok(Runs::Tests(suites)),
+            Some(_) => Err(Unjudgeable::NoUnitRunner),
+            // The standard I/O runner starts the pack's source (ADR-0041)
+            None if files.iter().any(|file| file.path == self.stdio.source) => Ok(Runs::Cases),
+            None => Err(Unjudgeable::NoSource),
+        }
     }
 }
 

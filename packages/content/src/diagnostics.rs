@@ -80,7 +80,7 @@ impl Diagnostics {
         &self.0
     }
 
-    pub(crate) fn check(found: Vec<Diagnostic>) -> Result<(), Self> {
+    pub fn check(found: Vec<Diagnostic>) -> Result<(), Self> {
         if found.is_empty() {
             Ok(())
         } else {

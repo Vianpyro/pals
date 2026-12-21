@@ -2,12 +2,13 @@
 
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{AssessmentDigest, release::hash_file, solution::References};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ContentDigest([u8; 32]);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContentDigest(#[serde(with = "hex")] [u8; 32]);
 
 pub(crate) fn content_digest(
     assessment: &AssessmentDigest,

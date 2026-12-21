@@ -19,6 +19,7 @@ license = "AGPL-3.0-or-later"
 [workspace.dependencies]
 contracts = { path = "packages/contracts" }
 content = { path = "packages/content" }
+publisher = { path = "apps/publisher" }
 sqlx = { version = "0.9.1", default-features = false, features = [
     "json",
     "macros",

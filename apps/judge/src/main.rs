@@ -17,10 +17,10 @@ use content::{
 };
 use contracts::{Access, Files, Id, Work};
 use judge::{
-    CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, TestReport, TestResult, Tested,
-    Tests, Verdict, claim, enqueue_finals, fail, finish, finish_choice, finish_tests, grade,
-    judge_cases, judge_tests, leased, read_choice_key, read_packs, read_schedule, report_build,
-    report_case, report_test,
+    CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, Runs, TestReport, TestResult,
+    Tested, Tests, Unjudgeable, Verdict, claim, enqueue_finals, fail, finish, finish_choice,
+    finish_tests, grade, judge_cases, judge_tests, leased, read_choice_key, read_packs,
+    read_schedule, report_build, report_case, report_test,
 };
 use sqlx::{Connection, PgConnection, types::Uuid};
 use tokio::time;
@@ -209,14 +209,9 @@ fn prepare<'p, 'w>(
     })?;
 
     let Family::Code(code) = read_manifest(&exercise.authored)?.family;
-    let plan = match published_suites(&exercise.released)?.remove(language_pack) {
-        Some(suites) => {
-            pack.unit().ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    format!("unit tests in language pack {}", language_pack.as_str()),
-                )
-            })?;
+    let suites = published_suites(&exercise.released)?.remove(language_pack);
+    let plan = match pack.runs(suites, files) {
+        Ok(Runs::Tests(suites)) => {
             let suites = suites
                 .retain(|suite| kind.runs(suite.visibility()))
                 .map_err(|_| {
@@ -230,9 +225,18 @@ fn prepare<'p, 'w>(
                 suites,
             }
         }
-        None => {
-            let mode = code.visible_cases;
-            Plan::Cases(stdio_cases(pack, files, &exercise.authored, mode, kind)?)
+        Ok(Runs::Cases) => Plan::Cases(stdio_cases(&exercise.authored, code.visible_cases, kind)?),
+        Err(Unjudgeable::NoUnitRunner) => {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!("unit tests in language pack {}", language_pack.as_str()),
+            ));
+        }
+        Err(Unjudgeable::NoSource) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("no {}", pack.stdio().source().as_str()),
+            ));
         }
     };
     Ok(Prepared {
@@ -244,23 +248,10 @@ fn prepare<'p, 'w>(
 }
 
 fn stdio_cases(
-    pack: &Pack,
-    files: &Files,
     exercise: &Path,
     mode: VisibleCases,
     kind: JobKind,
 ) -> io::Result<Vec<(Visibility, Case)>> {
-    // The standard I/O runner starts the pack's source (ADR-0041)
-    files
-        .iter()
-        .any(|file| file.path == *pack.stdio().source())
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("no {}", pack.stdio().source().as_str()),
-            )
-        })?;
-
     let mut cases = read_assessment(exercise, mode)?.into_cases();
     cases.retain(|(visibility, _)| kind.runs(*visibility));
     (!cases.is_empty()).ok_or_else(|| {
