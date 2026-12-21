@@ -1,14 +1,17 @@
 //! Sign-in through an OpenID provider: the authorization code flow with PKCE and a nonce (ADR-0057)
 
 use std::{
+    future::Future,
     path::PathBuf,
+    pin::Pin,
     time::{Duration, Instant},
 };
 
 use contracts::{ProviderLabel, ProviderSlug, SignInFailure, SignInProvider, Subject};
 use openidconnect::{
-    AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, PkceCodeChallenge,
-    PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    AsyncHttpClient, AuthorizationCode, ClientId, ClientSecret, CsrfToken, HttpClientError,
+    HttpRequest, HttpResponse, IssuerUrl, Nonce, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl,
+    Scope, TokenResponse,
     core::{
         CoreAuthenticationFlow, CoreClient, CoreIdTokenClaims, CoreJsonWebKeySet,
         CoreProviderMetadata,
@@ -54,7 +57,7 @@ pub(super) struct OidcProvider {
     client_id: ClientId,
     client_secret: ClientSecret,
     redirect: RedirectUrl,
-    http: reqwest::Client,
+    http: Http,
     admission: Admission,
     discovered: RwLock<Option<Discovered>>,
 }
@@ -401,8 +404,34 @@ impl OidcProvider {
     }
 }
 
+// openidconnect implements AsyncHttpClient only for the reqwest it was built against, not ours
+struct Http(reqwest::Client);
+
+impl<'c> AsyncHttpClient<'c> for Http {
+    type Error = HttpClientError<reqwest::Error>;
+    type Future =
+        Pin<Box<dyn Future<Output = Result<HttpResponse, Self::Error>> + Send + Sync + 'c>>;
+
+    fn call(&'c self, request: HttpRequest) -> Self::Future {
+        Box::pin(async move {
+            let response = self
+                .0
+                .execute(request.try_into().map_err(Box::new)?)
+                .await
+                .map_err(Box::new)?;
+            let mut builder = openidconnect::http::Response::builder()
+                .status(response.status())
+                .version(response.version());
+            for (name, value) in response.headers() {
+                builder = builder.header(name, value);
+            }
+            Ok(builder.body(response.bytes().await.map_err(Box::new)?.to_vec())?)
+        })
+    }
+}
+
 // Never follows a redirect, because a provider answering with one could send the API anywhere
-fn http(ca_file: Option<PathBuf>) -> Result<reqwest::Client, ConfigError> {
+fn http(ca_file: Option<PathBuf>) -> Result<Http, ConfigError> {
     let tls = match ca_file {
         None => tls::native()?,
         Some(path) => tls::pinned(&path)?,
@@ -413,6 +442,7 @@ fn http(ca_file: Option<PathBuf>) -> Result<reqwest::Client, ConfigError> {
         .timeout(TIMEOUT)
         .https_only(true)
         .build()
+        .map(Http)
         .map_err(|error| ConfigError::Http(error.to_string()))
 }
 
