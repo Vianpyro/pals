@@ -106,6 +106,7 @@ mod tests {
             [
                 Path::new("exercises/product"),
                 Path::new("exercises/product/exercise.toml"),
+                Path::new("exercises/product/solution"),
                 Path::new("exercises/sum"),
             ]
         );
@@ -143,6 +144,8 @@ mod tests {
         fs::create_dir_all(exercise.join("assessment/c/hidden")).unwrap();
         fs::write(exercise.join("statement.md"), "# Calc").unwrap();
         fs::write(exercise.join(MANIFEST), "title = \"Calc\"\n[code]\n").unwrap();
+        fs::create_dir_all(exercise.join("solution/c")).unwrap();
+        fs::write(exercise.join("solution/c/calc.c"), "int add;\n").unwrap();
         fs::write(
             exercise.join("assessment/c/hidden/test_calc.c"),
             "void test_add(void) {}\n",

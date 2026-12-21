@@ -21,6 +21,9 @@ pub(crate) fn content_with_sum(name: &str) -> PathBuf {
     fs::write(hidden.join("cases.toml"), "[[case]]\nname = \"big\"\n").unwrap();
     fs::write(hidden.join("big.in"), "1 2").unwrap();
     fs::write(hidden.join("big.out"), "3").unwrap();
+    let solution = exercise.join("solution/python");
+    fs::create_dir_all(&solution).unwrap();
+    fs::write(solution.join("main.py"), "print(3)\n").unwrap();
     content
 }
 

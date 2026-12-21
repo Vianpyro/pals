@@ -9,6 +9,7 @@ mod failure;
 mod import_report;
 mod projection;
 mod release;
+mod solution;
 mod statement;
 mod suites;
 mod validate;

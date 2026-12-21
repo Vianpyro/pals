@@ -88,6 +88,8 @@ mod tests {
             fs::write(path, bytes).unwrap();
         }
         fs::write(exercise.join("statement.md"), "").unwrap();
+        fs::create_dir_all(exercise.join("solution/c")).unwrap();
+        fs::write(exercise.join("solution/c/main.c"), "int main(void) {}\n").unwrap();
         let json = serde_json::to_string(&read_exercise(&exercise)?.visible).unwrap();
         Ok(json)
     }
