@@ -12,6 +12,7 @@ import { createServer, PASSWORD } from "./server.ts";
 import { memoryStorage } from "./storage.ts";
 
 const SPACE = "log200";
+const LOG200 = { id: SPACE, course: "log200", term: "a26", title: "Structures de données et algorithmes" };
 const sum: Exercise = { id: "sum", title: "Somme de deux entiers", statement: "# Somme", cases: [{ title: "Basic", input: "1 2\n", expected: "3\n", visible: true }] };
 const practice: Activity = { id: "sum", title: "Somme", exercises: ["sum"] };
 
@@ -22,7 +23,7 @@ const noon = Date.parse("2026-01-15T17:00:00Z");
 
 function server({ storage = memoryStorage(), run = rightAnswer, activities = [practice], exercises = [sum], now = () => noon } = {}) {
     let ids = 0;
-    return createServer(storage, { space: SPACE, activities, exercises, quiz }, run, () => `run-${++ids}`, now);
+    return createServer(storage, { space: LOG200, activities, exercises, quiz }, run, () => `run-${++ids}`, now);
 }
 
 async function signedIn({ id = "etudiant1", ...options }: { id?: string } & Parameters<typeof server>[0] = {}) {
@@ -64,6 +65,7 @@ function follow(created: ReturnType<typeof server>) {
 
 test("everything but signing in asks for a session", async () => {
     const { api } = server();
+    assert.deepEqual(await api.spaces(), refused(401));
     assert.deepEqual(await api.catalog(SPACE), refused(401));
     assert.deepEqual(await api.capabilities(SPACE), refused(401));
     assert.deepEqual(await api.results(SPACE, "sum"), refused(401));
@@ -128,6 +130,11 @@ test("the session survives a reload", async () => {
     const storage = memoryStorage();
     await signedIn({ storage });
     assert.ok((await server({ storage }).api.catalog(SPACE)).ok);
+});
+
+test("lists its one space to every account", async () => {
+    const { api } = await signedIn({ id: "auxiliaire1" });
+    assert.deepEqual(value(await api.spaces()), [LOG200]);
 });
 
 test("lists the space's open activities and its closed quiz, their exercises and statements", async () => {

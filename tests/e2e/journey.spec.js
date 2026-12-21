@@ -1,6 +1,6 @@
 // The student's journey against the real API and judge, the safety net of the Svelte rewrite (spec D14).
 // Elements are found by role and accessible name, which the rewrite must keep.
-import { cases, expect, expectAccessible, openHistory, signIn, test, verdict } from "./fixtures.js";
+import { cases, COURSE, expect, expectAccessible, openHistory, signIn, test, verdict } from "./fixtures.js";
 
 const SOLUTION = "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n";
 // The judge's first run of the day starts its sandbox, so allow more than the default 5 s
@@ -12,7 +12,7 @@ async function openSum(page) {
     await expect(page.getByText("Lire deux entiers sur une ligne")).toBeVisible();
 }
 
-test("the sign-in form and the catalog are accessible", async ({ page, student }) => {
+test("the sign-in form, the home page and the catalog are accessible", async ({ page, student }) => {
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
     await expectAccessible(page);
@@ -20,6 +20,26 @@ test("the sign-in form and the catalog are accessible", async ({ page, student }
     await signIn(page, student);
     await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Somme" })).toBeEnabled();
     await expectAccessible(page);
+
+    await page.getByRole("navigation").getByRole("button", { name: "Mes cours" }).click();
+    await expect(page.getByRole("list", { name: "Mes cours" }).getByRole("button", { name: COURSE.title })).toBeVisible();
+    await expectAccessible(page);
+});
+
+test("the address names the open course, for Back, Forward and a reload", async ({ page, student }) => {
+    await signIn(page, student);
+    await expect(page).toHaveURL(/^https:\/\/localhost\/\?space=log200-a26$/);
+    await page.getByRole("navigation").getByRole("button", { name: "Mes cours" }).click();
+    await expect(page).toHaveURL(/^https:\/\/localhost\/$/);
+
+    await page.goBack();
+    await expect(page.getByRole("list", { name: "Activités" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("list", { name: "Activités" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("list", { name: "Mes cours" })).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole("list", { name: "Activités" })).toBeVisible();
 });
 
 test("a wrong password is refused", async ({ page, student }) => {
@@ -33,14 +53,14 @@ test("a wrong password is refused", async ({ page, student }) => {
     await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
 });
 
-test("an account without a role in the space is told so", async ({ page }) => {
+test("an account in no space finds an empty home page, not an error", async ({ page }) => {
     await page.goto("/");
     // Signs in, but demo.sh leaves it off the space's roster
     await page.getByLabel("Identifiant").fill("admin1");
     await page.getByLabel("Mot de passe").fill("pals-dev");
     await page.getByRole("button", { name: "Se connecter" }).click();
-    await expect(page.getByRole("alert")).toHaveText("Vous n'êtes pas inscrit à ce cours.");
-    await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+    await expect(page.getByText("Vous n'êtes inscrit à aucun cours pour l'instant.")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
     await page.getByRole("button", { name: "Se déconnecter" }).click();
     await expect(page.getByLabel("Identifiant")).toBeVisible();
 });
@@ -52,8 +72,10 @@ test("an OpenID provider signs the student in, back where they were", async ({ p
     await page.locator("#login").fill("etudiant3@pals.local");
     await page.locator("#password").fill("pals-dev");
     await page.locator("#submit-login").click();
-    await expect(page).toHaveURL(/^https:\/\/localhost\/\?space=log200-a26$/);
+    // A course it is not in, so the home page says so and the address no longer names it
     await expect(page.getByRole("alert")).toHaveText("Vous n'êtes pas inscrit à ce cours.");
+    await expect(page).toHaveURL(/^https:\/\/localhost\/$/);
+    await expect(page.getByText("Vous n'êtes inscrit à aucun cours pour l'instant.")).toBeVisible();
     await page.getByRole("button", { name: "Se déconnecter" }).click();
     await expect(page.getByRole("link", { name: "Se connecter avec Dex" })).toBeVisible();
 });
@@ -152,7 +174,7 @@ test("a draft saved from another tab meanwhile lets the student choose", async (
     await openSum(page);
     await opened(page); // its revision read before the other tab writes
     const other = await context.newPage(); // same session
-    await other.goto("/");
+    await other.goto("/?space=log200-a26");
     await openSum(other);
     await opened(other);
 
@@ -183,7 +205,7 @@ test("taking the saved version replaces the editor's", async ({ context, page, s
     await openSum(page);
     await opened(page);
     const other = await context.newPage();
-    await other.goto("/");
+    await other.goto("/?space=log200-a26");
     await openSum(other);
     const theirs = `print("kept ${Date.now()}")\n`;
     await other.getByLabel("Code Python").fill(theirs);

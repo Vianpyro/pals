@@ -25,6 +25,8 @@
   "server.starting": "The server is starting or not answering: try again in a moment.",
   "server.error": "Error {status}.",
 
+  "home.title": "My courses",
+  "home.empty": "You are not enrolled in any course yet.",
   "catalog.title": "Activities",
   "catalog.unknownCourse": "This course does not exist.",
   "catalog.notEnrolled": "You are not enrolled in this course.",

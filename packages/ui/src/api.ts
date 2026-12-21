@@ -15,6 +15,7 @@ import type { ProviderSlug } from "@pals/contracts/ProviderSlug";
 import type { Run } from "@pals/contracts/Run";
 import type { RunStatus } from "@pals/contracts/RunStatus";
 import type { SignInOptions } from "@pals/contracts/SignInOptions";
+import type { SpaceEntry } from "@pals/contracts/SpaceEntry";
 import type { ResultRow } from "@pals/contracts/ResultRow";
 import type { Submission } from "@pals/contracts/Submission";
 import type { Submitted } from "@pals/contracts/Submitted";
@@ -76,6 +77,8 @@ export const signOut = () => call("DELETE", "/sessions", nothing);
 export const preferences = () => call("GET", "/preferences", json<Preferences>);
 export const chooseTheme = (theme: ThemePreference) => call("PUT", "/preferences/theme", nothing, theme);
 
+/** Every space the account owns or holds a role in, for its home page (ADR-0049) */
+export const spaces = () => call("GET", "/spaces", json<SpaceEntry[]>);
 export const catalog = (space: Id) =>
     call("GET", `/spaces/${encodeURIComponent(space)}/activities`, json<CatalogEntry[]>);
 /** The exercises the student drew in an open activity, in their own order */

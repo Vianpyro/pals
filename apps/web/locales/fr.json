@@ -25,6 +25,8 @@
   "server.starting": "Le serveur démarre ou ne répond pas : réessayez dans un instant.",
   "server.error": "Erreur {status}.",
 
+  "home.title": "Mes cours",
+  "home.empty": "Vous n'êtes inscrit à aucun cours pour l'instant.",
   "catalog.title": "Activités",
   "catalog.unknownCourse": "Ce cours n'existe pas.",
   "catalog.notEnrolled": "Vous n'êtes pas inscrit à ce cours.",

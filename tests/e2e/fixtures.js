@@ -68,13 +68,18 @@ export async function expectBaseline(page, name) {
     });
 }
 
-// The development accounts of .devcontainer/ldap
+// The space .devcontainer/demo.sh creates, which the demo plays too
+export const COURSE = { id: "log200-a26", course: "log200", term: "a26", title: "Structures de données et algorithmes" };
+
+// The development accounts of .devcontainer/ldap, signed in from the home page and on into the course
 export async function signIn(page, student) {
     await page.goto("/");
     await page.getByLabel("Identifiant").fill(student);
     await page.getByLabel("Mot de passe").fill("pals-dev");
     await page.getByRole("button", { name: "Se connecter" }).click();
     await expect(page.getByRole("contentinfo").getByRole("status")).toHaveText(/^Bonjour, /);
+    await page.getByRole("list", { name: "Mes cours" }).getByRole("button", { name: COURSE.title }).click();
+    await expect(page.getByRole("list", { name: "Activités" })).toBeVisible();
 }
 
 const drawer = (page) => page.getByRole("region", { name: "Résultats", exact: true });

@@ -20,8 +20,9 @@ const python = createPython(
     { runMs: 10_000, loadMs: 120_000 },
 );
 
-// The space .devcontainer/demo.sh opens the examples in, and App.svelte opens by default
-export const server = createServer(browserStorage(), { space: "log200-a26", activities: readActivities(files), exercises: readExercises(files), quiz }, python);
+// The space .devcontainer/demo.sh opens the examples in
+const SPACE = { id: "log200-a26", course: "log200", term: "a26", title: "Structures de données et algorithmes" };
+export const server = createServer(browserStorage(), { space: SPACE, activities: readActivities(files), exercises: readExercises(files), quiz }, python);
 
 // The page's links open it as each role (vite.demo.config.js). The parameter is dropped from the address so a reload after signing out does not sign in again.
 const address = new URL(location.href);

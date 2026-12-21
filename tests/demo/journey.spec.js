@@ -1,6 +1,6 @@
 // The student's journey in the demo, on the real components with Python running in the browser.
 import { readFileSync } from "node:fs";
-import { cases, expect, expectAccessible, openHistory, test, verdict as verdictOf } from "../e2e/fixtures.js";
+import { cases, COURSE, expect, expectAccessible, openHistory, test, verdict as verdictOf } from "../e2e/fixtures.js";
 
 // Pyodide is downloaded by each new browser context, and a timed-out run reloads it
 const VERDICT = { timeout: 120_000 };
@@ -20,6 +20,12 @@ async function signInHere(page) {
     await page.getByLabel("Mot de passe").fill("pals-dev");
     await page.getByRole("button", { name: "Se connecter" }).click();
     await expect(page.getByRole("contentinfo").getByRole("status")).toHaveText(/^Bonjour, /);
+    await openCourse(page);
+}
+
+async function openCourse(page) {
+    await page.getByRole("list", { name: "Mes cours" }).getByRole("button", { name: COURSE.title }).click();
+    await expect(page.getByRole("list", { name: "Activités" })).toBeVisible();
 }
 
 async function openSum(page) {
@@ -177,7 +183,7 @@ test("a draft saved from another tab meanwhile lets the student choose", async (
     await signIn(page);
     await openSum(page);
     const other = await context.newPage();
-    await other.goto("./");
+    await other.goto("./?space=log200-a26");
     await openSum(other);
 
     await other.getByLabel("Code Python").fill("print('theirs')\n");
@@ -197,6 +203,7 @@ for (const [role, groups, count] of [
     test(`a link opens the demo as ${role}, who reads the results of ${groups.join(", ")}`, async ({ page }) => {
         await page.goto("./");
         await page.getByRole("link", { name: role, exact: true }).click();
+        await openCourse(page);
         await page.getByRole("button", { name: "Résultats de Quiz 1" }).click();
         const table = page.getByRole("table", { name: "Résultats : Quiz 1" });
         await expect(table.getByRole("rowheader")).toHaveCount(count);
@@ -210,6 +217,7 @@ for (const [role, groups, count] of [
 test("a link opens the demo as the student, with no way to the results", async ({ page }) => {
     await page.goto("./");
     await page.getByRole("link", { name: "Étudiant", exact: true }).click();
+    await openCourse(page);
     await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Quiz 1" })).toBeDisabled();
     await expect(page.getByRole("button", { name: /^Résultats/ })).toHaveCount(0);
 

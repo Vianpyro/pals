@@ -1,7 +1,7 @@
 // What the student sees when the server fails, simulated because these failures are hard to cause on the real stack.
 // The page itself still comes from nginx, with its CSP.
-import { expect, openHistory, test, verdict } from "./fixtures.js";
-import { CATALOG, DRAFT, EXERCISE, openSumWithFakeApi } from "./screens.js";
+import { COURSE, expect, openHistory, test, verdict } from "./fixtures.js";
+import { CATALOG, DRAFT, EXERCISE, openSumWithFakeApi, SPACES } from "./screens.js";
 
 test("a draft the server cannot take says so, and is saved once it answers again", async ({ page }) => {
     await openSumWithFakeApi(page);
@@ -19,20 +19,20 @@ test("a draft the server cannot take says so, and is saved once it answers again
 });
 
 test("the API starting up is explained", async ({ page }) => {
-    await page.route(CATALOG, (route) => route.fulfill({ status: 502 }));
+    await page.route(SPACES, (route) => route.fulfill({ status: 502 }));
     await page.goto("/");
     await expect(page.getByRole("alert")).toHaveText("Le serveur démarre ou ne répond pas : réessayez dans un instant.");
 });
 
-test("an unreachable server is explained, and the course read again once it answers", async ({ page }) => {
-    await page.route(CATALOG, (route) => route.abort("connectionrefused"));
+test("an unreachable server is explained, and the courses read again once it answers", async ({ page }) => {
+    await page.route(SPACES, (route) => route.abort("connectionrefused"));
     await page.goto("/");
     await expect(page.getByRole("alert")).toHaveText("Serveur injoignable.");
 
-    await page.unroute(CATALOG);
-    await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", title: "Somme", open: true, access: "write", opens_at: null, closes_at: null }] }));
+    await page.unroute(SPACES);
+    await page.route(SPACES, (route) => route.fulfill({ json: [COURSE] }));
     await page.getByRole("button", { name: "Réessayer" }).click();
-    await expect(page.getByRole("list", { name: "Activités" }).getByRole("button", { name: "Somme" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Mes cours" }).getByRole("button", { name: COURSE.title })).toBeVisible();
 });
 
 test("a refused submission says why and lets the student submit again", async ({ page }) => {
@@ -67,6 +67,7 @@ test("a submission the server took shows its state, even with no history to read
 
 test("a screen slow to come shows its frame, and gives way to a later choice", async ({ page }) => {
     await page.route("**/api/**", (route) => route.fulfill({ status: 401 }));
+    await page.route(SPACES, (route) => route.fulfill({ json: [COURSE] }));
     await page.route(CATALOG, (route) => route.fulfill({ json: [{ id: "sum", title: "Somme", open: true, access: "write", opens_at: null, closes_at: null }] }));
     let answer;
     const held = new Promise((resolve) => (answer = resolve));
@@ -74,11 +75,11 @@ test("a screen slow to come shows its frame, and gives way to a later choice", a
         await held;
         await route.fulfill({ json: [{ id: "sum", title: "Somme de deux entiers" }] });
     });
-    await page.goto("/");
+    await page.goto("/?space=log200-a26");
     await page.getByRole("button", { name: "Somme" }).click();
     await expect(page.getByText("Chargement…")).toBeAttached();
 
-    await page.getByRole("navigation").getByText("Activités").click();
+    await page.getByRole("navigation").getByText(COURSE.title).click();
     const late = page.waitForResponse("**/activities/sum");
     answer();
     await late;

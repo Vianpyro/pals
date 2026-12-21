@@ -8,6 +8,7 @@ export const {
     signOut,
     preferences,
     chooseTheme,
+    spaces,
     capabilities,
     catalog,
     exercises,

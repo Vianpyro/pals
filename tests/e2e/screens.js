@@ -1,7 +1,8 @@
 // Every screen, each in one state, on simulated answers so it is the same on every run and for every account.
 // The page itself still comes from nginx, with its CSP.
-import { cases, expect, openHistory, openLatest, verdict } from "./fixtures.js";
+import { cases, COURSE, expect, openHistory, openLatest, verdict } from "./fixtures.js";
 
+export const SPACES = "**/api/spaces";
 export const CATALOG = "**/api/spaces/log200-a26/activities";
 export const EXERCISE = `${CATALOG}/sum/exercises/sum`;
 export const DRAFT = `${EXERCISE}/draft`;
@@ -60,6 +61,7 @@ const never = (page, url) => page.route(url, () => {});
 async function fakeApi(page) {
     await refuse(page, "**/api/**", 401);
     await answer(page, PROVIDERS, { directory: ETS, openid: [] });
+    await answer(page, SPACES, [COURSE]);
     await answer(page, CATALOG, [SUM]);
     await answer(page, `${CATALOG}/sum`, [{ id: "sum", title: NAME }]);
     await page.route(`${EXERCISE}/statement`, (route) => route.fulfill({ body: "Lire deux entiers." }));
@@ -71,7 +73,7 @@ async function fakeApi(page) {
 }
 
 async function openActivity(page) {
-    await page.goto("/");
+    await page.goto("/?space=log200-a26");
     await page.getByRole("button", { name: TITLE }).click();
 }
 
@@ -99,7 +101,7 @@ export async function openResults(page, grades) {
     await fakeApi(page);
     await answer(page, "**/api/spaces/log200-a26/capabilities", ["view_results"]);
     await answer(page, RESULTS, grades);
-    await page.goto("/");
+    await page.goto("/?space=log200-a26");
     await page.getByRole("button", { name: `Résultats de ${TITLE}` }).click();
     await expect(page.getByRole("heading", { name: `Résultats : ${TITLE}` })).toBeVisible();
 }
@@ -188,6 +190,15 @@ export const SCREENS = {
         await page.goto("/");
         await expect(page.getByRole("button", { name: "Réessayer" })).toBeVisible();
     },
+    home: async (page) => {
+        await fakeApi(page);
+        await answer(page, SPACES, [
+            COURSE,
+            { id: "log121-a26", course: "log121", term: "a26", title: "Conception orientée objet, avec un titre assez long pour un téléphone" },
+        ]);
+        await page.goto("/");
+        await expect(page.getByRole("button", { name: COURSE.title })).toBeVisible();
+    },
     catalog: async (page) => {
         await fakeApi(page);
         await answer(page, "**/api/spaces/log200-a26/capabilities", ["view_results"]);
@@ -198,7 +209,7 @@ export const SCREENS = {
             { id: "lab2", title: "Laboratoire 2", open: false, access: null, opens_at: "2026-01-22T14:00:00Z", closes_at: "2026-01-22T16:00:00Z" },
             { id: "exam", title: "Examen final", open: false, access: null, opens_at: null, closes_at: null },
         ]);
-        await page.goto("/");
+        await page.goto("/?space=log200-a26");
         await expect(page.getByRole("button", { name: `Résultats de ${TITLE}` })).toBeVisible();
     },
     activity: async (page) => {

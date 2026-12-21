@@ -2,6 +2,7 @@
 // `typeof Api` below makes the type checker catch any drift from the real client (packages/ui).
 import type { Identity } from "@pals/contracts/Identity";
 import type { ResultRow } from "@pals/contracts/ResultRow";
+import type { SpaceEntry } from "@pals/contracts/SpaceEntry";
 import type { ThemePreference } from "@pals/contracts/ThemePreference";
 import type { Work } from "@pals/contracts/Work";
 import type * as Api from "@pals/ui/api";
@@ -16,13 +17,13 @@ import type { KeyValues } from "./storage.ts";
 /** Shown on the page. A demo account, never anyone's real password. */
 export const PASSWORD = "pals-dev";
 
-type Content = { space: string; activities: readonly Activity[]; exercises: readonly Exercise[]; quiz: Quiz };
+type Content = { space: SpaceEntry; activities: readonly Activity[]; exercises: readonly Exercise[]; quiz: Quiz };
 
 const ok = <T>(value: T): Api.Outcome<T> => ({ ok: true, value });
 const refused = (status: number): Api.Outcome<never> => ({ ok: false, failure: { kind: "status", status } });
 
 const findActivity = (content: Content, space: string, id: string) =>
-    space === content.space ? content.activities.find((known) => known.id === id) : undefined;
+    space === content.space.id ? content.activities.find((known) => known.id === id) : undefined;
 
 // Every exercise is reached through an activity that shows it (ADR-0044)
 const findExercise = (content: Content, space: string, activity: string, id: string) =>
@@ -88,7 +89,7 @@ export function createServer(
     function grades(account: string, space: string, id: string): Api.Outcome<ResultRow[]> {
         const { role, group } = accountOf(account);
         const held = capabilitiesOf(role);
-        if (space !== content.space || !held.includes("view_results")) return refused(403);
+        if (space !== content.space.id || !held.includes("view_results")) return refused(403);
         const graded = id === content.quiz.id;
         if (!graded && !findActivity(content, space, id)) return refused(404);
         firstRead ??= now();
@@ -118,7 +119,9 @@ export function createServer(
         preferences: async () => signedIn((student) => ok({ theme: records.read<ThemePreference>(themeKey(student)) ?? "system" })),
         chooseTheme: async (theme) => signedIn((student) => (records.write(themeKey(student), theme) ? ok(undefined) : refused(500))),
 
-        capabilities: async (space) => signedIn((account) => ok(space === content.space ? capabilitiesOf(accountOf(account).role) : [])),
+        // Every demo account belongs to its one space
+        spaces: async () => signedIn(() => ok([content.space])),
+        capabilities: async (space) => signedIn((account) => ok(space === content.space.id ? capabilitiesOf(accountOf(account).role) : [])),
         results: async (space, id) => signedIn((account) => grades(account, space, id)),
         // shortcut: the grades as the page opened, not as they are on the click, until the demo has a service worker
         resultsFile(space, id) {
@@ -128,7 +131,7 @@ export function createServer(
 
         catalog: async (space) =>
             signedIn(() => {
-                if (space !== content.space) return refused(404);
+                if (space !== content.space.id) return refused(404);
                 const { id, title } = content.quiz;
                 const ago = (days: number) => new Date(now() - days * DAY_MS).toISOString();
                 return ok([
@@ -139,7 +142,7 @@ export function createServer(
 
         exercises: async (space, id) =>
             signedIn(() => {
-                if (space === content.space && id === content.quiz.id) return refused(403);
+                if (space === content.space.id && id === content.quiz.id) return refused(403);
                 const activity = findActivity(content, space, id);
                 if (!activity) return refused(404);
                 // In the activity's order, not the content's
