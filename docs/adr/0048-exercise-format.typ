@@ -142,6 +142,10 @@ Expected outputs of literal cases are always written down. `validate --fix` writ
 
 *Every code exercise has a reference solution*, in `solution/<pack>/`, for one pack or more. The publication refuses an exercise whose reference does not pass every case under its `compare`, or whose references in two packs disagree on a case. The "unproven" exercise of the #arch("content-proof")[content proof] no longer exists, since an exercise is either proven or not published. Generated cases, expected outputs written by `--fix` and performance tests all need this reference.
 
+`validate` reads each `solution/<pack>/` into the file set of a submission (#adr("0041")), so a reference has a student's limits on files, size and paths. It refuses links, any file larger than the size limit before reading it, and a reference whose files are all empty. A unit-test exercise needs a reference in each pack of `assessment/<pack>/`, since only a program in that language can pass those tests. Whether the pack exists and holds its entry file is checked when the reference runs in the judge, the only step that needs the platform's packs.
+
+`validate` reads each exercise once, and the projection, the references and the later checks all work from that reading. A second reader of the same files would report each of their errors twice.
+
 ==== Performance
 
 Performance tests are declared in `assessment/performance.toml`, beside the cases and separate from them, as #adr("0007") separates their points. Its first section is complexity:
@@ -252,6 +256,11 @@ Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and the
   [D37], [Limits], [`time_ms` and `memory_mib` reserved, refused as "not yet supported" until the judge applies them without counting the start of the sandbox], [A limit that is ignored, or that fails a correct solution, is worse than none], [Interview], [2026-12-06],
   [D38], [Time limit], [`time_ms` accepted from 1000 to 10000, the default, amending D37; `memory_mib` stays reserved], [Below a second, the start of a language and a busy judge would fail correct solutions], [Interview], [2026-12-07],
   [D39], [Wrong format], [A failed `lines` comparison that matches as `tokens` gives `wrong-format`, a failure like `wrong-answer`; other comparisons never give it], [A strict grader that calls a layout slip a wrong answer is the main complaint students make about Codio], [Interview], [2026-12-20],
+  [D40], [Reference files], [Each `solution/<pack>/` is read into a submission's file set, with its limits; links, oversized files and an all-empty reference are refused], [Parsed once where it enters, and the judge receives what it already accepts from a student], [Interview], [2026-12-20],
+  [D41], [Pack check], [`validate` checks only the form of a pack's name; its existence and entry file are checked when the reference runs], [Only that step needs the platform's packs, and the content proof runs offline], [Interview], [2026-12-20],
+  [D42], [Unit references], [Each pack of `assessment/<pack>/` needs a reference in the same pack], [Unit tests are tied to a language, so a reference in another pack proves none of them], [Interview], [2026-12-20],
+  [D43], [One reading], [`validate` reads each exercise once into a model that the projection and the checks derive from], [A second reader reports each error twice, and steps 4 to 7 need the same reading], [Red Team], [2026-12-20],
+  [D44], [Choice items], [Every exercise needs a reference, since `[code]` is the only family (D3); an exercise with the legacy `assessment/choice.toml` is not exempt], [A family that has no reference will say so when it is built], [Red Team], [2026-12-20],
 )
 
 === Dependency Graph & Implementation Order
@@ -279,7 +288,7 @@ Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and the
 + The manifest reader in `packages/content`: `exercise.toml`, the `[code]` table, reserved families and fields, `course.toml` with `locale` and tags.
 + The case reader (`cases.toml` per visibility, both-way check, names, titles, `visible_cases`, validators, groups), which replaces the reader of numbered files. The example exercise is rewritten.
 + The publisher projects `visible/` and publishes the JSON Schemas, and `validate` reports every error with its file and line.
-+ The reference runs through the judge at publication, and `validate --fix` writes missing `.out` files.
++ The reference: `validate` reads each exercise once (D43) and requires its references (D40 to D42), then they run through the judge at publication, and `validate --fix` writes missing `.out` files.
 + The `compare` catalog in the judge.
 + Generators, their determinism check and the private artifact of generated cases.
 + Complexity (#adr("0007")), the MVP of performance.
