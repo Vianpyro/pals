@@ -2,7 +2,7 @@ use std::{fmt, fs, path::PathBuf};
 
 use content::{Diagnostics, MANIFEST};
 
-use crate::Failure;
+use crate::{Admitted, Failure, PackDigest, Proof, Validated};
 
 pub(crate) fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("publisher-test-{name}"));
@@ -25,6 +25,11 @@ pub(crate) fn content_with_sum(name: &str) -> PathBuf {
     fs::create_dir_all(&solution).unwrap();
     fs::write(solution.join("main.py"), "print(3)\n").unwrap();
     content
+}
+
+pub(crate) fn admitted(validated: Validated) -> Admitted {
+    let proof = Proof::new(&validated, |_| PackDigest::of(b"pack"));
+    proof.admit(validated).unwrap()
 }
 
 #[track_caller]

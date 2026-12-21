@@ -27,7 +27,7 @@ pub use failure::Failure;
 pub use import_report::no_import_report;
 pub use projection::Projection;
 use projection::projection;
-pub use proof::{PackDigest, Proof};
+pub use proof::{Admitted, PackDigest, Proof};
 pub use release::publish;
 pub use statement::statement;
 pub use suites::unit_suites;

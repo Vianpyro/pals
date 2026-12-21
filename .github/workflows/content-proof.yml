@@ -1,5 +1,5 @@
-# Called from each course's content repository, so an instructor sees a broken or hostile tree on
-# their pull request rather than at deploy (ADR-0004, ADR-0023):
+# Called from each course's content repository, so an instructor sees a broken or hostile tree, or a
+# failing reference solution, on their pull request rather than at deploy (ADR-0004, ADR-0023, ADR-0048):
 #
 #   jobs:
 #     proof:
@@ -7,16 +7,16 @@
 #       uses: Vianpyro/pals/.github/workflows/content-proof.yml@v0.1.51
 #       with: { platform: 0.1.51 }
 #
-# It runs the attested publisher of that release, the one Ansible deploys, with no network.
-# shortcut: reference solutions do not go through the judge yet (arch:1205) because that needs a
-# judge that runs without the queue; add the job when it exists.
+# It runs the attested judge and publisher of that release, the ones Ansible deploys. The judge runs
+# each reference in gVisor with the packs it was tested with, and the publisher, with no network,
+# publishes with that proof. Only the instructor reads this proof: a deployment proves again (D47).
 name: Content proof
 
 on:
   workflow_call:
     inputs:
       platform:
-        description: The platform release whose publisher checks the content, e.g. 0.1.51
+        description: The platform release whose judge and publisher check the content, e.g. 0.1.51
         type: string
         required: true
 
@@ -25,12 +25,14 @@ permissions: {}
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
       PLATFORM: ${{ inputs.platform }}
-      PUBLISHER: ghcr.io/vianpyro/pals-publisher
+      # The release of the gvisor role; tests/policy/pins.sh fails when the two differ
+      GVISOR: "20261026"
+      GVISOR_SHA512: 26e4a327565f5da0f73261a6387e2c20f4695a232e330095a3111b70efd604fdf09d734e8cc8f714dbb5c5607ce8c87ea80b26df549d83a146f2efd5a1af448a
     steps:
       - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
         with:
@@ -54,19 +56,48 @@ jobs:
           [ -z "$large" ] || { echo "::error::files over 10 MB: $large"; failed=1; }
           exit "$failed"
 
-      # Only a publisher that this repository's images.yml built from a release tag may run
-      - name: Publisher
+      # Only images that this repository's images.yml built from a release tag may run
+      - name: Platform
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          docker pull --quiet "$PUBLISHER:$PLATFORM"
-          digest=$(docker image inspect "$PUBLISHER:$PLATFORM" --format '{{index .RepoDigests 0}}')
-          gh attestation verify "oci://$digest" --repo Vianpyro/pals \
-            --signer-workflow Vianpyro/pals/.github/workflows/images.yml \
-            --source-ref "refs/tags/v$PLATFORM" --deny-self-hosted-runners
-          container=$(docker create "$digest" none)
-          docker cp "$container:/publisher" "$RUNNER_TEMP/publisher"
-          docker rm "$container" >/dev/null
+          extract() {
+            local image=ghcr.io/vianpyro/pals-$1:$PLATFORM digest container path
+            docker pull --quiet "$image"
+            digest=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
+            gh attestation verify "oci://$digest" --repo Vianpyro/pals \
+              --signer-workflow Vianpyro/pals/.github/workflows/images.yml \
+              --source-ref "refs/tags/v$PLATFORM" --deny-self-hosted-runners
+            container=$(docker create "$digest" none)
+            for path in "${@:2}"; do
+              docker cp "$container:/$path" "$RUNNER_TEMP/$path"
+            done
+            docker rm "$container" >/dev/null
+          }
+          extract publisher publisher
+          extract judge judge packs
+
+      # The whole archive, because runsc looks for gvisor-bin/ beside itself
+      - name: gVisor
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gvisor.tar.bz2" \
+            "https://storage.googleapis.com/gvisor/releases/release/$GVISOR/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $RUNNER_TEMP/gvisor.tar.bz2" | sha512sum --check --quiet
+          sudo mkdir -p /opt/gvisor
+          sudo tar -xjf "$RUNNER_TEMP/gvisor.tar.bz2" -C /opt/gvisor
+          # Merged, because the runner's daemon.json already holds its cgroup settings
+          config=$( (sudo cat /etc/docker/daemon.json 2>/dev/null || echo '{}') | jq '.runtimes.runsc.path = "/opt/gvisor/runsc"')
+          echo "$config" | sudo tee /etc/docker/daemon.json >/dev/null
+          sudo systemctl restart docker
+          for pack in "$RUNNER_TEMP"/packs/*/pack.toml; do
+            docker pull --quiet "$(sed -n 's/^image = "\(.*\)"$/\1/p' "$pack")" >/dev/null
+          done
+
+      # Outside a container, since the judge starts the sandboxes; each reference runs in gVisor with
+      # no network. A failure names the case's file, the pack and the verdict, never a case's content.
+      - name: Prove
+        run: |
+          "$RUNNER_TEMP/judge" prove "$PWD/content" "$RUNNER_TEMP/packs" "$RUNNER_TEMP/proof.json"
 
       - name: Publish
         run: |
@@ -74,6 +105,7 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" --memory 512m --pids-limit 64 \
             -v "$RUNNER_TEMP/publisher:/publisher:ro" -v "$PWD/content:/content:ro" -v "$RUNNER_TEMP/out:/out" \
-            debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc /publisher publish /content /out
+            -v "$RUNNER_TEMP/proof.json:/proof.json:ro" \
+            debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc /publisher publish /content /out /proof.json
           echo "### Published" >> "$GITHUB_STEP_SUMMARY"
           (cd "$RUNNER_TEMP/out" && find . -type f | sort) >> "$GITHUB_STEP_SUMMARY"

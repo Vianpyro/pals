@@ -7,9 +7,10 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-use crate::{Projection, Validated};
+use crate::{Admitted, Projection, Validated};
 
-pub fn publish(course: &Path, validated: &Validated) -> io::Result<PathBuf> {
+pub fn publish(course: &Path, admitted: &Admitted) -> io::Result<PathBuf> {
+    let validated = admitted.validated();
     let revision = revision(validated);
     let release = course.join("releases").join(&revision);
     if !release.try_exists()? {
@@ -70,24 +71,24 @@ fn point_to(course: &Path, revision: &str) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::{
-        fixtures::{content_with_sum, temp_dir},
+        Admitted,
+        fixtures::{admitted, content_with_sum, temp_dir},
         validate,
     };
 
-    fn validated(name: &str, statement: &str, expected: &str) -> Validated {
+    fn proven(name: &str, statement: &str, expected: &str) -> Admitted {
         let content = content_with_sum(name);
         fs::create_dir_all(content.join("activities")).unwrap();
         let sum = content.join("exercises/sum");
         fs::write(sum.join("statement.md"), statement).unwrap();
         fs::write(sum.join("assessment/hidden/big.out"), expected).unwrap();
-        validate(&content).unwrap()
+        admitted(validate(&content).unwrap())
     }
 
     #[test]
     fn pointer_names_the_published_release() {
         let course = temp_dir("release-pointer");
-        let release =
-            publish(&course, &validated("release-pointer-tests", "# Somme", "3")).unwrap();
+        let release = publish(&course, &proven("release-pointer-tests", "# Somme", "3")).unwrap();
         assert_eq!(content::Release::active(&course).unwrap().dir(), release);
         assert_eq!(
             fs::read_to_string(release.join("exercises/sum/statement.md")).unwrap(),
@@ -98,7 +99,7 @@ mod tests {
     #[test]
     fn unchanged_content_creates_no_release() {
         let course = temp_dir("release-unchanged");
-        let content = validated("release-unchanged-tests", "# Somme", "3");
+        let content = proven("release-unchanged-tests", "# Somme", "3");
         let first = publish(&course, &content).unwrap();
         let second = publish(&course, &content).unwrap();
         assert_eq!(first, second);
@@ -108,12 +109,8 @@ mod tests {
     #[test]
     fn changed_content_keeps_previous() {
         let course = temp_dir("release-changed");
-        let old = publish(&course, &validated("release-changed-old", "# Somme", "3")).unwrap();
-        let new = publish(
-            &course,
-            &validated("release-changed-new", "# Addition", "3"),
-        )
-        .unwrap();
+        let old = publish(&course, &proven("release-changed-old", "# Somme", "3")).unwrap();
+        let new = publish(&course, &proven("release-changed-new", "# Addition", "3")).unwrap();
         assert_ne!(old, new);
         assert!(old.is_dir());
         assert_eq!(content::Release::active(&course).unwrap().dir(), new);
@@ -122,9 +119,9 @@ mod tests {
     #[test]
     fn hidden_test_names_release() {
         let course = temp_dir("release-hidden");
-        let wrong = validated("release-hidden-wrong", "# Somme", "4");
-        let fixed = validated("release-hidden-fixed", "# Somme", "3");
-        assert_eq!(wrong.projection, fixed.projection);
+        let wrong = proven("release-hidden-wrong", "# Somme", "4");
+        let fixed = proven("release-hidden-fixed", "# Somme", "3");
+        assert_eq!(wrong.validated().projection, fixed.validated().projection);
         let old = publish(&course, &wrong).unwrap();
         let new = publish(&course, &fixed).unwrap();
         assert_ne!(old, new);
@@ -135,8 +132,8 @@ mod tests {
     #[test]
     fn interrupted_run_leaves_nothing() {
         let course = temp_dir("release-interrupted");
-        let content = validated("release-interrupted-tests", "# Somme", "3");
-        let release = course.join("releases").join(revision(&content));
+        let content = proven("release-interrupted-tests", "# Somme", "3");
+        let release = course.join("releases").join(revision(content.validated()));
         let staging = release.with_extension("staging");
         fs::create_dir_all(&staging).unwrap();
         fs::write(staging.join("stale"), "").unwrap();
@@ -149,10 +146,10 @@ mod tests {
         let course = temp_dir("release-solution");
         let content = content_with_sum("release-solution-tests");
         fs::create_dir_all(content.join("activities")).unwrap();
-        let first = publish(&course, &validate(&content).unwrap()).unwrap();
+        let first = publish(&course, &admitted(validate(&content).unwrap())).unwrap();
         let main = content.join("exercises/sum/solution/python/main.py");
         fs::write(main, "print(1 + 2)\n").unwrap();
-        let second = publish(&course, &validate(&content).unwrap()).unwrap();
+        let second = publish(&course, &admitted(validate(&content).unwrap())).unwrap();
         assert_eq!(first, second);
     }
 }

@@ -7,14 +7,20 @@ use std::{
     process::ExitCode,
 };
 
-use publisher::Failure;
+use publisher::{Failure, Proof};
 
-const USAGE: &str = "usage: publisher validate <content>
-       publisher publish <content> <course>";
+const USAGE: &str =
+    "usage: publisher validate <content> | publisher publish <content> <course> <proof>";
 
 enum Command {
-    Validate { content: PathBuf },
-    Publish { content: PathBuf, course: PathBuf },
+    Validate {
+        content: PathBuf,
+    },
+    Publish {
+        content: PathBuf,
+        course: PathBuf,
+        proof: PathBuf,
+    },
 }
 
 impl Command {
@@ -26,6 +32,7 @@ impl Command {
             "publish" => Self::Publish {
                 content: args.next()?.into(),
                 course: args.next()?.into(),
+                proof: args.next()?.into(),
             },
             _ => return None,
         };
@@ -40,9 +47,11 @@ fn main() -> ExitCode {
     };
     let result = match command {
         Command::Validate { content } => publisher::validate(&content).map(drop),
-        Command::Publish { content, course } => {
-            publish(&content, &course).map(|release| println!("{}", release.display()))
-        }
+        Command::Publish {
+            content,
+            course,
+            proof,
+        } => publish(&content, &course, &proof).map(|release| println!("{}", release.display())),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -57,7 +66,8 @@ fn main() -> ExitCode {
     }
 }
 
-fn publish(content: &Path, course: &Path) -> Result<PathBuf, Failure> {
+fn publish(content: &Path, course: &Path, proof: &Path) -> Result<PathBuf, Failure> {
     let validated = publisher::validate(content)?;
-    Ok(publisher::publish(course, &validated)?)
+    let admitted = Proof::read(proof)?.admit(validated)?;
+    Ok(publisher::publish(course, &admitted)?)
 }

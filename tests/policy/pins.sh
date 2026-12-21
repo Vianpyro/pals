@@ -43,4 +43,9 @@ same playwright \
   "package.json=$(sed -n 's/.*"@playwright\/test": "\([^"]*\)".*/\1/p' package.json)" \
   ".devcontainer/Dockerfile=$(sed -n 's/.*@playwright\/test@\([0-9.]*\).*/\1/p' .devcontainer/Dockerfile)"
 
+# The workflow copy carries a checksum Renovate cannot compute, so its update is by hand
+same gvisor \
+  "roles/gvisor=$(sed -n 's/^gvisor_release: "\(.*\)"\r*$/\1/p' infrastructure/ansible/roles/gvisor/defaults/main.yml)" \
+  "content-proof.yml=$(sed -n 's/^ *GVISOR: "\(.*\)"\r*$/\1/p' .github/workflows/content-proof.yml)"
+
 exit "$failed"

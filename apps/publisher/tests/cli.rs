@@ -23,14 +23,32 @@ fn text(bytes: &[u8]) -> Cow<'_, str> {
 fn prints_release_dir() {
     let course = std::env::temp_dir().join("publisher-cli-test");
     let _ = fs::remove_dir_all(&course);
+    let validated = publisher::validate(&examples()).unwrap();
+    let proof = publisher::Proof::new(&validated, |_| publisher::PackDigest::of(b"pack"));
+    let proof_file = course.with_extension("proof.json");
+    fs::write(&proof_file, serde_json::to_vec(&proof).unwrap()).unwrap();
 
-    let output = publisher(&[Path::new("publish"), &examples(), &course]).unwrap();
+    let output = publisher(&[Path::new("publish"), &examples(), &course, &proof_file]).unwrap();
 
     assert!(output.status.success(), "{}", text(&output.stderr));
     let stdout = text(&output.stdout);
     let release = Path::new(stdout.trim_end());
     assert_eq!(release.parent(), Some(course.join("releases").as_path()));
     assert!(release.join("exercises/sum").is_dir());
+}
+
+#[test]
+fn publish_needs_proof() {
+    let course = std::env::temp_dir().join("publisher-cli-unproven");
+    let _ = fs::remove_dir_all(&course);
+    let proof = course.join("proof.json");
+
+    let output = publisher(&[Path::new("publish"), &examples(), &course, &proof]).unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(text(&output.stdout), "");
+    assert!(text(&output.stderr).starts_with(proof.to_str().unwrap()));
+    assert!(!course.exists());
 }
 
 #[test]
@@ -71,6 +89,7 @@ fn unknown_command_shows_usage() {
         &[Path::new("validate")],
         &[Path::new("validate"), &examples(), Path::new("extra")],
         &[Path::new("publish"), &examples()],
+        &[Path::new("publish"), &examples(), Path::new("course")],
     ] {
         let output = publisher(args).unwrap();
         assert_eq!(output.status.code(), Some(2));

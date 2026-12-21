@@ -26,7 +26,6 @@ fi
 port=55432
 database="postgresql://pals:pals@localhost:$port/pals"
 image=$(sed -n 's/^ *image: \(postgres:[^[:space:]]*\).*/\1/p' .devcontainer/compose.yml | head -1)
-pack_image=$(sed -n 's/^image = "\(.*\)"$/\1/p' "packs/languages/$pack/pack.toml")
 bin=${CARGO_TARGET_DIR:-target}/release
 work=$(mktemp -d)
 sandboxes=/sys/fs/cgroup/docker
@@ -52,7 +51,11 @@ for _ in $(seq 30); do
   sleep 1
 done
 docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
-docker image inspect "$pack_image" >/dev/null 2>&1 || docker pull -q "$pack_image" >/dev/null
+# Every pack, because the proof runs the references of every exercise whatever pack is measured
+for pack_toml in packs/languages/*/pack.toml; do
+  pack_image=$(sed -n 's/^image = "\(.*\)"$/\1/p' "$pack_toml")
+  docker image inspect "$pack_image" >/dev/null 2>&1 || docker pull -q "$pack_image" >/dev/null
+done
 SQLX_OFFLINE=true cargo build --release --locked -p api -p judge -p publisher
 
 # Docker removes its parent cgroup with the last container, and with it the counters of the
@@ -70,7 +73,8 @@ for _ in $(seq 60); do
 done
 
 mkdir -p "$work/content/log200" "$work/courses/log200"
-release=$("$bin/publisher" publish examples/content "$work/courses/log200")
+"$bin/judge" prove examples/content packs/languages "$work/proof.json"
+release=$("$bin/publisher" publish examples/content "$work/courses/log200" "$work/proof.json")
 ln -s "$PWD/examples/content" "$work/content/log200/$(basename "$release")"
 DATABASE_URL=$database "$bin/api" migrate
 DATABASE_URL=$database "$bin/api" create-offering log200-a26 log200 a26 "Structures de données et algorithmes" dev:teacher >/dev/null

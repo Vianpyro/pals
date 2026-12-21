@@ -24,7 +24,8 @@ npm run build -w apps/web
 
 rm -rf "$demo"
 mkdir -p "$demo/content/log200" "$demo/courses/log200"
-release=$("$bin/publisher" publish examples/content "$demo/courses/log200")
+"$bin/judge" prove examples/content packs/languages "$demo/proof.json"
+release=$("$bin/publisher" publish examples/content "$demo/courses/log200" "$demo/proof.json")
 ln -s "$PWD/examples/content" "$demo/content/log200/$(basename "$release")"
 "$bin/api" migrate
 "$bin/api" create-offering log200-a26 log200 a26 "Structures de données et algorithmes" dev:enseignant1 >/dev/null
