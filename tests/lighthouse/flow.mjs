@@ -30,6 +30,8 @@ if (!env.CHROME_PATH) fail("CHROME_PATH must name a Chrome or Chromium");
 
 // The demo's own accounts, printed on the page itself (apps/web/vite.demo.config.js)
 const PASSWORD = "pals-dev";
+// The one course of the demo (apps/web/demo/instance.ts)
+const COURSE = "Structures de données et algorithmes";
 const SOLUTION = "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n";
 // Pyodide comes from its CDN, then starts on a slowed processor
 const VERDICT_MS = 120_000;
@@ -95,6 +97,10 @@ async function journey(url) {
             await page.locator(aria("Identifiant", "textbox")).fill(account);
             await page.locator(aria("Mot de passe", "textbox")).fill(PASSWORD);
             await click("Se connecter");
+            await page.locator(aria("Mes cours", "list")).wait();
+        };
+        const openCourse = async () => {
+            await click(COURSE);
             await page.locator(aria("Activités", "list")).wait();
         };
         /** What someone does, measured as it happens, then the screen it leads to */
@@ -107,7 +113,8 @@ async function journey(url) {
             await flow.snapshot({ ...whole, name: screen });
         };
 
-        await step("Sign in", "Catalog", () => signIn("etudiant1"));
+        await step("Sign in", "Home", () => signIn("etudiant1"));
+        await step("Open a course", "Catalog", openCourse);
         await step("Open an activity", "Activity", async () => {
             await click("Somme");
             await page.locator(aria("Somme de deux entiers", "button")).wait();
@@ -124,10 +131,11 @@ async function journey(url) {
             await click("Soumettre");
             await page.locator("::-p-text(Réussi : tous les tests passent.)").setTimeout(VERDICT_MS).wait();
         });
-        await step("Sign in as staff", "Staff's catalog", async () => {
+        await step("Sign in as staff", "Staff's home", async () => {
             await click("Se déconnecter");
             await signIn("coordonnateur1");
         });
+        await step("Open the course as staff", "Staff's catalog", openCourse);
         await step("Read results", "Results", async () => {
             await click("Résultats de Quiz 1");
             // A grade that arrives must not move the table either
