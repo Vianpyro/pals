@@ -24,7 +24,7 @@ pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_choice_key};
 pub use judging::{Judged, judge_cases};
 pub use kind::JobKind;
 pub use pack::{Pack, Runs, StdioRunner, UnitRunner, Unjudgeable, read_packs};
-pub use prove::{Proving, Reference, plan};
+pub use prove::prove;
 pub use queue::{
     Job, claim, enqueue_finals, fail, finish, finish_choice, finish_tests, leased, report_build,
     report_case, report_test,

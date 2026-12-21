@@ -4,8 +4,10 @@ use std::{
     collections::HashMap,
     env,
     error::Error,
-    future, io,
+    ffi::OsString,
+    fs, future, io,
     path::{Path, PathBuf},
+    process::ExitCode,
     str::FromStr,
     time::Duration,
 };
@@ -19,17 +21,85 @@ use contracts::{Access, Files, Id, Work};
 use judge::{
     CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, Runs, TestReport, TestResult,
     Tested, Tests, Unjudgeable, Verdict, claim, enqueue_finals, fail, finish, finish_choice,
-    finish_tests, grade, judge_cases, judge_tests, leased, read_choice_key, read_packs,
+    finish_tests, grade, judge_cases, judge_tests, leased, prove, read_choice_key, read_packs,
     read_schedule, report_build, report_case, report_test,
 };
+use publisher::Failure;
+
 use sqlx::{Connection, PgConnection, types::Uuid};
 use tokio::time;
 
 const POLL: Duration = Duration::from_secs(1);
 const RENEWAL: Duration = Duration::from_secs(30);
+const USAGE: &str = "usage: judge | judge prove <content> <packs> <proof>";
+
+enum Command {
+    Work,
+    Prove {
+        content: PathBuf,
+        packs: PathBuf,
+        proof: PathBuf,
+    },
+}
+
+impl Command {
+    fn parse(mut args: impl Iterator<Item = OsString>) -> Option<Self> {
+        let Some(command) = args.next() else {
+            return Some(Self::Work);
+        };
+        let command = match command.to_str()? {
+            "prove" => Self::Prove {
+                content: args.next()?.into(),
+                packs: args.next()?.into(),
+                proof: args.next()?.into(),
+            },
+            _ => return None,
+        };
+        args.next().is_none().then_some(command)
+    }
+}
 
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn main() -> ExitCode {
+    let Some(command) = Command::parse(env::args_os().skip(1)) else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    };
+    let failure = match command {
+        Command::Work => work().await.err().map(|error| format!("judge: {error}")),
+        Command::Prove {
+            content,
+            packs,
+            proof,
+        } => match write_proof(&content, &packs, &proof).await {
+            Ok(()) => None,
+            Err(Failure::Invalid(found)) => Some(found.to_string()),
+            Err(Failure::Io(error)) => Some(format!("judge: {error}")),
+        },
+    };
+    match failure {
+        None => ExitCode::SUCCESS,
+        Some(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+// Written whole or not at all, so a failed proof leaves no proof
+async fn write_proof(content: &Path, packs: &Path, proof: &Path) -> Result<(), Failure> {
+    let validated = publisher::validate(content)?;
+    let proven = prove(&validated, &read_packs(packs)?, packs).await?;
+    let staging = proof.with_extension("staging");
+    fs::write(
+        &staging,
+        serde_json::to_vec(&proven).map_err(io::Error::from)?,
+    )?;
+    fs::rename(staging, proof)?;
+    Ok(())
+}
+
+async fn work() -> Result<(), Box<dyn Error>> {
     let database = env::var("DATABASE_URL")?;
     let content = env::var_os("CONTENT").ok_or("CONTENT is not set")?;
     let courses = env::var_os("COURSES").ok_or("COURSES is not set")?;
@@ -391,6 +461,26 @@ mod tests {
     use serde_json::{Value, json};
     use sqlx::types::time::OffsetDateTime;
     use std::{assert_matches, fs, time::UNIX_EPOCH};
+
+    fn parsed(args: &[&str]) -> Option<Command> {
+        Command::parse(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn no_argument_works() {
+        assert!(matches!(parsed(&[]), Some(Command::Work)));
+    }
+
+    #[test]
+    fn prove_takes_three_paths() {
+        assert!(matches!(
+            parsed(&["prove", "content", "packs", "proof.json"]),
+            Some(Command::Prove { .. })
+        ));
+        assert!(parsed(&["prove", "content", "packs"]).is_none());
+        assert!(parsed(&["prove", "content", "packs", "proof.json", "more"]).is_none());
+        assert!(parsed(&["work"]).is_none());
+    }
 
     fn examples() -> &'static Path {
         Path::new(concat!(

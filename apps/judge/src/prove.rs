@@ -1,47 +1,72 @@
 //! The references of validated content, each planned as a student's work in its pack (ADR-0048)
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, fs, io, path::Path, time::Duration};
 
 use content::{
     Diagnostic, Diagnostics, Family, Suites, Visibility,
     assessment::{Assessment, Case, read_assessment},
 };
 use contracts::{Files, Id};
-use publisher::{Exercise, Failure, Validated};
+use publisher::{Exercise, Failure, PackDigest, Proof, Validated};
 
-use crate::{Pack, Runs, Unjudgeable};
+use crate::{
+    BuildFailure, JobKind, Judged, Pack, Runs, TestResult, Tested, Tests, Unjudgeable, Verdict,
+    judge_cases, judge_tests, suite::Nonce,
+};
 
 #[derive(Debug)]
-pub struct Proving<'a> {
-    pub id: &'a Id,
-    pub exercise: &'a Exercise,
+struct Proving<'a> {
+    exercise: &'a Exercise,
     /// Half the time limit, so a correct student solution of the same speed keeps a margin
-    pub time: Duration,
+    time: Duration,
     /// Empty when every reference runs unit tests
-    pub cases: Vec<(Visibility, Case)>,
-    pub references: Vec<Reference<'a>>,
+    cases: Vec<(Visibility, Case)>,
+    references: Vec<Reference<'a>>,
 }
 
 #[derive(Debug)]
-pub struct Reference<'a> {
-    pub name: &'a Id,
-    pub pack: &'a Pack,
-    pub files: &'a Files,
-    pub runs: Runs<&'a Suites>,
+struct Reference<'a> {
+    name: &'a Id,
+    pack: &'a Pack,
+    files: &'a Files,
+    runs: Runs<&'a Suites>,
 }
 
-pub fn plan<'a>(
+/// Every reference run as a student's work, one sandbox at a time so an open sitting keeps its judge
+pub async fn prove(
+    validated: &Validated,
+    packs: &HashMap<Id, Pack>,
+    dir: &Path,
+) -> Result<Proof, Failure> {
+    let mut found = Vec::new();
+    for proving in plan(validated, packs)? {
+        for reference in &proving.references {
+            found.extend(run(&proving, reference).await?);
+        }
+    }
+    Diagnostics::check(found)?;
+    let digests = packs
+        .keys()
+        .map(|id| {
+            let toml = fs::read(dir.join(id.as_str()).join("pack.toml"))?;
+            Ok((id, PackDigest::of(&toml)))
+        })
+        .collect::<io::Result<HashMap<_, _>>>()?;
+    Ok(Proof::new(validated, |pack| digests[pack]))
+}
+
+fn plan<'a>(
     validated: &'a Validated,
     packs: &'a HashMap<Id, Pack>,
 ) -> Result<Vec<Proving<'a>>, Failure> {
     let mut found = Vec::new();
     let mut plan = Vec::new();
-    for (id, exercise) in validated.exercises() {
+    for exercise in validated.exercises().values() {
         let choice = exercise.dir().join("assessment/choice.toml");
         if choice.try_exists()? {
             found.push(Diagnostic::file(&choice, "a choice item cannot be proven"));
         } else {
-            plan.push(proving(id, exercise, packs, &mut found));
+            plan.push(proving(exercise, packs, &mut found));
         }
     }
     Diagnostics::check(found)?;
@@ -49,7 +74,6 @@ pub fn plan<'a>(
 }
 
 fn proving<'a>(
-    id: &'a Id,
     exercise: &'a Exercise,
     packs: &'a HashMap<Id, Pack>,
     found: &mut Vec<Diagnostic>,
@@ -74,7 +98,6 @@ fn proving<'a>(
         Vec::new()
     };
     Proving {
-        id,
         exercise,
         time: code.time.get() / 2,
         cases,
@@ -113,6 +136,94 @@ fn reference<'a>(
             found.push(Diagnostic::file(&solution, message));
             None
         }
+    }
+}
+
+// Names a case or a test, never its content, since a content repository's CI log may be public
+async fn run(proving: &Proving<'_>, reference: &Reference<'_>) -> io::Result<Vec<Diagnostic>> {
+    let dir = proving.exercise.dir();
+    let pack = reference.name.as_str();
+    let solution = dir.join("solution").join(pack);
+    let name = format!("prove-{}", Nonce::new()?.as_str());
+    let (runner, files, time) = (reference.pack, reference.files, proving.time);
+    let found = match reference.runs {
+        Runs::Cases => {
+            let cases = &proving.cases;
+            let kind = JobKind::Final;
+            match judge_cases(&name, kind, runner, files, cases, time, async |_| Ok(())).await? {
+                Judged::NotBuilt(failure) => vec![not_built(&solution, &failure)],
+                Judged::Ran { verdicts, .. } => cases
+                    .iter()
+                    .zip(verdicts)
+                    .filter(|(_, verdict)| *verdict != Verdict::Passed)
+                    .map(|((visibility, case), verdict)| {
+                        let input = format!("{}.in", case.name.as_str());
+                        let file = dir.join("assessment").join(visibility.dir()).join(input);
+                        Diagnostic::file(
+                            &file,
+                            format!("solution/{pack}: {}", case_failure(verdict)),
+                        )
+                    })
+                    .collect(),
+            }
+        }
+        Runs::Tests(suites) => {
+            let tests = dir.join("assessment").join(pack);
+            let unit = Tests {
+                dir: &tests,
+                suites,
+            };
+            let kind = JobKind::Final;
+            match judge_tests(&name, kind, runner, files, unit, time, async |_| Ok(())).await? {
+                Tested::NotBuilt(failure) => vec![not_built(&solution, &failure)],
+                Tested::Ran { reports, .. } => suites
+                    .as_slice()
+                    .iter()
+                    .flat_map(|suite| suite.tests().iter().map(move |_| suite.path()))
+                    .zip(reports)
+                    .filter(|(_, report)| report.result != TestResult::Passed)
+                    .map(|(suite, report)| {
+                        let message = format!(
+                            "{}: solution/{pack}: {}",
+                            report.name.as_str(),
+                            test_failure(&report.result)
+                        );
+                        Diagnostic::file(&tests.join(suite), message)
+                    })
+                    .collect(),
+            }
+        }
+    };
+    Ok(found)
+}
+
+// The compiler's output may quote the reference or a hidden test
+fn not_built(solution: &Path, failure: &BuildFailure) -> Diagnostic {
+    let message = match failure {
+        BuildFailure::Failed { .. } => "does not build",
+        BuildFailure::TimedOut => "build timed out",
+    };
+    Diagnostic::file(solution, message)
+}
+
+fn case_failure(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Passed => "passed",
+        Verdict::WrongAnswer => "wrong answer",
+        Verdict::Failed => "failed",
+        Verdict::Crashed => "crashed",
+        Verdict::TimedOut => "timed out within half of time_ms",
+        Verdict::NotRun => "not run",
+    }
+}
+
+fn test_failure(result: &TestResult) -> &'static str {
+    match result {
+        TestResult::Passed => "passed",
+        TestResult::Failed(_) => "failed",
+        TestResult::Crashed => "crashed",
+        TestResult::TimedOut => "timed out within half of time_ms",
+        TestResult::NotRun => "not run",
     }
 }
 
@@ -178,7 +289,7 @@ mod tests {
         let validated = validate(&root().join("examples/content")).unwrap();
         let packs = packs();
         for proving in plan(&validated, &packs).unwrap() {
-            assert!(!proving.cases.is_empty(), "{}", proving.id.as_str());
+            assert!(!proving.cases.is_empty(), "{:?}", proving.exercise.dir());
             for reference in proving.references {
                 assert_eq!(reference.runs, Runs::Cases);
             }
@@ -276,5 +387,69 @@ mod tests {
             found(&content, &packs()),
             [(sum(&content, "assessment/choice.toml"), message)]
         );
+    }
+
+    async fn proven(content: &Path) -> Result<Proof, Failure> {
+        let validated = validate(content).unwrap();
+        let dir = root().join("packs/languages");
+        prove(&validated, &packs(), &dir).await
+    }
+
+    async fn failures(content: &Path) -> Vec<(PathBuf, String)> {
+        match proven(content).await {
+            Err(Failure::Invalid(found)) => found
+                .into_iter()
+                .map(|diagnostic| (diagnostic.file, diagnostic.message))
+                .collect(),
+            other => panic!("expected diagnostics, got {other:?}"),
+        }
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn examples_are_proven() {
+        let proof = proven(&root().join("examples/content")).await.unwrap();
+        let json = serde_json::to_value(proof).unwrap();
+        assert_eq!(json.as_object().unwrap().len(), 6);
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn wrong_output_is_named() {
+        let content = content("wrong", &[("solution/python/main.py", "print(4)\n")]);
+        let message = "solution/python: wrong answer".to_string();
+        let case = sum(&content, "assessment/hidden/big.in");
+        assert_eq!(failures(&content).await, [(case, message)]);
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn unbuilt_reference_is_named() {
+        let content = content("unbuilt", &[("solution/c/main.c", "int main(\n")]);
+        let message = "does not build".to_string();
+        assert_eq!(
+            failures(&content).await,
+            [(sum(&content, "solution/c"), message)]
+        );
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn failing_test_is_named() {
+        let test = "#include \"unity.h\"\nint sum(int a, int b);\nvoid setUp(void) {}\nvoid tearDown(void) {}\n\
+                    void test_sum(void) { TEST_ASSERT_EQUAL_INT(3, sum(1, 2)); }\n";
+        let content = content(
+            "test",
+            &[
+                ("assessment/c/visible/test_sum.c", test),
+                (
+                    "solution/c/sum.c",
+                    "int sum(int a, int b) { return a - b; }\n",
+                ),
+            ],
+        );
+        let message = "test_sum: solution/c: failed".to_string();
+        let suite = sum(&content, "assessment/c/visible/test_sum.c");
+        assert_eq!(failures(&content).await, [(suite, message)]);
     }
 }
