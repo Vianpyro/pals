@@ -136,7 +136,7 @@ A `lines` comparison that fails is tried again as `tokens`. When the second one 
 
 A generated case runs an author program at publication. `generate = { by, args, seed }` names `generators/<by>/`, which receives the seed and then `args` as arguments, and writes the case's input on its standard output. The generator runs in its pack's sandbox as a deferred job charged to the offering (#adr("0023")). It runs twice, and if the two outputs differ the publication is refused. The reference then produces the expected output. Generated inputs and outputs are kept in a private, content-addressed artifact of the release, beside the content repository that the judge reads (#adr("0005")), and are generated again only when the generator, its arguments or its seed change. The size limit of a case file applies to them.
 
-Expected outputs of literal cases are always written down. `validate --fix` writes a missing `.out` from the reference, but a `.out` is never derived silently at publication, so a reviewer sees every expected output in the diff.
+Expected outputs of literal cases are always written down. `judge prove --fix` writes a missing `.out` from the reference, but a `.out` is never derived silently at publication, so a reviewer sees every expected output in the diff.
 
 ==== Reference solution
 
@@ -145,6 +145,12 @@ Expected outputs of literal cases are always written down. `validate --fix` writ
 `validate` reads each `solution/<pack>/` into the file set of a submission (#adr("0041")), so a reference has a student's limits on files, size and paths. It refuses links, any file larger than the size limit before reading it, and a reference whose files are all empty. A unit-test exercise needs a reference in each pack of `assessment/<pack>/`, since only a program in that language can pass those tests. Whether the pack exists and holds its entry file is checked when the reference runs in the judge, the only step that needs the platform's packs.
 
 `validate` reads each exercise once, and the projection, the references and the later checks all work from that reading. A second reader of the same files would report each of their errors twice.
+
+The judge proves the references with `judge prove <content> <packs> <proof>`, a command that needs neither the queue nor the database. It validates the content with the publisher's own `validate`, so it proves exactly what will be published. Then it runs every reference on every case, and the reference of each unit-test pack on that pack's suites, one sandbox at a time and in the sandbox a student gets. A reference must pass within half of the exercise's `time_ms`, which leaves a correct student solution of the same speed a margin on a busy judge. Each failure is one diagnostic that names the case's file, the pack and the verdict. The content of a case is never printed, because the CI log of a content repository may be public.
+
+*Only proven content is published.* `judge prove` writes a proof that holds, for each exercise, the digest `validate` computes over its manifest, assessment and references, and the digest of the `pack.toml` of each pack it ran, whose image is pinned by digest. `publisher publish` requires a proof and refuses any exercise whose content digest is missing or differs. It cannot read the packs, so the pack digests serve a later cache, which would prove again only the exercises whose content or packs changed. The deployment proves on a judge host, with the archive it already sends there and the packs the judge uses, then brings the proof back to the controller, which publishes. It refuses to prove while a graded sitting is open, unless it is forced. A proof is never taken from elsewhere, and the proof made by a content repository's CI only tells its instructor, on the pull request, that a reference fails.
+
+`judge prove --fix` writes the `.out` of a literal case that has none, from the reference's output, in the author's working copy. When two references give different outputs, it writes nothing and reports the case.
 
 ==== Performance
 
@@ -191,7 +197,7 @@ Authored files declare no version, just as stubs do not (#adr("0047")). An addit
 
 ==== Import
 
-Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and they now write `exercises/<id>/` directories with a family table. Agents convert CTester and CodinGame exercises against the schema and `validate --fix`. CodinGame's Test N / Validator N pairs map to a visible case and a hidden case that `validates` it.
+Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and they now write `exercises/<id>/` directories with a family table. Agents convert CTester and CodinGame exercises against the schema, `validate` and `judge prove --fix`. CodinGame's Test N / Validator N pairs map to a visible case and a hidden case that `validates` it.
 
 === Consequences
 
@@ -208,7 +214,7 @@ Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and the
 - The current reader of numbered cases, the `exercise.json` of #course("TCH009") and the example exercise are rewritten.
 
 #validation(id: "V-0048")[
-  The trace exercise above, written in this format with a Rust reference, publishes; its projection holds `visible/` and no hidden title. Each of these is refused with its file and line: a `.in` without `.out`, an undeclared data file, a declaration without data, a name used twice across `visible/` and `hidden/`, a visible case without a validator in `examples`, a validator with its visible case's input, a `weight` on a visible case in `examples`, an unknown tag, an unknown field, a reserved field, two family tables, a reference that fails a case, two references that disagree, a generator that writes two different outputs for one seed, a translation holding a key its source lacks. `validate --fix` writes a missing `.out`. A `real` comparison accepts `0.3333333` for `1/3` at `absolute = 1e-6`. Under `lines`, the output `1 2` for an expected `1\n2` is `wrong-format` in the judge and in the browser, `1 3` is `wrong-answer`, and a hidden `wrong-format` shows only that a hidden case fails. A change to a course checker proves again every exercise that names it. A #course("TCH009") unit-test exercise converted by an agent passes `validate` and runs its tests in the order of its `cases.toml`. The complexity of a quadratic solution against a linear reference earns the last level or none.
+  The trace exercise above, written in this format with a Rust reference, publishes; its projection holds `visible/` and no hidden title. Each of these is refused with its file and line: a `.in` without `.out`, an undeclared data file, a declaration without data, a name used twice across `visible/` and `hidden/`, a visible case without a validator in `examples`, a validator with its visible case's input, a `weight` on a visible case in `examples`, an unknown tag, an unknown field, a reserved field, two family tables, a reference that fails a case, two references that disagree, a generator that writes two different outputs for one seed, a translation holding a key its source lacks. `judge prove --fix` writes a missing `.out`. A `real` comparison accepts `0.3333333` for `1/3` at `absolute = 1e-6`. Under `lines`, the output `1 2` for an expected `1\n2` is `wrong-format` in the judge and in the browser, `1 3` is `wrong-answer`, and a hidden `wrong-format` shows only that a hidden case fails. A change to a course checker proves again every exercise that names it. A #course("TCH009") unit-test exercise converted by an agent passes `validate` and runs its tests in the order of its `cases.toml`. The complexity of a quadratic solution against a linear reference earns the last level or none.
 ]
 
 === Decisions Log
@@ -261,6 +267,15 @@ Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and the
   [D42], [Unit references], [Each pack of `assessment/<pack>/` needs a reference in the same pack], [Unit tests are tied to a language, so a reference in another pack proves none of them], [Interview], [2026-12-20],
   [D43], [One reading], [`validate` reads each exercise once into a model that the projection and the checks derive from], [A second reader reports each error twice, and steps 4 to 7 need the same reading], [Red Team], [2026-12-20],
   [D44], [Choice items], [Every exercise needs a reference, since `[code]` is the only family (D3); an exercise with the legacy `assessment/choice.toml` is not exempt], [A family that has no reference will say so when it is built], [Red Team], [2026-12-20],
+  [D45], [Proof command], [`judge prove <content> <packs> <proof>` runs the references without the queue or the database], [The publisher stays offline and needs no Docker; the content proof can run it in CI], [Interview], [2026-12-21],
+  [D46], [Proof gate], [Per exercise, the proof holds the content digest of `validate` and the digests of the `pack.toml` it ran; `publish` refuses a missing or different content digest], [Content changed after its proof is refused; the publisher cannot read packs, so their digests serve a later cache], [Interview], [2026-12-21],
+  [D47], [Deployment], [The deployment proves on a judge host with its archive and packs, and never takes a proof from elsewhere], [The references run in the sandbox and packs that judge the students], [Interview], [2026-12-21],
+  [D48], [Reference time], [A reference passes within half of `time_ms`], [A correct student solution of the same speed keeps a margin on a busy judge], [Interview], [2026-12-21],
+  [D49], [Fix], [`judge prove --fix` writes missing `.out` files, amending D11; nothing is written when two references disagree], [Only the judge runs a reference], [Interview], [2026-12-21],
+  [D50], [CI proof], [The content proof runs `judge prove` from the attested image, then publishes with that proof], [An instructor sees a failing reference on the pull request], [Interview], [2026-12-21],
+  [D51], [Failure report], [One diagnostic per failure with the case's file, the pack and the verdict; never a case's content], [A content repository's CI log may be public], [Interview], [2026-12-21],
+  [D52], [Shared reading], [`judge prove` calls `publisher::validate`, so the digests are computed once, in the publisher], [The proof covers exactly what is published], [Red Team], [2026-12-21],
+  [D53], [Open sittings], [The proof runs one sandbox at a time; the deployment refuses to prove while a graded sitting is open, unless forced], [A deployment must not slow an exam], [Red Team], [2026-12-21],
 )
 
 === Dependency Graph & Implementation Order
@@ -288,7 +303,7 @@ Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and the
 + The manifest reader in `packages/content`: `exercise.toml`, the `[code]` table, reserved families and fields, `course.toml` with `locale` and tags.
 + The case reader (`cases.toml` per visibility, both-way check, names, titles, `visible_cases`, validators, groups), which replaces the reader of numbered files. The example exercise is rewritten.
 + The publisher projects `visible/` and publishes the JSON Schemas, and `validate` reports every error with its file and line.
-+ The reference: `validate` reads each exercise once (D43) and requires its references (D40 to D42), then they run through the judge at publication, and `validate --fix` writes missing `.out` files.
++ The reference: `validate` reads each exercise once (D43) and requires its references (D40 to D42). `judge prove` runs them and writes the proof that `publish` requires, and `judge prove --fix` writes missing `.out` files (D45 to D53).
 + The `compare` catalog in the judge.
 + Generators, their determinism check and the private artifact of generated cases.
 + Complexity (#adr("0007")), the MVP of performance.
