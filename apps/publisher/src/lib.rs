@@ -3,6 +3,7 @@
 mod activities;
 mod assessment;
 mod cases;
+mod digest;
 mod exercise;
 mod exercises;
 mod failure;
@@ -17,7 +18,9 @@ mod validate;
 pub use activities::activities;
 pub use assessment::AssessmentDigest;
 use assessment::assessment_digest;
-use exercise::{Exercise, read_exercise};
+pub use digest::ContentDigest;
+pub use exercise::Exercise;
+use exercise::read_exercise;
 pub use exercises::exercises;
 pub use failure::Failure;
 pub use import_report::no_import_report;

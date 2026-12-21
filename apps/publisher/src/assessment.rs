@@ -1,13 +1,12 @@
 //! What a release names without showing it: each exercise's manifest and assessment (ADR-0044)
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
 };
 
 use content::MANIFEST;
-use contracts::Id;
 use sha2::{Digest, Sha256};
 
 use crate::{Failure, release::hash_file};
@@ -22,21 +21,16 @@ impl AssessmentDigest {
     }
 }
 
-/// Covers every file of the content that the judge reads
-pub(crate) fn assessment_digest(
-    content: &Path,
-    exercises: &BTreeMap<Id, PathBuf>,
-) -> Result<AssessmentDigest, Failure> {
+/// Covers every file of the exercise that the judge reads
+pub(crate) fn assessment_digest(exercise: &Path) -> Result<AssessmentDigest, Failure> {
     let mut files = BTreeSet::new();
-    for exercise in exercises.values() {
-        for part in [MANIFEST, "assessment"] {
-            add_files(exercise.join(part), &mut files)?;
-        }
+    for part in [MANIFEST, "assessment"] {
+        add_files(exercise.join(part), &mut files)?;
     }
 
     let mut hasher = Sha256::new();
     for file in files {
-        let path = file.strip_prefix(content).map_err(io::Error::other)?;
+        let path = file.strip_prefix(exercise).map_err(io::Error::other)?;
         hash_file(&mut hasher, path, &fs::read(&file)?);
     }
     Ok(AssessmentDigest(hasher.finalize().into()))
@@ -69,13 +63,13 @@ fn add_files(path: PathBuf, files: &mut BTreeSet<PathBuf>) -> Result<(), Failure
 mod tests {
     use super::*;
     use crate::{
-        Failure, exercises,
+        Failure,
         fixtures::{assert_invalid, content_with_sum},
     };
     use content::MANIFEST;
 
     fn digest(content: &Path) -> Result<AssessmentDigest, Failure> {
-        assessment_digest(content, &exercises(content)?)
+        assessment_digest(&content.join("exercises/sum"))
     }
 
     fn changed(name: &str, change: impl FnOnce(&Path)) -> bool {

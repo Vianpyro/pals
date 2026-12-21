@@ -6,33 +6,47 @@ use std::{
 };
 
 use content::{Family, Manifest, Suites, read_manifest};
-use contracts::{Id, VisibleCase};
+use contracts::{Files, Id, VisibleCase};
 
 use crate::{
-    Failure,
+    AssessmentDigest, ContentDigest, Failure, assessment_digest,
     cases::visible_cases,
+    digest::content_digest,
     failure::both,
     no_import_report,
-    solution::{references, unit_references},
+    solution::{References, references, unit_references},
     statement, unit_suites,
 };
 
 #[derive(Debug)]
-pub(crate) struct Exercise {
+pub struct Exercise {
     pub(crate) dir: PathBuf,
     pub(crate) statement: PathBuf,
     pub(crate) manifest: Manifest,
     pub(crate) suites: BTreeMap<Id, Suites>,
     pub(crate) visible: Vec<VisibleCase>,
+    pub(crate) assessment: AssessmentDigest,
+    references: References,
+    digest: ContentDigest,
+}
+
+impl Exercise {
+    pub fn references(&self) -> &BTreeMap<Id, Files> {
+        &self.references
+    }
+
+    pub fn digest(&self) -> &ContentDigest {
+        &self.digest
+    }
 }
 
 pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {
-    let (((statement, ()), (manifest, suites)), references) = both(
+    let (((statement, ()), (manifest, suites)), (references, assessment)) = both(
         both(
             both(statement(dir), no_import_report(dir)),
             both(read_manifest(dir).map_err(Failure::from), unit_suites(dir)),
         ),
-        references(dir),
+        both(references(dir), assessment_digest(dir)),
     )?;
     let Family::Code(code) = &manifest.family;
     let (visible, ()) = both(
@@ -45,5 +59,8 @@ pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {
         manifest,
         suites,
         visible,
+        digest: content_digest(&assessment, &references),
+        assessment,
+        references,
     })
 }

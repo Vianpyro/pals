@@ -21,7 +21,13 @@ pub fn publish(course: &Path, validated: &Validated) -> io::Result<PathBuf> {
 
 fn revision(validated: &Validated) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(validated.assessment.as_bytes());
+    for (id, exercise) in &validated.exercises {
+        hash_file(
+            &mut hasher,
+            Path::new(id.as_str()),
+            exercise.assessment.as_bytes(),
+        );
+    }
     for (path, bytes) in &validated.projection {
         hash_file(&mut hasher, path, bytes);
     }
@@ -136,5 +142,17 @@ mod tests {
         fs::write(staging.join("stale"), "").unwrap();
         publish(&course, &content).unwrap();
         assert!(!release.join("stale").exists());
+    }
+
+    #[test]
+    fn solution_keeps_release() {
+        let course = temp_dir("release-solution");
+        let content = content_with_sum("release-solution-tests");
+        fs::create_dir_all(content.join("activities")).unwrap();
+        let first = publish(&course, &validate(&content).unwrap()).unwrap();
+        let main = content.join("exercises/sum/solution/python/main.py");
+        fs::write(main, "print(1 + 2)\n").unwrap();
+        let second = publish(&course, &validate(&content).unwrap()).unwrap();
+        assert_eq!(first, second);
     }
 }

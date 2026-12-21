@@ -1,9 +1,11 @@
 //! Everything that keeps content from being published, found in one pass (ADR-0048)
 
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
+
+use contracts::Id;
 
 use crate::{
-    AssessmentDigest, Failure, Projection, activities, assessment_digest, exercises,
+    Exercise, Failure, Projection, activities, exercises,
     failure::{all, both},
     projection, read_exercise,
 };
@@ -12,19 +14,25 @@ use crate::{
 #[derive(Debug)]
 pub struct Validated {
     pub(crate) projection: Projection,
-    pub(crate) assessment: AssessmentDigest,
+    pub(crate) exercises: BTreeMap<Id, Exercise>,
+}
+
+impl Validated {
+    pub fn exercises(&self) -> &BTreeMap<Id, Exercise> {
+        &self.exercises
+    }
 }
 
 pub fn validate(content: &Path) -> Result<Validated, Failure> {
     let dirs = exercises(content)?;
-    let read = all(dirs.values().map(|dir| read_exercise(dir)));
-    let ((activities, exercises), assessment) = both(
-        both(activities(content, &dirs), read),
-        assessment_digest(content, &dirs),
-    )?;
+    let read = all(dirs
+        .iter()
+        .map(|(id, dir)| read_exercise(dir).map(|exercise| (id.clone(), exercise))));
+    let (activities, exercises) = both(activities(content, &dirs), read)?;
+    let exercises = exercises.into_iter().collect();
     Ok(Validated {
         projection: projection(content, activities, &exercises)?,
-        assessment,
+        exercises,
     })
 }
 
@@ -70,6 +78,23 @@ mod tests {
         assert_eq!(
             files.collect::<Vec<_>>(),
             [sum.clone(), sum.join("assessment/c")]
+        );
+    }
+
+    #[test]
+    fn references_are_exposed() {
+        let content = content_with_sum("validate-references");
+        fs::create_dir_all(content.join("activities")).unwrap();
+        let validated = validate(&content).unwrap();
+        let sum = &validated.exercises()[&"sum".parse().unwrap()];
+        let files = sum.references().iter().flat_map(|(pack, files)| {
+            files
+                .iter()
+                .map(move |file| (pack.as_str(), file.path.as_str(), file.source.as_str()))
+        });
+        assert_eq!(
+            files.collect::<Vec<_>>(),
+            [("python", "main.py", "print(3)\n")]
         );
     }
 }

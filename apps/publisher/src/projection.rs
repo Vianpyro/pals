@@ -7,6 +7,7 @@ use std::{
 };
 
 use content::{CASES, PUBLIC_MANIFEST, PublicManifest, SUITES};
+use contracts::Id;
 
 use crate::Exercise;
 
@@ -15,10 +16,10 @@ pub type Projection = BTreeMap<PathBuf, Vec<u8>>;
 pub(crate) fn projection(
     content: &Path,
     activities: Projection,
-    exercises: &[Exercise],
+    exercises: &BTreeMap<Id, Exercise>,
 ) -> io::Result<Projection> {
     let mut files = activities;
-    for exercise in exercises {
+    for exercise in exercises.values() {
         files.extend(exercise_files(content, exercise)?);
     }
     Ok(files)
