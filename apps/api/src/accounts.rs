@@ -562,11 +562,13 @@ mod tests {
             .execute(pool)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO spaces VALUES ('log200', 'log200', 'a26', $1)")
-            .bind(owner.uuid())
-            .execute(pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO spaces VALUES ('log200', 'log200', 'a26', 'Structures de données et algorithmes', $1)",
+        )
+        .bind(owner.uuid())
+        .execute(pool)
+        .await
+        .unwrap();
         sqlx::query("INSERT INTO roles VALUES ('log200', 'student', 1)")
             .execute(pool)
             .await

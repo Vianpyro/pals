@@ -109,14 +109,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
 async fn create_offering(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(2).collect();
-    let [id, course, term, owner] = arguments.as_slice() else {
-        return Err("usage: api create-offering <space> <course> <term> <provider>:<owner>".into());
+    let [id, course, term, title, owner] = arguments.as_slice() else {
+        return Err(
+            "usage: api create-offering <space> <course> <term> <title> <provider>:<owner>".into(),
+        );
     };
     let declared = providers(pool).await?.declared();
     let offering = Offering {
         id: id.parse()?,
         course: course.parse()?,
         term: term.parse()?,
+        title: title.clone().try_into()?,
         owner: roster::designated(owner, &declared)?,
     };
     let outcome = match spaces::create_offering(pool, &offering).await? {
@@ -312,6 +315,7 @@ fn app(
         .route("/sessions/providers", get(providers_offered))
         .route("/sessions/oidc/{slug}", get(oidc_start))
         .route("/sessions/oidc/{slug}/callback", get(oidc_callback))
+        .route("/spaces", get(spaces::listed))
         .route("/spaces/{space}/activities/{activity}", get(activity))
         .route(
             "/spaces/{space}/activities/{activity}/exercises/{exercise}/cases",
@@ -1601,7 +1605,7 @@ mod tests {
     async fn space_reads_its_course_content(pool: PgPool) {
         sqlx::raw_sql(
             r#"
-                INSERT INTO spaces SELECT 'log200-h27', course, 'h27', owner FROM spaces WHERE id = 'log200';
+                INSERT INTO spaces SELECT 'log200-h27', course, 'h27', title, owner FROM spaces WHERE id = 'log200';
                 INSERT INTO roles SELECT 'log200-h27', name, rank FROM roles WHERE space = 'log200';
                 INSERT INTO role_capabilities SELECT 'log200-h27', role, capability FROM role_capabilities WHERE space = 'log200';
             "#,

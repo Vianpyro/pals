@@ -45,6 +45,7 @@ CREATE TABLE spaces (
     id identifier PRIMARY KEY,
     course identifier NOT NULL, -- names the content directory courses/<course>
     term identifier NOT NULL,
+    title text NOT NULL CHECK (title <> '' AND title = btrim(title) AND title !~ '[[:cntrl:]]'),
     owner uuid NOT NULL REFERENCES accounts,
 
     UNIQUE (course, term)

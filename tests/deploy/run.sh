@@ -72,7 +72,7 @@ secret=$(docker exec pals-test-web stat -c '%a %U:%G' /etc/pals/secrets/oidc-ope
 
 echo "Creating an offering twice, enrolling a roster, opening the exercise and a session"
 for _ in 1 2; do
-  ansible-playbook -i inventory/local create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=local:enseignant1
+  ansible-playbook -i inventory/local create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e "title=Structures de données et algorithmes" -e owner=local:enseignant1
 done
 printf 'provider,subject,email,role\nlocal,etudiant1,,student\n' > "$work/roster.csv"
 ansible-playbook -i inventory/local enroll.yml -e space=log200-a26 -e "roster=$work/roster.csv"

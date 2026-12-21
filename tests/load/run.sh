@@ -73,7 +73,7 @@ mkdir -p "$work/content/log200" "$work/courses/log200"
 release=$("$bin/publisher" publish examples/content "$work/courses/log200")
 ln -s "$PWD/examples/content" "$work/content/log200/$(basename "$release")"
 DATABASE_URL=$database "$bin/api" migrate
-DATABASE_URL=$database "$bin/api" create-offering log200-a26 log200 a26 dev:teacher >/dev/null
+DATABASE_URL=$database "$bin/api" create-offering log200-a26 log200 a26 "Structures de données et algorithmes" dev:teacher >/dev/null
 sql "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL)"
 # The space opens only to the accounts on its roster (ADR-0012). Not seq -f %g, which writes 1e+06
 { echo provider,subject,email,role; seq "$students" | sed "s/.*/dev,student&,,student/"; } |

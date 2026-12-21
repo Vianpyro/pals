@@ -1,9 +1,15 @@
-//! Creating a space with its roles (ADR-0049)
+//! Creating a space with its roles, and listing the spaces of an account (ADR-0049)
 
-use contracts::Id;
+use axum::{Json, extract::State, http::StatusCode};
+use content::Title;
+use contracts::{Id, InvalidId, SpaceEntry};
 use sqlx::PgPool;
 
-use super::accounts::{self, IdentityKey};
+use super::{
+    accounts::{self, IdentityKey},
+    runs::internal_error,
+    session::Session,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(type_name = "capability", rename_all = "snake_case")]
@@ -80,6 +86,7 @@ pub(super) struct Offering {
     pub(super) id: Id,
     pub(super) course: Id,
     pub(super) term: Id,
+    pub(super) title: Title,
     pub(super) owner: IdentityKey,
 }
 
@@ -95,13 +102,14 @@ pub(super) async fn create_offering(pool: &PgPool, offering: &Offering) -> sqlx:
 
     let inserted = sqlx::query!(
         r#"
-            INSERT INTO spaces (id, course, term, owner)
-            VALUES ($1::text, $2::text, $3::text, $4)
+            INSERT INTO spaces (id, course, term, title, owner)
+            VALUES ($1::text, $2::text, $3::text, $4, $5)
             ON CONFLICT (id) DO NOTHING
         "#,
         offering.id.as_str(),
         offering.course.as_str(),
         offering.term.as_str(),
+        String::from(offering.title.clone()),
         owner.uuid()
     )
     .execute(&mut *transaction)
@@ -136,18 +144,65 @@ pub(super) async fn create_offering(pool: &PgPool, offering: &Offering) -> sqlx:
     Ok(Creation::Created)
 }
 
+/// Every space the account owns or holds a role in, each once, for its home page
+pub(super) async fn listed(
+    session: Session,
+    State(pool): State<PgPool>,
+) -> Result<Json<Vec<SpaceEntry>>, StatusCode> {
+    let rows = sqlx::query!(
+        r#"
+            SELECT id::text AS "id!", course::text AS "course!", term::text AS "term!", title
+            FROM spaces
+            WHERE owner = $1
+                OR EXISTS (SELECT FROM member_roles WHERE space = spaces.id AND account = $1)
+            ORDER BY course, term
+        "#,
+        session.account.uuid()
+    )
+    .fetch_all(&pool)
+    .await
+    .map_err(|error| internal_error("spaces", error))?;
+
+    let entries = rows
+        .into_iter()
+        .map(|row| {
+            Ok(SpaceEntry {
+                id: row.id.try_into()?,
+                course: row.course.try_into()?,
+                term: row.term.try_into()?,
+                title: row.title,
+            })
+        })
+        .collect::<Result<_, InvalidId>>()
+        .map_err(|error| internal_error("spaces", error))?;
+    Ok(Json(entries))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{account, key, provider};
+    use crate::{
+        directory::Directory,
+        fixtures::{self, account, key, provider},
+        notify, session,
+    };
+    use axum::{
+        body::{self, Body},
+        http::{Request, StatusCode, header},
+    };
     use sqlx::types::Uuid;
-    use std::collections::BTreeSet;
+    use std::{collections::BTreeSet, path::PathBuf};
+    use tower::ServiceExt;
 
     fn log200(owner: &str) -> Offering {
         Offering {
             id: "log200-a26".parse().unwrap(),
             course: "log200".parse().unwrap(),
             term: "a26".parse().unwrap(),
+            title: "Structures de données et algorithmes"
+                .to_owned()
+                .try_into()
+                .unwrap(),
             owner: key(owner),
         }
     }
@@ -199,6 +254,106 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(owner, account(&pool, "enseignant1").await.uuid());
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn title_is_recorded(pool: PgPool) {
+        create(&pool, "enseignant1").await.unwrap();
+        let title: String = sqlx::query_scalar("SELECT title FROM spaces")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(title, "Structures de données et algorithmes");
+    }
+
+    async fn listed(pool: &PgPool, cookie: Option<String>) -> (StatusCode, String) {
+        let mut request = Request::get("/spaces");
+        if let Some(token) = cookie {
+            request = request.header(header::COOKIE, format!("{}={token}", session::COOKIE));
+        }
+        let router = crate::app(
+            pool.clone(),
+            fixtures::ldap_only(Some(Directory::unreachable())),
+            PathBuf::new(),
+            notify::channel(),
+        );
+        let response = router
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    async fn member(pool: &PgPool, space: &str, person: &str, role: &str) {
+        sqlx::query("INSERT INTO member_roles VALUES ($1, $2, $3)")
+            .bind(space)
+            .bind(account(pool, person).await.uuid())
+            .bind(role)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    const LOG121: &str =
+        r#"{"id":"log121","course":"log121","term":"a26","title":"Conception orientée objet"}"#;
+    const LOG200: &str = r#"{"id":"log200","course":"log200","term":"a26","title":"Structures de données et algorithmes"}"#;
+    const LOG201: &str =
+        r#"{"id":"log201","course":"log201","term":"a26","title":"Programmation avancée"}"#;
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn member_lists_each_space_once(pool: PgPool) {
+        member(&pool, "log200", "tina", "student").await;
+        member(&pool, "log200", "tina", "ta").await;
+        member(&pool, "log121", "tina", "student").await;
+        let token = fixtures::token(&pool, "tina").await;
+        assert_eq!(
+            listed(&pool, Some(token)).await,
+            (StatusCode::OK, format!("[{LOG121},{LOG200}]"))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn owner_lists_owned_spaces(pool: PgPool) {
+        let token = fixtures::owner_token(&pool).await;
+        assert_eq!(
+            listed(&pool, Some(token)).await,
+            (StatusCode::OK, format!("[{LOG121},{LOG200},{LOG201}]"))
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn stranger_lists_nothing(pool: PgPool) {
+        let token = fixtures::token(&pool, "alice").await;
+        assert_eq!(
+            listed(&pool, Some(token)).await,
+            (StatusCode::OK, "[]".to_owned())
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn signed_out_lists_nothing(pool: PgPool) {
+        assert_eq!(listed(&pool, None).await.0, StatusCode::UNAUTHORIZED);
     }
 
     #[sqlx::test(migrations = "../../db/migrations")]

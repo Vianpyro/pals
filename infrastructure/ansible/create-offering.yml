@@ -1,7 +1,8 @@
 ---
-# Creates the space of a course given in one term, with its roles and its owner (ADR-0049). Running it
-# again changes nothing. The database owner's password stays in the vault.
-#   ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 -e owner=<provider>:<subject>
+# Creates the space of a course given in one term, with its title, its roles and its owner (ADR-0049).
+# Running it again changes nothing. The database owner's password stays in the vault.
+#   ansible-playbook -i inventory/ets create-offering.yml -e space=log200-a26 -e course=log200 -e term=a26 \
+#     -e "title=<course title>" -e owner=<provider>:<subject>
 
 - name: The database host tells its address, unless the inventory sets pals_address
   hosts: db
@@ -12,18 +13,19 @@
   hosts: web[0]
   become: true
   tasks:
-    - name: Check the space, its course, its term and its owner
+    - name: Check the space, its course, its term, its title and its owner
       ansible.builtin.assert:
         that:
           - space is defined
           - course is defined
           - term is defined
+          - title is defined
           - owner is defined
-        fail_msg: "Pass -e space=<space> -e course=<course> -e term=<term> -e owner=<provider>:<subject>"
+        fail_msg: "Pass -e space=<space> -e course=<course> -e term=<term> -e title=<title> -e owner=<provider>:<subject>"
 
     - name: Create the offering
       ansible.builtin.command:
-        argv: ["{{ pals_bin }}/api", create-offering, "{{ space }}", "{{ course }}", "{{ term }}", "{{ owner }}"]
+        argv: ["{{ pals_bin }}/api", create-offering, "{{ space }}", "{{ course }}", "{{ term }}", "{{ title }}", "{{ owner }}"]
       environment:
         DATABASE_URL: "{{ pals_database_owner_url }}"
         IDENTITY_CONFIG: "{{ pals_identity_config }}"
