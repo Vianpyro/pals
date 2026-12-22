@@ -57,3 +57,17 @@ fn fix_writes_then_proves() {
     assert_eq!(fs::read_to_string(out).unwrap(), "3\n");
     assert!(proof.is_file());
 }
+
+#[test]
+fn work_needs_database() {
+    let output = Command::new(env!("CARGO_BIN_EXE_judge"))
+        .env_remove("DATABASE_URL")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.starts_with("judge: environment variable not found"),
+        "{stderr}"
+    );
+}

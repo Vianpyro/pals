@@ -8,6 +8,7 @@
 !packages/contracts/bindings/
 !packages/ui/
 !examples/content/
+!apps/judge/tests/compare.json
 **/node_modules/
 apps/web/dist/
 apps/web/dist-demo/

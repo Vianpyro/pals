@@ -15,6 +15,8 @@ RUN npm ci && npm audit signatures
 COPY packages/contracts/bindings packages/contracts/bindings
 COPY packages/ui packages/ui
 COPY apps/web apps/web
+# The demo checks its comparisons against the judge on the same cases
+COPY apps/judge/tests/compare.json apps/judge/tests/
 # detect: generic interface patterns (ADR-0055), offline and without telemetry, as its script sets
 RUN npm run check --workspaces --if-present \
     && npm run detect -w apps/web \
