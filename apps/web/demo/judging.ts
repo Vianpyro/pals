@@ -35,18 +35,21 @@ function close({ absolute = 0, relative = 0 }: { absolute?: number; relative?: n
     return gap <= absolute || gap <= relative * Math.abs(Number(expected));
 }
 
-/** Whether `actual` is `expected` under `compare`, checked against the judge on apps/judge/tests/compare.json */
-export function sameOutput(expected: string, actual: string, compare: Compare): boolean {
+/** Whether `actual` is `expected` under `compare` */
+function sameOutput(expected: string, actual: string, compare: Compare): boolean {
     if (compare === "lines") return equal(lines(expected), lines(actual));
     if (compare === "tokens") return equal(tokens(expected), tokens(actual));
     if (compare === "unordered-lines") return equal(lines(expected).sort(), lines(actual).sort());
     return equal(tokens(expected), tokens(actual), (e, a) => close(compare.real, e, a));
 }
 
+/** A case's verdict as the judge gives it, checked against it on apps/judge/tests/compare.json */
 export function caseVerdict(outcome: Outcome, expected: string, compare: Compare): CaseVerdict {
     if (outcome.kind === "timed-out") return "timed-out";
     if (!outcome.success) return "crashed";
-    return sameOutput(expected, outcome.stdout, compare) ? "passed" : "wrong-answer";
+    if (sameOutput(expected, outcome.stdout, compare)) return "passed";
+    // Right values laid out wrong, which only a line-by-line comparison tells apart (ADR-0048)
+    return compare === "lines" && sameOutput(expected, outcome.stdout, "tokens") ? "wrong-format" : "wrong-answer";
 }
 
 /** The output as the judge keeps it, with NUL replaced and at most 64 KiB of UTF-8, never half a character. */

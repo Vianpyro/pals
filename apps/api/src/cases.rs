@@ -12,6 +12,7 @@ use super::runs::internal_error;
 enum Verdict {
     Passed,
     WrongAnswer,
+    WrongFormat,
     Failed,
     Crashed,
     TimedOut,
@@ -22,6 +23,7 @@ impl Verdict {
         match self {
             Self::Passed => Some(CaseVerdict::Passed),
             Self::WrongAnswer => Some(CaseVerdict::WrongAnswer),
+            Self::WrongFormat => Some(CaseVerdict::WrongFormat),
             Self::Crashed => Some(CaseVerdict::Crashed),
             Self::TimedOut => Some(CaseVerdict::TimedOut),
             Self::Failed => None,
@@ -163,6 +165,7 @@ mod tests {
         let pairs = [
             (Verdict::Passed, CaseVerdict::Passed),
             (Verdict::WrongAnswer, CaseVerdict::WrongAnswer),
+            (Verdict::WrongFormat, CaseVerdict::WrongFormat),
             (Verdict::Crashed, CaseVerdict::Crashed),
             (Verdict::TimedOut, CaseVerdict::TimedOut),
         ];
@@ -222,6 +225,7 @@ mod tests {
                 ..output(Verdict::Passed)
             },
             test(Verdict::WrongAnswer, None),
+            test(Verdict::WrongFormat, None),
             test(Verdict::Failed, None),
             test(Verdict::Passed, Some("x")),
         ] {

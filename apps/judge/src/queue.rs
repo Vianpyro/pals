@@ -731,6 +731,7 @@ mod tests {
         assert!(report("test_add", "failed", message).await.unwrap());
         for (name, verdict, message) in [
             ("test_add", "wrong-answer", None),
+            ("test_add", "wrong-format", None),
             ("test_add", "failed", None),
             ("test_add", "passed", Some("x")),
             ("a b", "passed", None),
@@ -1171,6 +1172,35 @@ mod tests {
         assert_eq!(
             reported_cases(&pool, job).await,
             [(0, "passed".to_string()), (1, "passed".to_string())]
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn wrong_format_is_kept(pool: PgPool) {
+        let job = enqueue(&pool).await;
+        claim_as_judge(&pool).await;
+        let format = CaseReport {
+            verdict: Verdict::WrongFormat,
+            ..passed_at(0)
+        };
+        assert_eq!(report_as_judge(&pool, job, &format).await, Claim::Held);
+        assert_eq!(
+            finish_as_judge(&pool, job, &[Verdict::WrongFormat]).await,
+            Claim::Held
+        );
+        assert_eq!(
+            reported_cases(&pool, job).await,
+            [(0, "wrong-format".to_string())]
+        );
+        let (state, result) = state_and_result(&pool, job).await;
+        assert_eq!(state, "done");
+        assert_eq!(
+            serde_json::from_str::<Value>(&result.unwrap()).unwrap(),
+            json!({"cases": ["wrong-format"]})
         );
     }
 

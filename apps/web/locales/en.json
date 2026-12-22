@@ -140,6 +140,7 @@
   "case.named": "{name}: {verdict}",
   "case.passed": "passed",
   "case.wrongAnswer": "wrong answer",
+  "case.wrongFormat": "wrong format (spacing or line breaks)",
   "case.failed": "assertion failed",
   "case.crashed": "runtime error",
   "case.timedOut": "time limit exceeded",

@@ -96,6 +96,8 @@ export function caseText(t: Translate, verdict: CaseResult["verdict"]): string {
             return t("case.passed");
         case "wrong-answer":
             return t("case.wrongAnswer");
+        case "wrong-format":
+            return t("case.wrongFormat");
         case "failed":
             return t("case.failed");
         case "crashed":

@@ -10,6 +10,7 @@ use uuid::Uuid;
 pub enum CaseVerdict {
     Passed,
     WrongAnswer,
+    WrongFormat,
     Crashed,
     TimedOut,
 }
@@ -91,6 +92,14 @@ mod tests {
                 "actual": "3\n",
                 "truncated": false
             })
+        );
+    }
+
+    #[test]
+    fn wrong_format_is_kebab_case() {
+        assert_eq!(
+            serde_json::to_value(CaseVerdict::WrongFormat).unwrap(),
+            json!("wrong-format")
         );
     }
 

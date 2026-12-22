@@ -7,6 +7,7 @@ import { caseLook, isPeak, runLook } from "./badges.ts";
 test("each verdict has an icon of its own within its family", () => {
     assert.deepEqual(caseLook("passed"), { family: "success", icon: "check" });
     assert.deepEqual(caseLook("wrong-answer"), { family: "danger", icon: "x" });
+    assert.deepEqual(caseLook("wrong-format"), { family: "danger", icon: "x" });
     assert.deepEqual(caseLook("crashed"), { family: "danger", icon: "zap" });
     assert.deepEqual(caseLook("timed-out"), { family: "warning", icon: "clock" });
 });

@@ -219,6 +219,7 @@ fn case_failure(verdict: Verdict) -> &'static str {
     match verdict {
         Verdict::Passed => "passed",
         Verdict::WrongAnswer => "wrong answer",
+        Verdict::WrongFormat => "wrong format",
         Verdict::Failed => "failed",
         Verdict::Crashed => "crashed",
         Verdict::TimedOut => "timed out within half of time_ms",
@@ -427,6 +428,15 @@ mod tests {
     async fn wrong_output_is_named() {
         let content = content("wrong", &[("solution/python/main.py", "print(4)\n")]);
         let message = "solution/python: wrong answer".to_string();
+        let case = sum(&content, "assessment/hidden/big.in");
+        assert_eq!(failures(&content).await, [(case, message)]);
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn wrong_layout_is_named() {
+        let content = content("layout", &[("solution/python/main.py", "print(' 3')\n")]);
+        let message = "solution/python: wrong format".to_string();
         let case = sum(&content, "assessment/hidden/big.in");
         assert_eq!(failures(&content).await, [(case, message)]);
     }

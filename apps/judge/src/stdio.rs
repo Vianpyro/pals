@@ -9,6 +9,11 @@ pub fn case_verdict(outcome: &Outcome, expected: &[u8], compare: Compare) -> Ver
         Outcome::TimedOut => Verdict::TimedOut,
         Outcome::Exited { status, .. } if !status.success() => Verdict::Crashed,
         Outcome::Exited { stdout, .. } if same(expected, stdout, compare) => Verdict::Passed,
+        Outcome::Exited { stdout, .. }
+            if matches!(compare, Compare::Lines) && same(expected, stdout, Compare::Tokens) =>
+        {
+            Verdict::WrongFormat
+        }
         Outcome::Exited { .. } => Verdict::WrongAnswer,
     }
 }
@@ -199,7 +204,7 @@ mod tests {
         compare: Compare,
         expected: String,
         actual: String,
-        same: bool,
+        verdict: Verdict,
     }
 
     #[test]
@@ -208,9 +213,13 @@ mod tests {
             serde_json::from_str(include_str!("../tests/compare.json")).unwrap();
         for vector in vectors {
             let (expected, actual) = (vector.expected.as_bytes(), vector.actual.as_bytes());
-            let found = same(expected, actual, vector.compare);
+            let found = case_verdict(
+                &exited(ExitStatus::default(), actual),
+                expected,
+                vector.compare,
+            );
             assert_eq!(
-                found, vector.same,
+                found, vector.verdict,
                 "{:?} {expected:?} {actual:?}",
                 vector.compare
             );

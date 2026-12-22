@@ -17,6 +17,7 @@ CREATE TYPE job_kind AS ENUM (
 CREATE TYPE case_verdict AS ENUM (
     'passed',
     'wrong-answer',
+    'wrong-format',
     'failed',
     'crashed',
     'timed-out',
@@ -70,7 +71,7 @@ CREATE TABLE job_cases (
 
     PRIMARY KEY (job, position),
     CONSTRAINT job_cases_output_or_test CHECK (num_nonnulls(actual, name) = 1 AND (actual IS NULL) = (truncated IS NULL)),
-    CONSTRAINT job_cases_verdict_of_kind CHECK (CASE WHEN name IS NULL THEN verdict <> 'failed' ELSE verdict <> 'wrong-answer' END),
+    CONSTRAINT job_cases_verdict_of_kind CHECK (CASE WHEN name IS NULL THEN verdict <> 'failed' ELSE verdict NOT IN ('wrong-answer', 'wrong-format') END),
     CONSTRAINT job_cases_message_when_failed CHECK ((message IS NOT NULL) = (verdict = 'failed'))
 );
 

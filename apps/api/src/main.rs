@@ -1994,6 +1994,23 @@ mod tests {
         fixtures(path = "../../../db/fixtures", scripts("spaces"))
     )]
     #[ignore = "needs PostgreSQL"]
+    async fn hidden_wrong_format_fails(pool: PgPool) {
+        let run = enqueue(&pool).await;
+        judge(&pool, run, "{passed,wrong-format}").await;
+        assert_eq!(
+            get_submission(&pool, &signed_in(&pool).await, &run.to_string()).await,
+            (
+                StatusCode::OK,
+                r#"{"state":"done","passed":false}"#.to_string()
+            )
+        );
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
     async fn judged_submission_hides_cases(pool: PgPool) {
         let failed = enqueue(&pool).await;
         judge(&pool, failed, "{passed,wrong-answer}").await;

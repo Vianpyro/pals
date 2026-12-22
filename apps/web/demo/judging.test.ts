@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { caseVerdict, judgeCases, sameOutput, shown, type Case, type Compare, type Outcome, type Report } from "./judging.ts";
+import type { CaseVerdict } from "@pals/contracts/CaseVerdict";
+import { caseVerdict, judgeCases, shown, type Case, type Compare, type Outcome, type Report } from "./judging.ts";
 
 const exited = (stdout: string, success = true): Outcome => ({ kind: "exited", success, stdout });
 const visible = (input: string, expected: string): Case => ({ input, expected, visible: true });
@@ -32,9 +33,9 @@ test("ignores trailing whitespace, as the judge does", async () => {
     assert.equal(await judge(cases, runner({ 1: exited("one  \r\n\n\n"), 2: exited("two") })), true);
 });
 
-test("keeps leading whitespace and blank lines between lines, as the judge does", () => {
-    assert.equal(caseVerdict(exited(" a\nb\n"), "a\nb\n", "lines"), "wrong-answer");
-    assert.equal(caseVerdict(exited("a\n\nb\n"), "a\nb\n", "lines"), "wrong-answer");
+test("a leading space or a blank line between lines is a wrong format, as in the judge", () => {
+    assert.equal(caseVerdict(exited(" a\nb\n"), "a\nb\n", "lines"), "wrong-format");
+    assert.equal(caseVerdict(exited("a\n\nb\n"), "a\nb\n", "lines"), "wrong-format");
 });
 
 test("each outcome gets the judge's verdict", () => {
@@ -85,9 +86,9 @@ test("a NUL byte is replaced, as the judge does for the database", () => {
 });
 
 test("compares as the judge does on the vectors both check", () => {
-    type Vector = { compare: Compare; expected: string; actual: string; same: boolean };
+    type Vector = { compare: Compare; expected: string; actual: string; verdict: CaseVerdict };
     const vectors: Vector[] = JSON.parse(readFileSync(new URL("../../judge/tests/compare.json", import.meta.url), "utf8"));
-    for (const { compare, expected, actual, same } of vectors) {
-        assert.equal(sameOutput(expected, actual, compare), same, JSON.stringify({ compare, expected, actual }));
+    for (const { compare, expected, actual, verdict } of vectors) {
+        assert.equal(caseVerdict(exited(actual), expected, compare), verdict, JSON.stringify({ compare, expected, actual }));
     }
 });

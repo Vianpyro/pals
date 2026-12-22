@@ -31,6 +31,7 @@ export function caseLook(verdict: CaseResult["verdict"]): Look {
         case "passed":
             return PASSED;
         case "wrong-answer":
+        case "wrong-format":
         case "failed":
             return WRONG;
         case "crashed":
