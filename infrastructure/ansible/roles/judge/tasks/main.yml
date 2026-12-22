@@ -20,12 +20,12 @@
 
 # The packs the judge was built and tested with, from its own image
 - name: Install the language packs
-  ansible.builtin.copy:
-    src: "{{ pals_artifact_dirs.judge }}/packs/"
-    dest: "{{ pals_packs_dir }}/"
-    mode: "0644"
-    directory_mode: "0755"
-  notify: Restart the judges
+  ansible.builtin.include_role:
+    name: bundle
+  vars:
+    bundle_name: packs
+    bundle_dest: "{{ pals_packs_dir }}"
+    bundle_notify: [Restart the judges]
 
 # On the VM, from the packs just installed. A fileglob on the operator's machine globs file names
 # only and found no pack in packs/*/.

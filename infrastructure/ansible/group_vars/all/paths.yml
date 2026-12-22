@@ -14,6 +14,8 @@ pals_packs_dir: /opt/pals/packs
 pals_courses_dir: /srv/pals/courses
 # Raw content with the hidden tests, on judge VMs only, one directory per release of each course
 pals_content_dir: /srv/pals/content
+# Where each VM keeps the archives it unpacked, to send them again only once they change
+pals_bundles_dir: /var/lib/pals/bundles
 # On the judge that proves, the content it ran and its proof, by tree and packs (ADR-0048)
 pals_proofs_dir: /var/lib/pals/proofs
 

@@ -76,27 +76,19 @@
     state: absent
   notify: Reload nginx
 
-- name: Create the page's directory
-  ansible.builtin.file:
-    path: "{{ pals_web_dir }}"
-    state: directory
-    mode: "0755"
-
 # Assets first, then the page that names them. Old assets stay so a tab opened before the release
 # still loads its own (ADR-0024).
-- name: Copy the page's assets
-  ansible.builtin.copy:
-    src: "{{ pals_artifact_dirs.web }}/srv/web/assets/"
-    dest: "{{ pals_web_dir }}/assets/"
-    mode: "0644"
-    directory_mode: "0755"
-
-- name: Copy the page
-  ansible.builtin.copy:
-    src: "{{ pals_artifact_dirs.web }}/srv/web/"
-    dest: "{{ pals_web_dir }}/"
-    mode: "0644"
-    directory_mode: "0755"
+- name: Install the page and its assets
+  ansible.builtin.include_role:
+    name: bundle
+  vars:
+    bundle_name: "{{ item.name }}"
+    bundle_dest: "{{ item.dest }}"
+  loop:
+    - { name: assets, dest: "{{ pals_web_dir }}/assets" }
+    - { name: page, dest: "{{ pals_web_dir }}" }
+  loop_control:
+    label: "{{ item.name }}"
 
 - name: Start nginx at boot
   ansible.builtin.service:

@@ -1,0 +1,2 @@
+---
+bundle_kept: "{{ pals_bundles_dir }}/{{ bundle_name }}.tar"

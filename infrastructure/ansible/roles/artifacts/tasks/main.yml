@@ -15,6 +15,26 @@
   loop_control:
     loop_var: artifacts_app
 
+# Sent whole, one archive each: copying them file by file took minutes on every run
+- name: Archive what the VMs receive whole
+  ansible.builtin.shell: |
+    set -eu
+    tar --create --file "{{ artifacts_bundle }}.partial" --directory "{{ artifacts_dirs[item.value.image] }}/{{ item.value.path }}" \
+      --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX {{ item.value.exclude | default([]) | map("regex_replace", "^", "--exclude=") | join(" ") }} .
+    mv "{{ artifacts_bundle }}.partial" "{{ artifacts_bundle }}"
+  args:
+    creates: "{{ artifacts_bundle }}"
+  loop: "{{ artifacts_bundles | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Remember the archives
+  ansible.builtin.set_fact:
+    artifacts_archives: "{{ artifacts_archives | default({}) | combine({item.key: artifacts_bundle}) }}"
+  loop: "{{ artifacts_bundles | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
 - name: Fetch and archive each course's content
   ansible.builtin.include_tasks: content.yml
   loop: "{{ pals_courses }}"

@@ -1,0 +1,34 @@
+---
+# One archive from the artifacts role, unpacked over its directory. Files the archive no longer
+# holds stay. Compared in check mode too, so drift.sh sees a file changed by hand: unarchive skips
+# check mode with GNU tar, hence tar itself.
+
+- name: Create the directories of {{ bundle_name }}
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: ["{{ pals_bundles_dir }}", "{{ bundle_dest }}"]
+
+- name: Send the archive of {{ bundle_name }}
+  ansible.builtin.copy:
+    src: "{{ pals_archives[bundle_name] }}"
+    dest: "{{ bundle_kept }}"
+    mode: "0644"
+  register: bundle_sent
+
+# In check mode a new archive was not sent, and the send already reports the change
+- name: Compare with its archive the files of {{ bundle_name }}
+  ansible.builtin.command: tar --compare --file {{ bundle_kept }} --directory {{ bundle_dest }}  # noqa: command-instead-of-module
+  register: bundle_compared
+  changed_when: bundle_compared.rc == 1
+  failed_when: bundle_compared.rc > 1
+  check_mode: false
+  when: not (ansible_check_mode and bundle_sent is changed)
+
+# Not a handler: the assets must be in place before the page, and the packs before the judges read them
+- name: Unpack {{ bundle_name }}
+  ansible.builtin.command: tar --extract --file {{ bundle_kept }} --directory {{ bundle_dest }}  # noqa: command-instead-of-module
+  changed_when: true
+  when: bundle_compared.rc | default(0) == 1
+  notify: "{{ bundle_notify | default([]) }}"
