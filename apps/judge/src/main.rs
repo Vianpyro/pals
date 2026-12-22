@@ -5,7 +5,7 @@ use std::{
     env,
     error::Error,
     ffi::OsString,
-    fs, future, io,
+    fs, future, io, iter,
     path::{Path, PathBuf},
     process::ExitCode,
     str::FromStr,
@@ -13,7 +13,8 @@ use std::{
 };
 
 use content::{
-    Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases, activity_exercise,
+    Diagnostics, Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases,
+    activity_exercise,
     assessment::{Case, read_assessment},
     published_suites, read_manifest,
 };
@@ -21,7 +22,7 @@ use contracts::{Access, Files, Id, Work};
 use judge::{
     CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, Runs, TestReport, TestResult,
     Tested, Tests, Unjudgeable, Verdict, claim, enqueue_finals, fail, finish, finish_choice,
-    finish_tests, grade, judge_cases, judge_tests, leased, prove, read_choice_key, read_packs,
+    finish_tests, fix, grade, judge_cases, judge_tests, leased, prove, read_choice_key, read_packs,
     read_schedule, read_sittings, report_build, report_case, report_test,
 };
 use publisher::Failure;
@@ -31,16 +32,29 @@ use tokio::time;
 
 const POLL: Duration = Duration::from_secs(1);
 const RENEWAL: Duration = Duration::from_secs(30);
-const USAGE: &str = "usage: judge | judge prove <content> <packs> <proof> | judge sittings";
+const USAGE: &str = "usage: judge | judge prove [--fix] <content> <packs> <proof> | judge sittings";
 
 enum Command {
     Work,
-    Prove {
-        content: PathBuf,
-        packs: PathBuf,
-        proof: PathBuf,
-    },
+    Prove(Paths),
+    Fix(Paths),
     Sittings,
+}
+
+struct Paths {
+    content: PathBuf,
+    packs: PathBuf,
+    proof: PathBuf,
+}
+
+impl Paths {
+    fn parse(args: &mut impl Iterator<Item = OsString>) -> Option<Self> {
+        Some(Self {
+            content: args.next()?.into(),
+            packs: args.next()?.into(),
+            proof: args.next()?.into(),
+        })
+    }
 }
 
 impl Command {
@@ -49,10 +63,9 @@ impl Command {
             return Some(Self::Work);
         };
         let command = match command.to_str()? {
-            "prove" => Self::Prove {
-                content: args.next()?.into(),
-                packs: args.next()?.into(),
-                proof: args.next()?.into(),
+            "prove" => match args.next()? {
+                flag if flag == "--fix" => Self::Fix(Paths::parse(&mut args)?),
+                content => Self::Prove(Paths::parse(&mut iter::once(content).chain(&mut args))?),
             },
             "sittings" => Self::Sittings,
             _ => return None,
@@ -69,15 +82,8 @@ async fn main() -> ExitCode {
     };
     let failure = match command {
         Command::Work => work().await.err().map(|error| format!("judge: {error}")),
-        Command::Prove {
-            content,
-            packs,
-            proof,
-        } => match write_proof(&content, &packs, &proof).await {
-            Ok(()) => None,
-            Err(Failure::Invalid(found)) => Some(found.to_string()),
-            Err(Failure::Io(error)) => Some(format!("judge: {error}")),
-        },
+        Command::Prove(paths) => refused(write_proof(&paths).await),
+        Command::Fix(paths) => refused(fix_then_prove(&paths).await),
         Command::Sittings => sittings()
             .await
             .err()
@@ -92,17 +98,34 @@ async fn main() -> ExitCode {
     }
 }
 
+fn refused(proved: Result<(), Failure>) -> Option<String> {
+    match proved {
+        Ok(()) => None,
+        Err(Failure::Invalid(found)) => Some(found.to_string()),
+        Err(Failure::Io(error)) => Some(format!("judge: {error}")),
+    }
+}
+
 // Written whole or not at all, so a failed proof leaves no proof
-async fn write_proof(content: &Path, packs: &Path, proof: &Path) -> Result<(), Failure> {
-    let validated = publisher::validate(content)?;
-    let proven = prove(&validated, &read_packs(packs)?, packs).await?;
-    let staging = proof.with_extension("staging");
+async fn write_proof(paths: &Paths) -> Result<(), Failure> {
+    let validated = publisher::validate(&paths.content)?;
+    let proven = prove(&validated, &read_packs(&paths.packs)?, &paths.packs).await?;
+    let staging = paths.proof.with_extension("staging");
     fs::write(
         &staging,
         serde_json::to_vec(&proven).map_err(io::Error::from)?,
     )?;
-    fs::rename(staging, proof)?;
+    fs::rename(staging, &paths.proof)?;
     Ok(())
+}
+
+async fn fix_then_prove(paths: &Paths) -> Result<(), Failure> {
+    let mut found = fix(&paths.content, &read_packs(&paths.packs)?).await?;
+    match write_proof(paths).await {
+        Err(Failure::Invalid(more)) => found.extend(more),
+        proved => proved?,
+    }
+    Ok(Diagnostics::check(found)?)
 }
 
 // One line per graded sitting a student may still work in; the deployment proves only when none is
@@ -495,13 +518,22 @@ mod tests {
     fn prove_takes_three_paths() {
         assert!(matches!(
             parsed(&["prove", "content", "packs", "proof.json"]),
-            Some(Command::Prove { .. })
+            Some(Command::Prove(_))
         ));
         assert!(parsed(&["prove", "content", "packs"]).is_none());
         assert!(parsed(&["prove", "content", "packs", "proof.json", "more"]).is_none());
         assert!(parsed(&["work"]).is_none());
     }
 
+    #[test]
+    fn fix_takes_three_paths() {
+        assert!(matches!(
+            parsed(&["prove", "--fix", "content", "packs", "proof.json"]),
+            Some(Command::Fix(_))
+        ));
+        assert!(parsed(&["prove", "--fix", "content", "packs"]).is_none());
+        assert!(parsed(&["prove", "--fix"]).is_none());
+    }
     #[test]
     fn sittings_takes_nothing() {
         assert!(matches!(parsed(&["sittings"]), Some(Command::Sittings)));

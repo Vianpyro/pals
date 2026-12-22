@@ -3,8 +3,8 @@
 use std::{io, time::Duration};
 
 use crate::{
-    Build, BuildFailure, BuildReport, CaseReport, JobKind, Pack, Reported, Submission, Verdict,
-    case_verdict, run_in_sandbox,
+    Build, BuildFailure, BuildReport, CaseReport, JobKind, Outcome, Pack, Reported, Submission,
+    Verdict, case_verdict, run_in_sandbox,
     sandbox::{Step, build_in_sandbox},
 };
 use content::{Visibility, assessment::Case};
@@ -33,30 +33,17 @@ pub async fn judge_cases(
     mut report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
 ) -> io::Result<Judged> {
     let submission = Submission::write(name, files)?;
-    let stdio = pack.stdio();
-    let build = if stdio.compiles() {
-        let container = format!("{name}-compile");
-        let command = stdio.compile_command(files);
-        let built = build_in_sandbox(
-            &container,
-            pack,
-            &submission,
-            Step::Compile {
-                compiler: stdio.compiler(),
-            },
-            &command,
-            COMPILE_TIMEOUT,
-        )
-        .await?;
-        if kind.reports(Visibility::Visible) {
-            report(Reported::Build(BuildReport::new(built.as_ref()))).await?;
+    let build = match compile(name, pack, files, &submission).await? {
+        None => None,
+        Some(built) => {
+            if kind.reports(Visibility::Visible) {
+                report(Reported::Build(BuildReport::new(built.as_ref()))).await?;
+            }
+            match built {
+                Ok(build) => Some(build),
+                Err(failure) => return Ok(Judged::NotBuilt(failure)),
+            }
         }
-        match built {
-            Ok(build) => Some(build),
-            Err(failure) => return Ok(Judged::NotBuilt(failure)),
-        }
-    } else {
-        None
     };
 
     let mut verdicts = Vec::with_capacity(cases.len());
@@ -67,16 +54,7 @@ pub async fn judge_cases(
             verdicts.push(Verdict::NotRun);
             continue;
         }
-        let container = format!("{name}-{position}");
-        let outcome = run_in_sandbox(
-            &container,
-            pack,
-            &submission,
-            &stdio.run,
-            &case.input,
-            timeout,
-        )
-        .await?;
+        let outcome = run(name, position, pack, &submission, &case.input, timeout).await?;
         let verdict = case_verdict(&outcome, &case.expected);
         if kind.reports(*visibility) {
             report(Reported::Case(CaseReport::new(position, verdict, &outcome))).await?;
@@ -87,6 +65,72 @@ pub async fn judge_cases(
     }
 
     Ok(Judged::Ran { build, verdicts })
+}
+
+/// A reference's outcome on each input, from which `--fix` writes the expected outputs
+pub(crate) async fn outputs(
+    name: &str,
+    pack: &Pack,
+    files: &Files,
+    inputs: &[&[u8]],
+    timeout: Duration,
+) -> io::Result<Result<Vec<Outcome>, BuildFailure>> {
+    let submission = Submission::write(name, files)?;
+    if let Some(Err(failure)) = compile(name, pack, files, &submission).await? {
+        return Ok(Err(failure));
+    }
+    let mut outcomes = Vec::with_capacity(inputs.len());
+    for (position, input) in (0..).zip(inputs) {
+        outcomes.push(run(name, position, pack, &submission, input, timeout).await?);
+    }
+    Ok(Ok(outcomes))
+}
+
+async fn compile(
+    name: &str,
+    pack: &Pack,
+    files: &Files,
+    submission: &Submission,
+) -> io::Result<Option<Result<Build, BuildFailure>>> {
+    let stdio = pack.stdio();
+    if !stdio.compiles() {
+        return Ok(None);
+    }
+    let step = Step::Compile {
+        compiler: stdio.compiler(),
+    };
+    let command = stdio.compile_command(files);
+    let container = format!("{name}-compile");
+    build_in_sandbox(
+        &container,
+        pack,
+        submission,
+        step,
+        &command,
+        COMPILE_TIMEOUT,
+    )
+    .await
+    .map(Some)
+}
+
+async fn run(
+    name: &str,
+    position: i32,
+    pack: &Pack,
+    submission: &Submission,
+    input: &[u8],
+    timeout: Duration,
+) -> io::Result<Outcome> {
+    let container = format!("{name}-{position}");
+    run_in_sandbox(
+        &container,
+        pack,
+        submission,
+        &pack.stdio().run,
+        input,
+        timeout,
+    )
+    .await
 }
 
 #[cfg(test)]

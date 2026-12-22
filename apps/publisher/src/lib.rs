@@ -29,6 +29,7 @@ pub use projection::Projection;
 use projection::projection;
 pub use proof::{Admitted, PackDigest, Proof};
 pub use release::publish;
+pub use solution::{References, references};
 pub use statement::statement;
 pub use suites::unit_suites;
 pub use validate::{Validated, validate};

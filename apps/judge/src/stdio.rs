@@ -11,7 +11,7 @@ pub fn case_verdict(outcome: &Outcome, expected: &[u8]) -> Verdict {
     }
 }
 
-fn same_output(expected: &[u8], actual: &[u8]) -> bool {
+pub(crate) fn same_output(expected: &[u8], actual: &[u8]) -> bool {
     lines(expected).eq(lines(actual))
 }
 

@@ -13,9 +13,9 @@ use crate::{Failure, failure::all};
 
 const SOLUTION: &str = "solution";
 
-pub(crate) type References = BTreeMap<Id, Files>;
+pub type References = BTreeMap<Id, Files>;
 
-pub(crate) fn references(exercise: &Path) -> Result<References, Failure> {
+pub fn references(exercise: &Path) -> Result<References, Failure> {
     let dir = exercise.join(SOLUTION);
     let packs = match fs::symlink_metadata(&dir) {
         Ok(metadata) if metadata.is_dir() => all(sorted_entries(&dir)?.iter().map(reference))?,

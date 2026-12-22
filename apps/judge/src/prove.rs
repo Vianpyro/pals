@@ -14,6 +14,9 @@ use crate::{
     judge_cases, judge_tests, suite::Nonce,
 };
 
+mod fix;
+pub use fix::fix;
+
 #[derive(Debug)]
 struct Proving<'a> {
     exercise: &'a Exercise,
@@ -241,16 +244,16 @@ mod tests {
     use super::*;
     use crate::read_packs;
 
-    fn root() -> PathBuf {
+    pub(super) fn root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    fn packs() -> HashMap<Id, Pack> {
+    pub(super) fn packs() -> HashMap<Id, Pack> {
         read_packs(&root().join("packs/languages")).unwrap()
     }
 
     // `sum` with one hidden case, plus these files
-    fn content(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    pub(super) fn content(name: &str, files: &[(&str, &str)]) -> PathBuf {
         let content = env::temp_dir().join(format!("judge-prove-{name}-{}", process::id()));
         let _ = fs::remove_dir_all(&content);
         let base = [
@@ -280,7 +283,7 @@ mod tests {
         }
     }
 
-    fn sum(content: &Path, path: &str) -> PathBuf {
+    pub(super) fn sum(content: &Path, path: &str) -> PathBuf {
         content.join("exercises/sum").join(path)
     }
 
