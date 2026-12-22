@@ -2,7 +2,7 @@
 import type { Run } from "@pals/contracts/Run";
 import type { RunStatus } from "@pals/contracts/RunStatus";
 import type { Listeners } from "@pals/ui/events";
-import { judgeCases, type Case, type Outcome, type Report } from "./judging.ts";
+import { judgeCases, type Cases, type Outcome, type Report } from "./judging.ts";
 import type { Records } from "./records.ts";
 
 const MAX_RUNS = 50;
@@ -44,7 +44,7 @@ export function createRuns(records: Records, runCase: RunCase, newId: () => stri
         return next;
     }
 
-    async function judge(waiting: StoredRun, cases: readonly Case[], source: string) {
+    async function judge(waiting: StoredRun, cases: Cases, source: string) {
         const running = advance(waiting, { state: "running" });
         let status: RunStatus;
         try {
@@ -63,7 +63,7 @@ export function createRuns(records: Records, runCase: RunCase, newId: () => stri
 
     return {
         /** One worker runs one program at a time; judge() catches what a run can throw. */
-        start(owner: Owner, cases: readonly Case[], source: string): string {
+        start(owner: Owner, cases: Cases, source: string): string {
             const run: Run = { id: newId(), kind: "check", enqueued_at: new Date().toISOString(), state: "waiting" };
             const waiting = { ...owner, run };
             judging.add(run.id);

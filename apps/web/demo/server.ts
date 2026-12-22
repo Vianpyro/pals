@@ -171,7 +171,7 @@ export function createServer(
             gate(space, activity, id, (student, exercise) => {
                 const source = program(work);
                 if (source === undefined) return refused(422);
-                return ok({ id: runs.start({ student, space, exercise: id }, exercise.cases, source) });
+                return ok({ id: runs.start({ student, space, exercise: id }, { list: exercise.cases, compare: exercise.compare }, source) });
             }),
 
         progress: async (id) =>

@@ -11,7 +11,7 @@ use contracts::Id;
 use publisher::{Failure, exercises, references, unit_suites};
 
 use super::{case_failure, not_built};
-use crate::{Outcome, Pack, Runs, Verdict, judging::outputs, stdio::same_output, suite::Nonce};
+use crate::{Outcome, Pack, Runs, Verdict, judging::outputs, stdio::same, suite::Nonce};
 
 /// Each case whose output stays unwritten, and why
 pub async fn fix(content: &Path, packs: &HashMap<Id, Pack>) -> Result<Vec<Diagnostic>, Failure> {
@@ -122,7 +122,7 @@ fn expected<'a>(
         found.extend(
             others
                 .iter()
-                .filter(|(_, other)| !agree(compare, output, other))
+                .filter(|(_, other)| !same(output, other, compare))
                 .map(|(other, _)| {
                     format!(
                         "solution/{} and solution/{} disagree",
@@ -143,12 +143,6 @@ fn output(outcome: &Outcome) -> Result<&[u8], Verdict> {
         Outcome::Exited { status, stdout } if status.success() => Ok(stdout),
         Outcome::Exited { .. } => Err(Verdict::Crashed),
         Outcome::TimedOut => Err(Verdict::TimedOut),
-    }
-}
-
-fn agree(compare: Compare, expected: &[u8], actual: &[u8]) -> bool {
-    match compare {
-        Compare::Lines => same_output(expected, actual),
     }
 }
 

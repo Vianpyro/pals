@@ -22,7 +22,7 @@ mod unit;
 mod verdict;
 
 pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_choice_key};
-pub use judging::{Judged, judge_cases};
+pub use judging::{Cases, Judged, judge_cases};
 pub use kind::JobKind;
 pub use pack::{Pack, Runs, StdioRunner, UnitRunner, Unjudgeable, read_packs};
 pub use prove::{fix, prove};

@@ -3,15 +3,15 @@
 use std::{collections::HashMap, fs, io, path::Path, time::Duration};
 
 use content::{
-    Diagnostic, Diagnostics, Family, Suites, Visibility,
+    Compare, Diagnostic, Diagnostics, Family, Suites, Visibility,
     assessment::{Assessment, Case, read_assessment},
 };
 use contracts::{Files, Id};
 use publisher::{Exercise, Failure, PackDigest, Proof, Validated};
 
 use crate::{
-    BuildFailure, JobKind, Judged, Pack, Runs, TestResult, Tested, Tests, Unjudgeable, Verdict,
-    judge_cases, judge_tests, suite::Nonce,
+    BuildFailure, Cases, JobKind, Judged, Pack, Runs, TestResult, Tested, Tests, Unjudgeable,
+    Verdict, judge_cases, judge_tests, suite::Nonce,
 };
 
 mod fix;
@@ -24,6 +24,7 @@ struct Proving<'a> {
     time: Duration,
     /// Empty when every reference runs unit tests
     cases: Vec<(Visibility, Case)>,
+    compare: Compare,
     references: Vec<Reference<'a>>,
 }
 
@@ -104,6 +105,7 @@ fn proving<'a>(
         exercise,
         time: code.time.get() / 2,
         cases,
+        compare: code.compare,
         references,
     }
 }
@@ -151,11 +153,15 @@ async fn run(proving: &Proving<'_>, reference: &Reference<'_>) -> io::Result<Vec
     let (runner, files, time) = (reference.pack, reference.files, proving.time);
     let found = match reference.runs {
         Runs::Cases => {
-            let cases = &proving.cases;
+            let cases = Cases {
+                list: &proving.cases,
+                compare: proving.compare,
+            };
             let kind = JobKind::Final;
             match judge_cases(&name, kind, runner, files, cases, time, async |_| Ok(())).await? {
                 Judged::NotBuilt(failure) => vec![not_built(&solution, &failure)],
                 Judged::Ran { verdicts, .. } => cases
+                    .list
                     .iter()
                     .zip(verdicts)
                     .filter(|(_, verdict)| *verdict != Verdict::Passed)

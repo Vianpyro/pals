@@ -7,7 +7,7 @@ use crate::{
     Verdict, case_verdict, run_in_sandbox,
     sandbox::{Step, build_in_sandbox},
 };
-use content::{Visibility, assessment::Case};
+use content::{Compare, Visibility, assessment::Case};
 use contracts::Files;
 
 pub(crate) const COMPILE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -23,12 +23,18 @@ pub enum Judged {
     NotBuilt(BuildFailure),
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct Cases<'a> {
+    pub list: &'a [(Visibility, Case)],
+    pub compare: Compare,
+}
+
 pub async fn judge_cases(
     name: &str,
     kind: JobKind,
     pack: &Pack,
     files: &Files,
-    cases: &[(Visibility, Case)],
+    cases: Cases<'_>,
     timeout: Duration,
     mut report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
 ) -> io::Result<Judged> {
@@ -46,16 +52,16 @@ pub async fn judge_cases(
         }
     };
 
-    let mut verdicts = Vec::with_capacity(cases.len());
+    let mut verdicts = Vec::with_capacity(cases.list.len());
     let mut failed = false;
 
-    for (position, (visibility, case)) in (0..).zip(cases) {
+    for (position, (visibility, case)) in (0..).zip(cases.list) {
         if failed && !kind.runs_after_failure(*visibility) {
             verdicts.push(Verdict::NotRun);
             continue;
         }
         let outcome = run(name, position, pack, &submission, &case.input, timeout).await?;
-        let verdict = case_verdict(&outcome, &case.expected);
+        let verdict = case_verdict(&outcome, &case.expected, cases.compare);
         if kind.reports(*visibility) {
             report(Reported::Case(CaseReport::new(position, verdict, &outcome))).await?;
         }
@@ -192,9 +198,20 @@ mod tests {
         let packs = read_packs(&root.join("packs/languages")).unwrap();
         let pack = &packs[&language.parse().unwrap()];
         let name = format!("judge-test-{name}");
-        let judged = judge_cases(&name, kind, pack, files, &cases, TIMEOUT, report)
-            .await
-            .unwrap();
+        let judged = judge_cases(
+            &name,
+            kind,
+            pack,
+            files,
+            Cases {
+                list: &cases,
+                compare: code.compare,
+            },
+            TIMEOUT,
+            report,
+        )
+        .await
+        .unwrap();
         assert!(!env::temp_dir().join(&name).exists(), "code left behind");
         judged
     }

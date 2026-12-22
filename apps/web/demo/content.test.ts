@@ -27,6 +27,7 @@ test("reads each exercise with its statement and its visible and hidden cases", 
                 { title: "Case basic", input: "1 2\n", expected: "3\n", visible: true },
                 { title: "Case large", input: "2 2\n", expected: "4\n", visible: false },
             ],
+            compare: "lines",
         },
     ]);
 });

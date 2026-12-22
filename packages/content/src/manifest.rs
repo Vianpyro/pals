@@ -13,7 +13,7 @@ use crate::{
 
 pub const MANIFEST: &str = "exercise.toml";
 
-#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 #[serde(try_from = "RawManifest")]
 pub struct Manifest {
     pub title: Title,
@@ -21,12 +21,12 @@ pub struct Manifest {
     pub family: Family,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Family {
     Code(Code),
 }
 
-#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 #[serde(from = "RawCode")]
 pub struct Code {
     pub compare: Compare,
@@ -34,11 +34,76 @@ pub struct Code {
     pub time: TimeLimit,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize)]
+#[serde(from = "RawCompare")]
 pub enum Compare {
     #[default]
     Lines,
+    Tokens,
+    UnorderedLines,
+    Real(Tolerance),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum RawCompare {
+    Lines,
+    Tokens,
+    UnorderedLines,
+    Real(Tolerance),
+    Checker(Unsupported),
+}
+
+impl From<RawCompare> for Compare {
+    fn from(raw: RawCompare) -> Self {
+        match raw {
+            RawCompare::Lines => Self::Lines,
+            RawCompare::Tokens => Self::Tokens,
+            RawCompare::UnorderedLines => Self::UnorderedLines,
+            RawCompare::Real(tolerance) => Self::Real(tolerance),
+            RawCompare::Checker(never) => match never {},
+        }
+    }
+}
+
+/// How far a numeric token may be from the expected one, absolutely or relatively to it
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(try_from = "RawTolerance")]
+pub struct Tolerance {
+    absolute: f64,
+    relative: f64,
+}
+
+impl Tolerance {
+    pub fn holds(self, expected: f64, actual: f64) -> bool {
+        let gap = (actual - expected).abs();
+        gap <= self.absolute || gap <= self.relative * expected.abs()
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTolerance {
+    absolute: Option<f64>,
+    relative: Option<f64>,
+}
+
+impl TryFrom<RawTolerance> for Tolerance {
+    type Error = &'static str;
+
+    fn try_from(raw: RawTolerance) -> Result<Self, Self::Error> {
+        if raw.absolute.is_none() && raw.relative.is_none() {
+            return Err("expected `absolute`, `relative` or both");
+        }
+        let bound = |tolerance: Option<f64>| match tolerance.unwrap_or(0.0) {
+            tolerance if tolerance.is_finite() && tolerance >= 0.0 => Ok(tolerance),
+            _ => Err("expected a finite tolerance of 0 or more"),
+        };
+        Ok(Self {
+            absolute: bound(raw.absolute)?,
+            relative: bound(raw.relative)?,
+        })
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -263,10 +328,82 @@ visible_cases = "graded"
     fn unknown_compare_is_refused() {
         refusal(
             "manifest-compare",
-            "title = \"Sum\"\n[code]\ncompare = \"tokens\"\n",
+            "title = \"Sum\"\n[code]\ncompare = \"fuzzy\"\n",
         );
     }
 
+    fn compare(name: &str, compare: &str) -> Compare {
+        let text = format!("title = \"Sum\"\n[code]\ncompare = {compare}\n");
+        let Family::Code(code) = read_manifest(&exercise_with(name, &text)).unwrap().family;
+        code.compare
+    }
+
+    #[test]
+    fn catalog_compares_are_read() {
+        assert_eq!(compare("compare-tokens", "\"tokens\""), Compare::Tokens);
+        let unordered = compare("compare-unordered", "\"unordered-lines\"");
+        assert_eq!(unordered, Compare::UnorderedLines);
+    }
+
+    #[test]
+    fn real_takes_one_tolerance() {
+        let Compare::Real(tolerance) = compare("compare-real", "{ real = { absolute = 1e-6 } }")
+        else {
+            panic!("expected a real comparison");
+        };
+        assert!(tolerance.holds(1.0, 1.0000005));
+        assert!(!tolerance.holds(1e9, 1e9 + 1.0));
+    }
+
+    #[test]
+    fn relative_scales_with_expected() {
+        let Compare::Real(tolerance) =
+            compare("compare-relative", "{ real = { relative = 1e-9 } }")
+        else {
+            panic!("expected a real comparison");
+        };
+        assert!(tolerance.holds(1e9, 1e9 + 0.5));
+        assert!(!tolerance.holds(0.0, 1e-12));
+    }
+
+    #[test]
+    fn real_needs_a_tolerance() {
+        let text = "title = \"Sum\"\n[code]\ncompare = { real = {} }\n";
+        let found = refusal("compare-no-tolerance", text);
+        assert!(
+            found.message.contains("`absolute`, `relative` or both"),
+            "{found:?}"
+        );
+        assert_eq!(line(&found), Some(3));
+    }
+
+    #[test]
+    fn negative_tolerance_refused() {
+        for tolerance in ["absolute = -1e-6", "relative = nan", "absolute = inf"] {
+            let text =
+                format!("title = \"Sum\"\n[code]\ncompare = {{ real = {{ {tolerance} }} }}\n");
+            let found = refusal("compare-negative", &text);
+            assert!(
+                found.message.contains("finite tolerance of 0 or more"),
+                "{tolerance}"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_tolerance_refused() {
+        let text = "title = \"Sum\"\n[code]\ncompare = { real = { ulps = 4 } }\n";
+        let found = refusal("compare-ulps", text);
+        assert!(found.message.contains("unknown field `ulps`"), "{found:?}");
+    }
+
+    #[test]
+    fn checker_not_yet_supported() {
+        let text = "title = \"Sum\"\n[code]\ncompare = { checker = \"graph\" }\n";
+        let found = refusal("compare-checker", text);
+        assert!(found.message.contains("not yet supported"), "{found:?}");
+        assert_eq!(line(&found), Some(3));
+    }
     #[test]
     fn time_limit_has_bounds() {
         for time in ["1000", "10000"] {

@@ -7,12 +7,12 @@ use std::{
 };
 
 use content::{
-    Family, Visibility,
+    Compare, Family, Visibility,
     assessment::{Case, read_assessment},
     read_manifest,
 };
 use contracts::{File, Files};
-use judge::{BuildFailure, JobKind, Judged, Pack, Verdict, judge_cases, read_packs};
+use judge::{BuildFailure, Cases, JobKind, Judged, Pack, Verdict, judge_cases, read_packs};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -44,7 +44,10 @@ async fn judged(
         JobKind::Final,
         pack,
         &files,
-        cases,
+        Cases {
+            list: cases,
+            compare: Compare::Lines,
+        },
         TIMEOUT,
         async |_| Ok(()),
     )

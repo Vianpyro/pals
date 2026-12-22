@@ -1,10 +1,10 @@
 // The demo's exercises, read from examples/content at build time (instance.ts).
 // Hidden cases included, because the examples are public. Real course content must never come through here.
 import { parse } from "smol-toml";
-import type { Case } from "./judging.ts";
+import type { Case, Compare } from "./judging.ts";
 
 type TitledCase = Case & { title: string | null };
-export type Exercise = { id: string; title: string; statement: string; cases: TitledCase[] };
+export type Exercise = { id: string; title: string; statement: string; cases: TitledCase[]; compare: Compare };
 
 const STATEMENT = /^(.*\/exercises\/([^/]+))\/statement\.md$/;
 
@@ -36,10 +36,10 @@ export function readExercises(files: Record<string, string>): Exercise[] {
         if (!exercise || !id) continue;
         const manifest = files[`${exercise}/exercise.toml`];
         if (manifest === undefined) throw new Error(`Missing file: ${exercise}/exercise.toml`);
-        const { title } = parse(manifest) as { title: string };
+        const { title, code } = parse(manifest) as { title: string; code?: { compare?: Compare } };
         // In run order, as packages/content gives them to the judge
         const cases = [...readCases(files, exercise, "visible"), ...readCases(files, exercise, "hidden")];
-        exercises.push({ id, title, statement, cases });
+        exercises.push({ id, title, statement, cases, compare: code?.compare ?? "lines" });
     }
     return exercises.sort((a, b) => a.id.localeCompare(b.id));
 }

@@ -13,7 +13,7 @@ import { memoryStorage } from "./storage.ts";
 
 const SPACE = "log200";
 const LOG200 = { id: SPACE, course: "log200", term: "a26", title: "Structures de données et algorithmes" };
-const sum: Exercise = { id: "sum", title: "Somme de deux entiers", statement: "# Somme", cases: [{ title: "Basic", input: "1 2\n", expected: "3\n", visible: true }] };
+const sum: Exercise = { id: "sum", title: "Somme de deux entiers", statement: "# Somme", cases: [{ title: "Basic", input: "1 2\n", expected: "3\n", visible: true }], compare: "lines" };
 const practice: Activity = { id: "sum", title: "Somme", exercises: ["sum"] };
 
 type Run_ = (source: string, input: string) => Promise<CaseOutcome>;
@@ -309,6 +309,7 @@ test("each visible case reaches the stream as it ends, before the verdict, and n
             { title: "Ones", input: "1 1\n", expected: "1\n", visible: true },
             { title: "Larger", input: "4 5\n", expected: "20\n", visible: false },
         ],
+        compare: "lines",
     };
     const activities = [{ id: "product", title: "Produit", exercises: ["product"] }];
     const created = await signedIn({ activities, exercises: [product], run: async () => ({ kind: "exited", success: true, stdout: "6\n" }) });

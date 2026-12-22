@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { caseVerdict, judgeCases, shown, type Case, type Outcome, type Report } from "./judging.ts";
+import { caseVerdict, judgeCases, sameOutput, shown, type Case, type Compare, type Outcome, type Report } from "./judging.ts";
 
 const exited = (stdout: string, success = true): Outcome => ({ kind: "exited", success, stdout });
 const visible = (input: string, expected: string): Case => ({ input, expected, visible: true });
@@ -21,7 +22,7 @@ function runner(outcomes: Record<string, Outcome>) {
     };
 }
 
-const judge = (cases: readonly Case[], { run, report }: ReturnType<typeof runner>) => judgeCases(cases, run, report);
+const judge = (list: readonly Case[], { run, report }: ReturnType<typeof runner>) => judgeCases({ list, compare: "lines" }, run, report);
 
 test("passes when every case prints what is expected", async () => {
     assert.equal(await judge(cases, runner({ 1: exited("one\n"), 2: exited("two\n") })), true);
@@ -32,15 +33,15 @@ test("ignores trailing whitespace, as the judge does", async () => {
 });
 
 test("keeps leading whitespace and blank lines between lines, as the judge does", () => {
-    assert.equal(caseVerdict(exited(" a\nb\n"), "a\nb\n"), "wrong-answer");
-    assert.equal(caseVerdict(exited("a\n\nb\n"), "a\nb\n"), "wrong-answer");
+    assert.equal(caseVerdict(exited(" a\nb\n"), "a\nb\n", "lines"), "wrong-answer");
+    assert.equal(caseVerdict(exited("a\n\nb\n"), "a\nb\n", "lines"), "wrong-answer");
 });
 
 test("each outcome gets the judge's verdict", () => {
-    assert.equal(caseVerdict(exited("one\n"), "one\n"), "passed");
-    assert.equal(caseVerdict(exited("wrong\n"), "one\n"), "wrong-answer");
-    assert.equal(caseVerdict(exited("one\n", false), "one\n"), "crashed");
-    assert.equal(caseVerdict({ kind: "timed-out" }, "one\n"), "timed-out");
+    assert.equal(caseVerdict(exited("one\n"), "one\n", "lines"), "passed");
+    assert.equal(caseVerdict(exited("wrong\n"), "one\n", "lines"), "wrong-answer");
+    assert.equal(caseVerdict(exited("one\n", false), "one\n", "lines"), "crashed");
+    assert.equal(caseVerdict({ kind: "timed-out" }, "one\n", "lines"), "timed-out");
 });
 
 test("reports each visible case as it ends, even after one fails", async () => {
@@ -81,4 +82,12 @@ test("an output past 64 KiB is cut and says so, without splitting a character", 
 
 test("a NUL byte is replaced, as the judge does for the database", () => {
     assert.deepEqual(shown(exited("a\0b")), { actual: "a�b", truncated: false });
+});
+
+test("compares as the judge does on the vectors both check", () => {
+    type Vector = { compare: Compare; expected: string; actual: string; same: boolean };
+    const vectors: Vector[] = JSON.parse(readFileSync(new URL("../../judge/tests/compare.json", import.meta.url), "utf8"));
+    for (const { compare, expected, actual, same } of vectors) {
+        assert.equal(sameOutput(expected, actual, compare), same, JSON.stringify({ compare, expected, actual }));
+    }
 });

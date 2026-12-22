@@ -13,17 +13,18 @@ use std::{
 };
 
 use content::{
-    Diagnostics, Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases,
+    Compare, Diagnostics, Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases,
     activity_exercise,
     assessment::{Case, read_assessment},
     published_suites, read_manifest,
 };
 use contracts::{Access, Files, Id, Work};
 use judge::{
-    CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, Runs, TestReport, TestResult,
-    Tested, Tests, Unjudgeable, Verdict, claim, enqueue_finals, fail, finish, finish_choice,
-    finish_tests, fix, grade, judge_cases, judge_tests, leased, prove, read_choice_key, read_packs,
-    read_schedule, read_sittings, report_build, report_case, report_test,
+    CaseReport, Cases, ChoiceKey, Job, JobKind, Judged, Pack, Reported, Runs, TestReport,
+    TestResult, Tested, Tests, Unjudgeable, Verdict, claim, enqueue_finals, fail, finish,
+    finish_choice, finish_tests, fix, grade, judge_cases, judge_tests, leased, prove,
+    read_choice_key, read_packs, read_schedule, read_sittings, report_build, report_case,
+    report_test,
 };
 use publisher::Failure;
 
@@ -222,8 +223,12 @@ async fn work() -> Result<(), Box<dyn Error>> {
 
         // A sandbox failure stops the judge rather than failing every job it claims
         let finished = match plan {
-            Plan::Cases(cases) => {
-                let judged = judge(&job, pack, files, time, &cases, async |reported| {
+            Plan::Cases { cases, compare } => {
+                let cases = Cases {
+                    list: &cases,
+                    compare,
+                };
+                let judged = judge(&job, pack, files, time, cases, async |reported| {
                     match reported {
                         Reported::Build(build) => {
                             report_build(&mut connection, job.id, &build).await
@@ -284,8 +289,14 @@ fn read_work(job: &Job) -> io::Result<Work> {
 /// standard I/O cases (ADR-0045)
 #[derive(Debug)]
 enum Plan {
-    Cases(Vec<(Visibility, Case)>),
-    Tests { dir: PathBuf, suites: Suites },
+    Cases {
+        cases: Vec<(Visibility, Case)>,
+        compare: Compare,
+    },
+    Tests {
+        dir: PathBuf,
+        suites: Suites,
+    },
 }
 
 /// What judging a job needs, read before any sandbox starts
@@ -338,7 +349,10 @@ fn prepare<'p, 'w>(
                 suites,
             }
         }
-        Ok(Runs::Cases) => Plan::Cases(stdio_cases(&exercise.authored, code.visible_cases, kind)?),
+        Ok(Runs::Cases) => Plan::Cases {
+            cases: stdio_cases(&exercise.authored, code.visible_cases, kind)?,
+            compare: code.compare,
+        },
         Err(Unjudgeable::NoUnitRunner) => {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
@@ -448,7 +462,7 @@ async fn judge(
     pack: &Pack,
     files: &Files,
     time: Duration,
-    cases: &[(Visibility, Case)],
+    cases: Cases<'_>,
     report: impl AsyncFnMut(Reported<CaseReport>) -> io::Result<()>,
 ) -> io::Result<Vec<Verdict>> {
     let name = format!("judge-{}", job.id);
@@ -456,7 +470,7 @@ async fn judge(
         match judge_cases(&name, job.kind, pack, files, cases, time, report).await? {
             Judged::Ran { verdicts, .. } => verdicts,
             // A compilation error passes no case (ADR-0033)
-            Judged::NotBuilt(_) => vec![Verdict::NotRun; cases.len()],
+            Judged::NotBuilt(_) => vec![Verdict::NotRun; cases.list.len()],
         },
     )
 }
@@ -637,7 +651,7 @@ mod tests {
     }
 
     fn cases(plan: Plan) -> Vec<(Visibility, Case)> {
-        let Plan::Cases(cases) = plan else {
+        let Plan::Cases { cases, .. } = plan else {
             panic!("{plan:?}");
         };
         cases
@@ -997,7 +1011,14 @@ mod tests {
             time,
             plan,
         } = prepare(&packs, exercise, job.kind, &work).unwrap();
-        judge(&job, pack, files, time, &cases(plan), async |_| Ok(()))
+        let Plan::Cases { cases, compare } = plan else {
+            panic!("{plan:?}");
+        };
+        let cases = Cases {
+            list: &cases,
+            compare,
+        };
+        judge(&job, pack, files, time, cases, async |_| Ok(()))
             .await
             .unwrap()
     }
