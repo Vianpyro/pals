@@ -7,6 +7,7 @@ use std::{
     ffi::OsString,
     fs, future, io, iter,
     path::{Path, PathBuf},
+    pin::pin,
     process::ExitCode,
     str::FromStr,
     time::{Duration, SystemTime},
@@ -28,7 +29,7 @@ use judge::{
 };
 use publisher::Failure;
 
-use sqlx::{Connection, PgConnection, types::Uuid};
+use sqlx::{Connection, PgConnection, postgres::PgConnectOptions, types::Uuid};
 use tokio::time;
 
 const POLL: Duration = Duration::from_secs(1);
@@ -144,127 +145,150 @@ async fn sittings() -> Result<(), Box<dyn Error>> {
 }
 
 async fn work() -> Result<(), Box<dyn Error>> {
-    let database = env::var("DATABASE_URL")?;
-    let content = env::var_os("CONTENT").ok_or("CONTENT is not set")?;
-    let courses = env::var_os("COURSES").ok_or("COURSES is not set")?;
-    let packs = env::var_os("PACKS").ok_or("PACKS is not set")?;
-    let packs = read_packs(packs.as_ref())?;
+    let worker = Worker {
+        database: env::var("DATABASE_URL")?.parse()?,
+        content: env::var_os("CONTENT").ok_or("CONTENT is not set")?.into(),
+        courses: env::var_os("COURSES").ok_or("COURSES is not set")?.into(),
+        packs: read_packs(env::var_os("PACKS").ok_or("PACKS is not set")?.as_ref())?,
+    };
     let mut stop = stop_signal()?;
-    let mut connection = PgConnection::connect(&database).await?;
-    let mut lease = PgConnection::connect(&database).await?;
+    worker
+        .serve(async move {
+            stop.recv().await;
+        })
+        .await
+}
 
-    loop {
-        tokio::select! {
-            biased;
-            _ = stop.recv() => return Ok(()),
-            () = future::ready(()) => {}
-        }
+/// A judge's queue, the content and releases it reads, and the packs it runs
+struct Worker {
+    database: PgConnectOptions,
+    content: PathBuf,
+    courses: PathBuf,
+    packs: HashMap<Id, Pack>,
+}
 
-        let Some(job) = claim(&mut connection).await? else {
-            if enqueue_finals(&mut connection, courses.as_ref()).await? == 0 {
-                time::sleep(POLL).await;
+impl Worker {
+    /// Judges one job after another until `stop` resolves, checked between jobs
+    async fn serve(&self, stop: impl Future<Output = ()>) -> Result<(), Box<dyn Error>> {
+        let mut connection = PgConnection::connect_with(&self.database).await?;
+        let mut lease = PgConnection::connect_with(&self.database).await?;
+        let mut stop = pin!(stop);
+
+        loop {
+            tokio::select! {
+                biased;
+                () = &mut stop => return Ok(()),
+                () = future::ready(()) => {}
             }
-            continue;
-        };
 
-        // A database error stops the judge, and the job is reclaimed once its lease expires
-        let schedule =
-            read_schedule(&mut connection, &job.space, &job.activity, job.author).await?;
-
-        // A job that cannot be judged is failed, so it is never reclaimed
-        let exercise = match exercise(content.as_ref(), courses.as_ref(), &job, &schedule) {
-            Ok(exercise) => exercise,
-            Err(error) => {
-                reject(&mut connection, job.id, error).await?;
-                continue;
-            }
-        };
-
-        let work = match read_work(&job) {
-            Ok(work) => work,
-            Err(error) => {
-                reject(&mut connection, job.id, error).await?;
-                continue;
-            }
-        };
-
-        match read_choice_key(&exercise.assessment()) {
-            Ok(key) => {
-                match choice_score(&key, &work) {
-                    Ok(score) => {
-                        if !finish_choice(&mut connection, job.id, score).await? {
-                            eprintln!("judge: job {} was no longer running", job.id);
-                        }
-                    }
-                    Err(error) => reject(&mut connection, job.id, error).await?,
+            let Some(job) = claim(&mut connection).await? else {
+                if enqueue_finals(&mut connection, &self.courses).await? == 0 {
+                    time::sleep(POLL).await;
                 }
                 continue;
-            }
-            // Without a choice key the exercise is judged as code
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => {
-                reject(&mut connection, job.id, error).await?;
-                continue;
-            }
-        }
+            };
 
-        let Prepared {
-            pack,
-            files,
-            time,
-            plan,
-        } = match prepare(&packs, &exercise, job.kind, &work) {
-            Ok(prepared) => prepared,
-            Err(error) => {
-                reject(&mut connection, job.id, error).await?;
-                continue;
-            }
-        };
+            // A database error stops the judge, and the job is reclaimed once its lease expires
+            let schedule =
+                read_schedule(&mut connection, &job.space, &job.activity, job.author).await?;
 
-        // A sandbox failure stops the judge rather than failing every job it claims
-        let finished = match plan {
-            Plan::Cases { cases, compare } => {
-                let cases = Cases {
-                    list: &cases,
-                    compare,
-                };
-                let judged = judge(&job, pack, files, time, cases, async |reported| {
-                    match reported {
-                        Reported::Build(build) => {
-                            report_build(&mut connection, job.id, &build).await
+            // A job that cannot be judged is failed, so it is never reclaimed
+            let exercise = match exercise(&self.content, &self.courses, &job, &schedule) {
+                Ok(exercise) => exercise,
+                Err(error) => {
+                    reject(&mut connection, job.id, error).await?;
+                    continue;
+                }
+            };
+
+            let work = match read_work(&job) {
+                Ok(work) => work,
+                Err(error) => {
+                    reject(&mut connection, job.id, error).await?;
+                    continue;
+                }
+            };
+
+            match read_choice_key(&exercise.assessment()) {
+                Ok(key) => {
+                    match choice_score(&key, &work) {
+                        Ok(score) => {
+                            if !finish_choice(&mut connection, job.id, score).await? {
+                                eprintln!("judge: job {} was no longer running", job.id);
+                            }
                         }
-                        Reported::Case(case) => report_case(&mut connection, job.id, &case).await,
+                        Err(error) => reject(&mut connection, job.id, error).await?,
                     }
-                    .map_err(io::Error::other)?;
-                    Ok(())
-                });
-                let verdicts = leased(&mut lease, job.id, RENEWAL, judged).await??;
+                    continue;
+                }
+                // Without a choice key the exercise is judged as code
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    reject(&mut connection, job.id, error).await?;
+                    continue;
+                }
+            }
 
-                finish(&mut connection, job.id, &verdicts).await?
-            }
-            Plan::Tests { dir, suites } => {
-                let tests = Tests {
-                    dir: &dir,
-                    suites: &suites,
-                };
-                let tested = unit_tests(&job, pack, files, time, tests, async |reported| {
-                    match reported {
-                        Reported::Build(build) => {
-                            report_build(&mut connection, job.id, &build).await
+            let Prepared {
+                pack,
+                files,
+                time,
+                plan,
+            } = match prepare(&self.packs, &exercise, job.kind, &work) {
+                Ok(prepared) => prepared,
+                Err(error) => {
+                    reject(&mut connection, job.id, error).await?;
+                    continue;
+                }
+            };
+
+            // A sandbox failure stops the judge rather than failing every job it claims
+            let finished = match plan {
+                Plan::Cases { cases, compare } => {
+                    let cases = Cases {
+                        list: &cases,
+                        compare,
+                    };
+                    let judged = judge(&job, pack, files, time, cases, async |reported| {
+                        match reported {
+                            Reported::Build(build) => {
+                                report_build(&mut connection, job.id, &build).await
+                            }
+                            Reported::Case(case) => {
+                                report_case(&mut connection, job.id, &case).await
+                            }
                         }
-                        Reported::Case((position, test)) => {
-                            report_test(&mut connection, job.id, position, test).await
+                        .map_err(io::Error::other)?;
+                        Ok(())
+                    });
+                    let verdicts = leased(&mut lease, job.id, RENEWAL, judged).await??;
+
+                    finish(&mut connection, job.id, &verdicts).await?
+                }
+                Plan::Tests { dir, suites } => {
+                    let tests = Tests {
+                        dir: &dir,
+                        suites: &suites,
+                    };
+                    let tested = unit_tests(&job, pack, files, time, tests, async |reported| {
+                        match reported {
+                            Reported::Build(build) => {
+                                report_build(&mut connection, job.id, &build).await
+                            }
+                            Reported::Case((position, test)) => {
+                                report_test(&mut connection, job.id, position, test).await
+                            }
                         }
-                    }
-                    .map_err(io::Error::other)?;
-                    Ok(())
-                });
-                let reports = leased(&mut lease, job.id, RENEWAL, tested).await??;
-                finish_tests(&mut connection, job.id, &reports).await?
+                        .map_err(io::Error::other)?;
+                        Ok(())
+                    });
+                    let reports = leased(&mut lease, job.id, RENEWAL, tested).await??;
+                    finish_tests(&mut connection, job.id, &reports).await?
+                }
+            };
+            if !finished {
+                eprintln!("judge: job {} was no longer running", job.id);
             }
-        };
-        if !finished {
-            eprintln!("judge: job {} was no longer running", job.id);
         }
     }
 }
@@ -516,7 +540,7 @@ mod tests {
     use content::{MANIFEST, Suite, Window};
     use judge::Selection;
     use serde_json::{Value, json};
-    use sqlx::types::time::OffsetDateTime;
+    use sqlx::{PgPool, postgres::PgPoolOptions, types::time::OffsetDateTime};
     use std::{assert_matches, fs, time::UNIX_EPOCH};
 
     fn parsed(args: &[&str]) -> Option<Command> {
@@ -1045,5 +1069,80 @@ mod tests {
         assert_eq!(verdicts(2, &exercise, slow).await, [Verdict::Passed]);
         set_time(&content, 1000);
         assert_eq!(verdicts(2, &exercise, slow).await, [Verdict::TimedOut]);
+    }
+
+    const SUM: &str = "import sys; print(sum(map(int, sys.stdin.read().split())))";
+
+    async fn enqueue_sum(pool: &PgPool) -> Uuid {
+        sqlx::query(
+            "INSERT INTO schedules (space, activity, opens_at) VALUES ('log200', 'sum', now() - interval '1 day')",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        let work = json!({"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": SUM}]});
+        sqlx::query_scalar(
+            "INSERT INTO jobs (contract, release, space, activity, exercise, work, author) \
+             VALUES (1, 'abc123', 'log200', 'sum', 'sum', $1, '00000000-0000-0000-0000-000000000001') RETURNING id",
+        )
+        .bind(work)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn settled(pool: &PgPool, job: Uuid) -> String {
+        loop {
+            let state: String = sqlx::query_scalar("SELECT state::text FROM jobs WHERE id = $1")
+                .bind(job)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+            if state != "waiting" && state != "running" {
+                return state;
+            }
+            time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL and Docker with runsc"]
+    async fn worker_judges_queued_job(options: PgPoolOptions, database: PgConnectOptions) {
+        let pool = options.connect_with(database.clone()).await.unwrap();
+        let (content, courses) = log200("worker");
+        let job = enqueue_sum(&pool).await;
+        let worker = Worker {
+            database,
+            content,
+            courses,
+            packs: packs(),
+        };
+        let state = tokio::select! {
+            served = worker.serve(future::pending()) => panic!("{served:?}"),
+            state = time::timeout(Duration::from_mins(1), settled(&pool, job)) => state.unwrap(),
+        };
+        assert_eq!(state, "done");
+        let cases: Value = sqlx::query_scalar("SELECT result->'cases' FROM jobs WHERE id = $1")
+            .bind(job)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(cases, json!(["passed"]));
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn worker_stops_when_told(_: PgPoolOptions, database: PgConnectOptions) {
+        let (content, courses) = log200("worker-stop");
+        let worker = Worker {
+            database,
+            content,
+            courses,
+            packs: packs(),
+        };
+        worker.serve(future::ready(())).await.unwrap();
     }
 }
