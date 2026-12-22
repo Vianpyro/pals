@@ -23,7 +23,6 @@ pub enum Judged {
     NotBuilt(BuildFailure),
 }
 
-// One case at a time until V-0013 measures how many concurrent sandboxes a judge holds
 pub async fn judge_cases(
     name: &str,
     kind: JobKind,

@@ -10,6 +10,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, copy, sink},
     process::{Child, ChildStdin, ChildStdout, Command},
+    sync::Semaphore,
     time::{self, Instant},
     try_join,
 };
@@ -45,6 +46,14 @@ const MAX_BUILD_FILE: u64 = 64 * 1024 * 1024;
 const GATE: &str = "/gate";
 const READY: &[u8] = b"ready\n";
 const START_TIMEOUT: Duration = Duration::from_secs(30);
+
+// A time limit holds only in a sandbox that shares no CPU with another, until V-0013 measures more
+static SANDBOXES: Semaphore = Semaphore::const_new(1);
+
+async fn alone<T>(run: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+    let _slot = SANDBOXES.acquire().await.map_err(io::Error::other)?;
+    run.await
+}
 
 #[derive(Debug)]
 pub enum Outcome {
@@ -154,10 +163,13 @@ pub(crate) async fn run_suite_in_sandbox(
     remove(name).await?; // A judge killed mid-run leaves a container whose name would conflict
     let mut docker = container(name, pack, submission, Stage::Run);
     docker.args(command);
-    let sandbox = Sandbox::start(name, docker).await?;
-    let end = follow(sandbox, nonce, timeout, &mut read).await;
-    remove(name).await?;
-    end
+    alone(async {
+        let sandbox = Sandbox::start(name, docker).await?;
+        let end = follow(sandbox, nonce, timeout, &mut read).await;
+        remove(name).await?;
+        end
+    })
+    .await
 }
 
 /// A started sandbox whose program waits for the judge's signal
@@ -259,24 +271,27 @@ async fn sandboxed(
     limit: u64,
     timeout: Duration,
 ) -> io::Result<Option<(ExitStatus, Vec<u8>)>> {
-    let Sandbox {
-        mut child,
-        stdin,
-        mut output,
-    } = Sandbox::start(name, docker).await?;
-    let finished = time::timeout(timeout, async {
-        let read = async {
-            let mut kept = Vec::new();
-            (&mut output).take(limit).read_to_end(&mut kept).await?;
-            copy(&mut output, &mut sink()).await?;
-            Ok::<_, io::Error>(kept)
-        };
-        let ((), kept) = try_join!(signal(stdin, input), read)?;
-        Ok((child.wait().await?, kept))
+    alone(async {
+        let Sandbox {
+            mut child,
+            stdin,
+            mut output,
+        } = Sandbox::start(name, docker).await?;
+        let finished = time::timeout(timeout, async {
+            let read = async {
+                let mut kept = Vec::new();
+                (&mut output).take(limit).read_to_end(&mut kept).await?;
+                copy(&mut output, &mut sink()).await?;
+                Ok::<_, io::Error>(kept)
+            };
+            let ((), kept) = try_join!(signal(stdin, input), read)?;
+            Ok((child.wait().await?, kept))
+        })
+        .await;
+        remove(name).await?;
+        finished.ok().transpose()
     })
-    .await;
-    remove(name).await?;
-    finished.ok().transpose()
+    .await
 }
 
 fn container(name: &str, pack: &Pack, submission: &Submission, stage: Stage<'_>) -> Command {
@@ -430,6 +445,32 @@ mod tests {
         assert_matches!(
             python("nobody", "import os; print(os.getuid(), os.getgid())", b"", START).await,
             Outcome::Exited { status, stdout } if status.success() && stdout == ids.as_bytes()
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn sandboxes_never_overlap() {
+        let code = "import time; s = time.time(); time.sleep(1); print(s, time.time())";
+        let span = |outcome| match outcome {
+            Outcome::Exited { status, stdout } if status.success() => {
+                let text = String::from_utf8(stdout).unwrap();
+                let times: Vec<f64> = text
+                    .split_whitespace()
+                    .map(|t| t.parse().unwrap())
+                    .collect();
+                (times[0], times[1])
+            }
+            outcome => panic!("{outcome:?}"),
+        };
+        let (first, second) = tokio::join!(
+            python("overlap-first", code, b"", START),
+            python("overlap-second", code, b"", START),
+        );
+        let (first, second) = (span(first), span(second));
+        assert!(
+            first.1 <= second.0 || second.1 <= first.0,
+            "{first:?} {second:?}"
         );
     }
 
