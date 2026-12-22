@@ -21,7 +21,7 @@ For the MVP, a single VM can belong to every group. The monitoring is better on 
 
 On the operator's machine, the `artifacts` role does two things:
 - It verifies the build provenance of each image that `images.yml` pushed, then extracts the files the image holds. The VMs receive only these files: nothing on them pulls from GitHub.
-- It publishes each course's content at the revision named in the inventory. Releases (statements only) go to the web and judge VMs. The raw content, hidden tests included, goes to the judges only, one copy per release, readable by `pals-judge` alone.
+- It archives each course's content at the revision named in the inventory. The first judge runs every reference solution on that archive with its packs (`judge prove`), then the operator's machine publishes with that proof, which refuses content the proof does not cover. A proof is kept for the same content and packs, so a rerun proves nothing again. Proving slows the judges, so it waits until no graded sitting is open (`judge sittings`); `-e force=true` proves anyway. Releases (statements only) go to the web and judge VMs. The raw content, hidden tests included, goes to the judges only, one copy per release, readable by `pals-judge` alone.
 
 ## The operator's machine
 

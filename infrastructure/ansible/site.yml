@@ -2,12 +2,14 @@
 # The whole platform, from an operator's machine on the ÉTS VPN (ADR-0006, ADR-0010):
 #   ansible-playbook -i inventory/ets site.yml
 # Rerunning it changes nothing. The play order matters. The database comes before the API
-# migrates it, the migration before a judge built for the new schema starts, and every release
-# on the judges before a web host offers it.
+# migrates it, the migration before a judge built for the new schema starts, a judge before it
+# proves the content, the proof before the operator's machine publishes, and every release on the
+# judges before a web host offers it.
+# Proving waits for the graded sittings to close; -e force=true proves during one (ADR-0048).
 # force_handlers because after a failed task the next run sees nothing changed and would never
 # notify them again.
 
-- name: The operator's machine verifies the images and publishes the courses
+- name: The operator's machine verifies the images and archives the courses
   hosts: localhost
   connection: local
   gather_facts: false
@@ -35,7 +37,6 @@
   force_handlers: true
   roles:
     - nginx
-    - content
     - api
 
 - name: Judge hosts run submissions in gVisor
@@ -46,13 +47,38 @@
     - docker
     - gvisor
     - judge
+
+# With the judge and packs the judge play installed, before any release of the content exists
+- name: A judge runs each course's reference solutions (ADR-0048)
+  hosts: judge[0]
+  become: true
+  force_handlers: true
+  roles:
+    - proof
+
+- name: The operator's machine publishes what the judge proved
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Publish the courses
+      ansible.builtin.include_role:
+        name: artifacts
+        tasks_from: publications
+
+- name: Every host gets the new releases, and the judges their hidden tests
+  hosts: web:judge
+  become: true
+  force_handlers: true
+  roles:
     - content
   tasks:
-    # After the judge role, whose group owns them
+    # Once the judge play created pals-judge, the group that owns them
     - name: Give the judges their hidden tests
       ansible.builtin.include_role:
         name: content
         tasks_from: hidden
+      when: "'judge' in group_names"
 
 - name: Monitoring hosts watch the others (ADR-0019)
   hosts: monitoring

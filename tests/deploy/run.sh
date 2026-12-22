@@ -100,6 +100,29 @@ case "$run" in
     ;;
 esac
 
+echo "Proving during an open graded sitting: refused, unless forced"
+# The kept proof would spare the next run from proving, so it goes
+docker exec pals-test-judge sh -c 'rm /var/lib/pals/proofs/log200/*/proof-*.json'
+release=$(docker exec pals-test-judge cat /srv/pals/courses/log200/current)
+psql_db() { docker exec pals-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 pals -c "$1"; }
+psql_db "INSERT INTO sittings (space, activity, release) VALUES ('log200-a26', 'sum', '$release')"
+if ansible-playbook -i inventory/local site.yml >"$work/sitting.log"; then
+  echo "FAIL  site.yml proved during an open graded sitting" >&2
+  exit 1
+fi
+grep -q 'log200-a26 sum space' "$work/sitting.log" || {
+  echo "FAIL  the refusal did not name the open sitting:" >&2
+  grep -A3 'FAILED' "$work/sitting.log" >&2
+  exit 1
+}
+ansible-playbook -i inventory/local site.yml -e force=true >"$work/forced.log" || {
+  echo "FAIL  site.yml did not prove with -e force=true:" >&2
+  grep -B2 -A8 'fatal:' "$work/forced.log" >&2
+  exit 1
+}
+psql_db "DELETE FROM sittings"
+echo "ok    proving waits for the open graded sitting, and -e force=true proves during it"
+
 # The local inventory allows a burst of 2, so nginx refuses the fourth attempt in a row
 statuses=$(for _ in 1 2 3 4; do
   docker exec pals-test-web curl -sk -o /dev/null -w '%{http_code} ' -X POST https://localhost/api/sessions

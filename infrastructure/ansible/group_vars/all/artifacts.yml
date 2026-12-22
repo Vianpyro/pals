@@ -2,3 +2,6 @@
 # What the artifacts role found on the operator's machine, for the roles that copy it to the VMs
 pals_artifact_dirs: "{{ hostvars['localhost']['artifacts_dirs'] }}"
 pals_publications: "{{ hostvars['localhost']['artifacts_publications'] }}"
+pals_contents: "{{ hostvars['localhost']['artifacts_contents'] }}"
+# What the judge that proves brought back, one proof per course
+pals_proofs: "{{ hostvars[groups['judge'][0]]['proof_files'] }}"

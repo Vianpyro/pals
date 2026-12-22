@@ -1,0 +1,50 @@
+---
+# On one judge, with the archive the judges unpack and the packs they judge with, never a proof
+# made elsewhere (ADR-0048, D47). One course at a time, and the judge runs one sandbox at a time
+# (D53). A proof is kept under the content's tree and the packs' digest, so a rerun, or drift.sh in
+# check mode, proves nothing again. Hence check_mode: false, since publish needs the proof.
+
+- name: Read the digest of the packs
+  ansible.builtin.shell: set -o pipefail && cd {{ pals_packs_dir }} && sha256sum */pack.toml | sha256sum | cut -c1-16
+  args:
+    executable: /bin/bash
+  register: proof_packs
+  changed_when: false
+  check_mode: false
+
+- name: Find the proofs already made
+  ansible.builtin.stat:
+    path: "{{ proof_file }}"
+  loop: "{{ pals_contents | dict2items }}"
+  loop_control:
+    loop_var: proof_course
+    label: "{{ proof_course.key }}"
+  register: proof_found
+
+# Proving slows the judges, so it waits for every graded sitting to close, even one with extra time
+- name: Read the graded sittings still open
+  ansible.builtin.shell: set -a && . {{ pals_config }}/judge.env && exec {{ pals_bin }}/judge sittings
+  become: true
+  become_user: pals-judge
+  register: proof_sittings
+  changed_when: false
+  check_mode: false
+  when:
+    - proof_found.results | rejectattr('stat.exists') | list | length > 0
+    - not (force | default(false) | bool)
+
+- name: Check that no graded sitting is open
+  ansible.builtin.assert:
+    that: proof_sittings.stdout == ''
+    fail_msg: >-
+      Proving would slow these open graded sittings (space, activity, sitting): it waits for them
+      to close, or reruns with -e force=true. {{ proof_sittings.stdout_lines }}
+    quiet: true
+  when: proof_sittings is not skipped
+
+- name: Prove each course's content
+  ansible.builtin.include_tasks: course.yml
+  loop: "{{ pals_contents | dict2items }}"
+  loop_control:
+    loop_var: proof_course
+    label: "{{ proof_course.key }}"

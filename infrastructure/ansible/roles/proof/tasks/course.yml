@@ -1,0 +1,51 @@
+---
+# Hidden tests included, so readable by the judge's user only, as on the judges' own copies. The
+# judge writes its proof beside the content, so it owns both.
+- name: Create the proof directories of {{ proof_course.key }}
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: pals-judge
+    group: pals-judge
+    mode: "0750"
+  loop: ["{{ proof_dir }}", "{{ proof_dir }}/content"]
+  check_mode: false
+
+- name: Unpack the content to prove of {{ proof_course.key }}
+  ansible.builtin.unarchive:
+    src: "{{ proof_course.value.archive }}"
+    dest: "{{ proof_dir }}/content"
+    owner: pals-judge
+    group: pals-judge
+    creates: "{{ proof_dir }}/.unpacked"
+  check_mode: false
+
+# Written after the archive is complete, so a run stopped while unpacking unpacks it again
+- name: Mark as unpacked the content of {{ proof_course.key }}
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ proof_dir }}/.unpacked"
+    owner: pals-judge
+    group: pals-judge
+    mode: "0640"
+  check_mode: false
+
+# Written whole or not at all by the judge, so a failed proof leaves none to reuse
+- name: Prove the reference solutions of {{ proof_course.key }}
+  ansible.builtin.command:
+    argv: ["{{ pals_bin }}/judge", prove, "{{ proof_dir }}/content", "{{ pals_packs_dir }}", "{{ proof_file }}"]
+    creates: "{{ proof_file }}"
+  become: true
+  become_user: pals-judge
+  check_mode: false
+
+- name: Bring back to the operator's machine the proof of {{ proof_course.key }}
+  ansible.builtin.fetch:
+    src: "{{ proof_file }}"
+    dest: "{{ proof_fetched }}"
+    flat: true
+  check_mode: false
+
+- name: Remember the proof of {{ proof_course.key }}
+  ansible.builtin.set_fact:
+    proof_files: "{{ proof_files | default({}) | combine({proof_course.key: proof_fetched}) }}"

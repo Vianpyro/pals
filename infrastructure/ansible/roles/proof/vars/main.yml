@@ -1,0 +1,4 @@
+---
+proof_dir: "{{ pals_proofs_dir }}/{{ proof_course.key }}/{{ proof_course.value.tree }}"
+proof_file: "{{ proof_dir }}/proof-{{ proof_packs.stdout }}.json"
+proof_fetched: "{{ pals_artifacts }}/proofs/{{ proof_course.key }}-{{ proof_course.value.tree }}-{{ proof_packs.stdout }}.json"

@@ -1,0 +1,8 @@
+---
+# After the proof, which a judge made of each course's content (ADR-0048)
+- name: Publish each course's content
+  ansible.builtin.include_tasks: publish.yml
+  loop: "{{ artifacts_contents | dict2items }}"
+  loop_control:
+    loop_var: artifacts_course
+    label: "{{ artifacts_course.key }}"

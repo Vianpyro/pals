@@ -1,0 +1,36 @@
+---
+- name: Fetch the content of {{ artifacts_course.id }}
+  ansible.builtin.git:
+    repo: "{{ artifacts_course.repository }}"
+    version: "{{ artifacts_course.version }}"
+    dest: "{{ artifacts_checkout }}"
+    force: true
+  register: artifacts_fetched
+
+- name: Find the content tree of {{ artifacts_course.id }}
+  ansible.builtin.command:
+    argv: [git, -C, "{{ artifacts_checkout }}", rev-parse, "{{ artifacts_fetched.after }}:{{ artifacts_root }}"]
+  register: artifacts_tree
+  changed_when: false
+  check_mode: false
+
+- name: Create the archives directory
+  ansible.builtin.file:
+    path: "{{ pals_artifacts }}/archives"
+    state: directory
+    mode: "0755"
+
+# The judges get the raw tree, hidden tests included, as one archive per revision
+- name: Archive the content of {{ artifacts_course.id }}
+  ansible.builtin.command:
+    argv: [git, -C, "{{ artifacts_checkout }}", archive, --format=tar.gz, -o, "{{ artifacts_archive }}", "{{ artifacts_tree.stdout }}"]
+    creates: "{{ artifacts_archive }}"
+
+- name: Remember the content of {{ artifacts_course.id }}
+  ansible.builtin.set_fact:
+    artifacts_contents: >-
+      {{ artifacts_contents | default({}) | combine({artifacts_course.id: {
+           'tree': artifacts_tree.stdout,
+           'archive': artifacts_archive,
+           'content': artifacts_checkout ~ '/' ~ artifacts_root,
+           'published': artifacts_published}}) }}

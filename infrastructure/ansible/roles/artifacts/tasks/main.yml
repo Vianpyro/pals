@@ -15,8 +15,8 @@
   loop_control:
     loop_var: artifacts_app
 
-- name: Publish each course's content
-  ansible.builtin.include_tasks: publish.yml
+- name: Fetch and archive each course's content
+  ansible.builtin.include_tasks: content.yml
   loop: "{{ pals_courses }}"
   loop_control:
     loop_var: artifacts_course
