@@ -18,17 +18,17 @@ use crate::{diagnostics::Diagnostic, reserved::Unsupported, title::Title};
 
 const LIST: &str = "cases.toml";
 
-pub(super) struct CaseList {
+pub(super) struct CaseList<E> {
     file: PathBuf,
     text: String,
-    pub(super) cases: Vec<Listed>,
+    pub(super) cases: Vec<Listed<E>>,
     pub(super) groups: Vec<RawGroup>,
 }
 
-pub(super) struct Listed {
+pub(super) struct Listed<E> {
     pub(super) declared: RawCase,
     pub(super) input: Vec<u8>,
-    pub(super) expected: Vec<u8>,
+    pub(super) expected: E,
 }
 
 #[derive(Deserialize)]
@@ -65,7 +65,7 @@ fn one() -> NonZeroU32 {
     NonZeroU32::MIN
 }
 
-impl CaseList {
+impl CaseList<Option<Vec<u8>>> {
     /// Empty when `dir` does not exist
     pub(super) fn read(dir: &Path, found: &mut Vec<Diagnostic>) -> Self {
         let mut list = Self {
@@ -93,8 +93,36 @@ impl CaseList {
         list
     }
 
-    pub(super) fn at(&self, span: Range<usize>, message: impl Into<String>) -> Diagnostic {
-        Diagnostic::spanned(&self.file, &self.text, span, message)
+    pub(super) fn written(self, found: &mut Vec<Diagnostic>) -> CaseList<Vec<u8>> {
+        let mut cases = Vec::new();
+        for listed in self.cases {
+            match listed.expected {
+                Some(expected) => cases.push(Listed {
+                    declared: listed.declared,
+                    input: listed.input,
+                    expected,
+                }),
+                None => {
+                    let name = &listed.declared.name;
+                    let message = format!(
+                        "{}.out: unwritten, which `judge prove --fix` writes from the reference",
+                        name.get_ref().as_str()
+                    );
+                    found.push(Diagnostic::spanned(
+                        &self.file,
+                        &self.text,
+                        name.span(),
+                        message,
+                    ));
+                }
+            }
+        }
+        CaseList {
+            file: self.file,
+            text: self.text,
+            cases,
+            groups: self.groups,
+        }
     }
 
     fn parse(&mut self, found: &mut Vec<Diagnostic>) -> Option<RawList> {
@@ -115,23 +143,40 @@ impl CaseList {
             .ok()
     }
 
-    fn data(&self, dir: &Path, declared: RawCase, found: &mut Vec<Diagnostic>) -> Option<Listed> {
+    fn data(
+        &self,
+        dir: &Path,
+        declared: RawCase,
+        found: &mut Vec<Diagnostic>,
+    ) -> Option<Listed<Option<Vec<u8>>>> {
         let name = declared.name.get_ref().as_str();
-        let mut read = |extension: &str| {
+        let read = |extension: &str| {
             let file = format!("{name}.{extension}");
-            read_file(&dir.join(&file))
-                .map_err(|error| {
-                    found.push(self.at(declared.name.span(), format!("{file}: {error}")))
-                })
-                .ok()
+            read_file(&dir.join(&file)).map_err(|error| (file, error))
         };
         let input = read("in");
-        let expected = read("out");
+        let expected = match read("out") {
+            Ok(bytes) => Ok(Some(bytes)),
+            // Unwritten: `read_to_fix` keeps the case, publication refuses it
+            Err((_, error)) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(failure) => Err(failure),
+        };
+        let mut refuse = |(file, error): (String, io::Error)| {
+            found.push(self.at(declared.name.span(), format!("{file}: {error}")));
+        };
+        let input = input.map_err(&mut refuse).ok();
+        let expected = expected.map_err(&mut refuse).ok();
         Some(Listed {
             input: input?,
             expected: expected?,
             declared,
         })
+    }
+}
+
+impl<E> CaseList<E> {
+    pub(super) fn at(&self, span: Range<usize>, message: impl Into<String>) -> Diagnostic {
+        Diagnostic::spanned(&self.file, &self.text, span, message)
     }
 }
 

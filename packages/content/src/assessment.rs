@@ -22,35 +22,36 @@ use list::{CaseList, Listed, misplaced};
 pub const MAX_CASE_FILE: u64 = 16 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum Assessment {
+pub enum Assessment<E = Vec<u8>> {
     /// Visible cases weigh nothing; a hidden case validates each one
     Examples {
-        examples: Vec<Case>,
-        hidden: Scored,
+        examples: Vec<Case<E>>,
+        hidden: Scored<E>,
     },
     Graded {
-        visible: Scored,
-        hidden: Scored,
+        visible: Scored<E>,
+        hidden: Scored<E>,
     },
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Case {
+/// `E` is the expected output: `Vec<u8>`, or `Option<Vec<u8>>` while `judge prove --fix` may write it
+pub struct Case<E = Vec<u8>> {
     pub name: Id,
     pub title: Option<Title>,
     pub input: Vec<u8>,
-    pub expected: Vec<u8>,
+    pub expected: E,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Scored {
-    pub cases: Vec<ScoredCase>,
+pub struct Scored<E = Vec<u8>> {
+    pub cases: Vec<ScoredCase<E>>,
     pub groups: Vec<Group>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct ScoredCase {
-    pub case: Case,
+pub struct ScoredCase<E = Vec<u8>> {
+    pub case: Case<E>,
     pub score: Score,
 }
 
@@ -67,8 +68,8 @@ pub struct Group {
     pub weight: NonZeroU32,
 }
 
-impl Assessment {
-    pub fn into_cases(self) -> Vec<(Visibility, Case)> {
+impl<E> Assessment<E> {
+    pub fn into_cases(self) -> Vec<(Visibility, Case<E>)> {
         let (visible, hidden) = match self {
             Self::Examples { examples, hidden } => (examples, hidden),
             Self::Graded { visible, hidden } => (visible.into_cases(), hidden),
@@ -82,8 +83,8 @@ impl Assessment {
     }
 }
 
-impl Scored {
-    fn into_cases(self) -> Vec<Case> {
+impl<E> Scored<E> {
+    fn into_cases(self) -> Vec<Case<E>> {
         self.cases.into_iter().map(|scored| scored.case).collect()
     }
 }
@@ -91,15 +92,43 @@ impl Scored {
 pub fn read_assessment(exercise: &Path, mode: VisibleCases) -> Result<Assessment, Diagnostics> {
     let dir = exercise.join("assessment");
     let mut found = Vec::new();
-    misplaced(&dir, &mut found);
-    let visible = CaseList::read(&dir.join(Visibility::Visible.dir()), &mut found);
-    let hidden = CaseList::read(&dir.join(Visibility::Hidden.dir()), &mut found);
+    let (visible, hidden) = lists(&dir, &mut found);
+    let (visible, hidden) = (visible.written(&mut found), hidden.written(&mut found));
     Diagnostics::check(found)?;
+    assess(&dir, visible, hidden, mode)
+}
 
+/// Every check of `read_assessment` but the expected outputs, which `judge prove --fix` writes
+pub fn read_to_fix(
+    exercise: &Path,
+    mode: VisibleCases,
+) -> Result<Assessment<Option<Vec<u8>>>, Diagnostics> {
+    let dir = exercise.join("assessment");
+    let mut found = Vec::new();
+    let (visible, hidden) = lists(&dir, &mut found);
+    Diagnostics::check(found)?;
+    assess(&dir, visible, hidden, mode)
+}
+
+type Lists = (CaseList<Option<Vec<u8>>>, CaseList<Option<Vec<u8>>>);
+
+fn lists(dir: &Path, found: &mut Vec<Diagnostic>) -> Lists {
+    misplaced(dir, found);
+    let visible = CaseList::read(&dir.join(Visibility::Visible.dir()), found);
+    let hidden = CaseList::read(&dir.join(Visibility::Hidden.dir()), found);
+    (visible, hidden)
+}
+
+fn assess<E>(
+    dir: &Path,
+    visible: CaseList<E>,
+    hidden: CaseList<E>,
+    mode: VisibleCases,
+) -> Result<Assessment<E>, Diagnostics> {
     let mut found = Vec::new();
     if visible.cases.is_empty() && hidden.cases.is_empty() {
         found.push(Diagnostic::file(
-            &dir,
+            dir,
             "no case: expected `visible/` or `hidden/`",
         ));
     }
@@ -113,7 +142,7 @@ pub fn read_assessment(exercise: &Path, mode: VisibleCases) -> Result<Assessment
     Ok(assessment)
 }
 
-fn unique(visible: &CaseList, hidden: &CaseList, found: &mut Vec<Diagnostic>) {
+fn unique<E>(visible: &CaseList<E>, hidden: &CaseList<E>, found: &mut Vec<Diagnostic>) {
     let lists = [visible, hidden];
     let cases = || {
         lists.into_iter().flat_map(|list| {
@@ -138,9 +167,9 @@ fn unique(visible: &CaseList, hidden: &CaseList, found: &mut Vec<Diagnostic>) {
     once_each("group name", groups, found);
 }
 
-fn once_each<'a, T: Ord + 'a>(
+fn once_each<'a, T: Ord + 'a, E: 'a>(
     what: &str,
-    entries: impl Iterator<Item = (&'a CaseList, &'a Spanned<T>)>,
+    entries: impl Iterator<Item = (&'a CaseList<E>, &'a Spanned<T>)>,
     found: &mut Vec<Diagnostic>,
 ) {
     let mut seen = BTreeSet::new();
@@ -151,7 +180,7 @@ fn once_each<'a, T: Ord + 'a>(
     }
 }
 
-fn only_hidden_validates(visible: &CaseList, found: &mut Vec<Diagnostic>) {
+fn only_hidden_validates<E>(visible: &CaseList<E>, found: &mut Vec<Diagnostic>) {
     for listed in &visible.cases {
         if let Some(target) = &listed.declared.validates {
             found.push(visible.at(target.span(), "only a hidden case validates"));
@@ -159,7 +188,11 @@ fn only_hidden_validates(visible: &CaseList, found: &mut Vec<Diagnostic>) {
     }
 }
 
-fn examples(visible: CaseList, hidden: CaseList, found: &mut Vec<Diagnostic>) -> Assessment {
+fn examples<E>(
+    visible: CaseList<E>,
+    hidden: CaseList<E>,
+    found: &mut Vec<Diagnostic>,
+) -> Assessment<E> {
     const WEIGHTLESS: &str = "a visible case weighs nothing when `visible_cases = \"examples\"`";
     for listed in &visible.cases {
         let declared = &listed.declared;
@@ -179,8 +212,8 @@ fn examples(visible: CaseList, hidden: CaseList, found: &mut Vec<Diagnostic>) ->
     }
 }
 
-fn validators(visible: &CaseList, hidden: &CaseList, found: &mut Vec<Diagnostic>) {
-    let examples: BTreeMap<&Id, &Listed> = visible
+fn validators<E>(visible: &CaseList<E>, hidden: &CaseList<E>, found: &mut Vec<Diagnostic>) {
+    let examples: BTreeMap<&Id, &Listed<E>> = visible
         .cases
         .iter()
         .map(|listed| (listed.declared.name.get_ref(), listed))
@@ -211,7 +244,11 @@ fn validators(visible: &CaseList, hidden: &CaseList, found: &mut Vec<Diagnostic>
     }
 }
 
-fn graded(visible: CaseList, hidden: CaseList, found: &mut Vec<Diagnostic>) -> Assessment {
+fn graded<E>(
+    visible: CaseList<E>,
+    hidden: CaseList<E>,
+    found: &mut Vec<Diagnostic>,
+) -> Assessment<E> {
     for listed in &hidden.cases {
         if let Some(target) = &listed.declared.validates {
             found.push(hidden.at(
@@ -226,7 +263,7 @@ fn graded(visible: CaseList, hidden: CaseList, found: &mut Vec<Diagnostic>) -> A
     }
 }
 
-fn scored(list: CaseList, found: &mut Vec<Diagnostic>) -> Scored {
+fn scored<E>(list: CaseList<E>, found: &mut Vec<Diagnostic>) -> Scored<E> {
     groups_hold_cases(&list, found);
     Scored {
         cases: list
@@ -248,7 +285,7 @@ fn scored(list: CaseList, found: &mut Vec<Diagnostic>) -> Scored {
     }
 }
 
-fn groups_hold_cases(list: &CaseList, found: &mut Vec<Diagnostic>) {
+fn groups_hold_cases<E>(list: &CaseList<E>, found: &mut Vec<Diagnostic>) {
     let declared: BTreeSet<&Id> = list
         .groups
         .iter()
@@ -278,7 +315,7 @@ fn groups_hold_cases(list: &CaseList, found: &mut Vec<Diagnostic>) {
     }
 }
 
-impl Listed {
+impl<E> Listed<E> {
     fn score(&self) -> Score {
         match (&self.declared.weight, &self.declared.group) {
             (_, Some(group)) => Score::Group(group.get_ref().clone()),
@@ -287,7 +324,7 @@ impl Listed {
         }
     }
 
-    fn into_case(self) -> Case {
+    fn into_case(self) -> Case<E> {
         Case {
             name: self.declared.name.into_inner(),
             title: self.declared.title.map(Spanned::into_inner),
@@ -702,6 +739,58 @@ mod tests {
                 ("hidden/stray.out", None, "not declared"),
                 ("visible/cases.toml", Some(2), "simplest.out"),
             ],
+        );
+    }
+
+    const UNWRITTEN: Files = &[
+        ("visible/cases.toml", SIMPLEST),
+        ("visible/simplest.in", "1 2\n"),
+    ];
+
+    #[test]
+    fn unwritten_output_is_kept() {
+        let exercise = exercise("unwritten", &[UNWRITTEN, HIDDEN]);
+        let cases = read_to_fix(&exercise, Examples).unwrap().into_cases();
+        let outputs: Vec<_> = cases
+            .iter()
+            .map(|(visibility, case)| (*visibility, case.name.as_str(), case.expected.as_deref()))
+            .collect();
+        assert_eq!(
+            outputs,
+            [
+                (Visible, "simplest", None),
+                (Hidden, "validator", Some(&b"11\n"[..])),
+            ]
+        );
+    }
+
+    #[test]
+    fn unwritten_keeps_other_refusals() {
+        let exercise = exercise(
+            "unwritten-stray",
+            &[UNWRITTEN, HIDDEN, &[("hidden/stray.out", "")]],
+        );
+        let found = read_to_fix(&exercise, Examples).unwrap_err();
+        let files: Vec<_> = found.as_slice().iter().map(|at| &at.file).collect();
+        assert_eq!(files, [&exercise.join("assessment/hidden/stray.out")]);
+    }
+
+    #[test]
+    fn unwritten_needs_input() {
+        let exercise = exercise(
+            "unwritten-input",
+            &[
+                &[
+                    ("visible/cases.toml", SIMPLEST),
+                    ("visible/simplest.out", "3\n"),
+                ],
+                HIDDEN,
+            ],
+        );
+        let found = read_to_fix(&exercise, Examples).unwrap_err();
+        assert!(
+            found.as_slice()[0].message.contains("simplest.in"),
+            "{found}"
         );
     }
 
