@@ -794,6 +794,25 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn unwritten_needs_regular_out() {
+        let exercise = exercise(
+            "unwritten-link",
+            &[
+                &[
+                    ("visible/cases.toml", SIMPLEST),
+                    ("visible/simplest.in", "1 2\n"),
+                ],
+                HIDDEN,
+            ],
+        );
+        let output = exercise.join("assessment/visible/simplest.out");
+        std::os::unix::fs::symlink("/etc/hostname", output).unwrap();
+        let found = read_to_fix(&exercise, Examples).unwrap_err();
+        let message = &found.as_slice()[0].message;
+        assert!(message.contains("simplest.out: not a regular"), "{found}");
+    }
     #[test]
     fn duplicate_name_refused() {
         let hidden = SIMPLEST.replace("Simplest", "Again");

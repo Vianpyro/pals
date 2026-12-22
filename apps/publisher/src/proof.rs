@@ -178,4 +178,10 @@ mod tests {
         fs::write(&file, serde_json::to_vec(&proof).unwrap()).unwrap();
         assert_eq!(Proof::read(&file).unwrap(), proof);
     }
+
+    #[test]
+    fn unreadable_proof_is_io() {
+        let dir = temp_dir("proof-dir");
+        assert!(matches!(Proof::read(&dir), Err(Failure::Io(_))));
+    }
 }

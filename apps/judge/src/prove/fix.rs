@@ -157,15 +157,12 @@ fn write_new(file: &Path, output: &[u8]) -> io::Result<()> {
     fs::write(&staging, output)?;
     let linked = fs::hard_link(&staging, file);
     fs::remove_file(&staging)?;
-    match linked {
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        linked => linked,
-    }
+    linked
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, path::PathBuf, process::ExitStatus};
+    use std::{env, fs, path::PathBuf, process, process::ExitStatus};
 
     use publisher::validate;
 
@@ -281,5 +278,27 @@ mod tests {
             [(sum(&content, "solution/c"), message)]
         );
         assert!(!sum(&content, "assessment/hidden/big.out").exists());
+    }
+
+    #[test]
+    fn existing_output_is_kept() {
+        let dir = env::temp_dir().join(format!("judge-fix-existing-{}", process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("big.out");
+        fs::write(&out, "3").unwrap();
+        let error = write_new(&out, b"4").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&out).unwrap(), "3");
+        assert!(!dir.join("big.out.staging").exists());
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn reference_gets_half_time() {
+        let slow = "import time\ntime.sleep(1.5)\nprint(3)\n";
+        let content = unwritten("fix-half", &[("solution/python/main.py", slow)]);
+        let message = "solution/python: timed out within half of time_ms".to_string();
+        let input = sum(&content, "assessment/hidden/big.in");
+        assert_eq!(fixed(&content).await, [(input, message)]);
     }
 }
