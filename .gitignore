@@ -4,6 +4,7 @@ node_modules/
 apps/web/dist/
 apps/web/dist-demo/
 test-results/
+test-results-demo/
 # cargo mutants run locally; CI writes it under target/
 mutants.out*/
 

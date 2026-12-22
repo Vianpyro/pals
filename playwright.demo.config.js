@@ -11,6 +11,8 @@ export default defineConfig({
     // One journey stalled once in 120 runs, cause unknown. A slow CDN should not fail the whole CI job, so it reports as flaky.
     retries: process.env.CI ? 1 : 0,
     reporter: "list",
+    // Apart from the journeys' test-results/, which each run empties first, so both can run at once and keep their traces
+    outputDir: "test-results-demo",
     use: { baseURL, locale: "fr-CA", trace: "retain-on-failure" },
     webServer: {
         command: `python3 -m http.server ${PORT} --directory apps/web`,
