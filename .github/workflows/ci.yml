@@ -222,8 +222,9 @@ jobs:
       - name: Reference solutions
         run: bash spikes/build-or-reuse/check.sh
 
-  # A report, not a gate, on the lines a push changes. In the dev container because without its
-  # services the tests that cover the API and the queue are ignored.
+  # A gate on the lines a push changes, in shards since each judge mutant reruns the sandbox tests.
+  # In the dev container because without its services the tests that cover the API and the queue
+  # are ignored.
   mutants:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -231,6 +232,10 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       # No harden-runner here, as in integration
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -261,19 +266,16 @@ jobs:
           push: never
           cacheFrom: ${{ env.DEV_IMAGE }}
           runCmd: |
-            cargo mutants --in-diff target/mutants.diff --no-shuffle --output target \
-              -- -- --include-ignored --skip every_pack_gives_its_verdict
-            status=$?
-            # 2: a mutant survived, 3: a mutant timed out. Anything else is no report at all.
-            case $status in 0 | 2 | 3) ;; *) exit "$status" ;; esac
+            cargo mutants --in-diff target/mutants.diff --shard ${{ matrix.shard }}/4 --no-shuffle \
+              --output target -- -- --include-ignored --skip every_pack_gives_its_verdict
 
       - name: Report
-        if: steps.diff.outputs.found == 'true'
+        if: always() && steps.diff.outputs.found == 'true'
         run: |
           {
-            echo '### Mutants the tests missed'
+            echo '### Mutants the tests missed or that timed out'
             echo '```'
-            if [ -s target/mutants.out/missed.txt ]; then cat target/mutants.out/missed.txt; else echo none; fi
+            cat target/mutants.out/missed.txt target/mutants.out/timeout.txt 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -514,7 +516,7 @@ jobs:
   # touch their area (.github/paths, ADR-0004).
   gate:
     if: always()
-    needs: [changes, lint, policy, rust, images, integration, lighthouse, deploy, ansible, docs, dependency-review]
+    needs: [changes, lint, policy, rust, mutants, images, integration, lighthouse, deploy, ansible, docs, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
