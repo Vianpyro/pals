@@ -62,10 +62,24 @@ pub async fn claim(connection: &mut PgConnection) -> sqlx::Result<Option<Job>> {
     .await
 }
 
-async fn renew(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<bool> {
+/// Whether the judge still held the job when the database took its write
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Claim {
+    Held,
+    Lost,
+}
+
+impl From<bool> for Claim {
+    fn from(held: bool) -> Self {
+        if held { Self::Held } else { Self::Lost }
+    }
+}
+
+async fn renew(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<Claim> {
     sqlx::query_scalar!(r#"SELECT renew_job($1) AS "renewed!""#, job)
         .fetch_one(connection)
         .await
+        .map(Claim::from)
 }
 
 /// Runs `work` while renewing the job's lease every `period`, so no other judge reclaims it
@@ -89,7 +103,7 @@ pub async fn finish(
     connection: &mut PgConnection,
     job: Uuid,
     verdicts: &[Verdict],
-) -> sqlx::Result<bool> {
+) -> sqlx::Result<Claim> {
     sqlx::query_scalar!(
         r#"SELECT finish_job($1, $2) AS "finished!""#,
         job,
@@ -97,13 +111,14 @@ pub async fn finish(
     )
     .fetch_one(connection)
     .await
+    .map(Claim::from)
 }
 
 pub async fn finish_choice(
     connection: &mut PgConnection,
     job: Uuid,
     score: u8,
-) -> sqlx::Result<bool> {
+) -> sqlx::Result<Claim> {
     sqlx::query_scalar!(
         r#"SELECT finish_choice($1, $2) AS "finished!""#,
         job,
@@ -111,6 +126,7 @@ pub async fn finish_choice(
     )
     .fetch_one(connection)
     .await
+    .map(Claim::from)
 }
 
 #[derive(sqlx::Type, Clone, Copy)]
@@ -125,7 +141,7 @@ pub async fn report_build(
     connection: &mut PgConnection,
     job: Uuid,
     report: &BuildReport,
-) -> sqlx::Result<bool> {
+) -> sqlx::Result<Claim> {
     let (outcome, diagnostics, truncated) = match report {
         BuildReport::Built {
             diagnostics,
@@ -146,13 +162,14 @@ pub async fn report_build(
     )
     .fetch_one(connection)
     .await
+    .map(Claim::from)
 }
 
 pub async fn report_case(
     connection: &mut PgConnection,
     job: Uuid,
     report: &CaseReport,
-) -> sqlx::Result<bool> {
+) -> sqlx::Result<Claim> {
     sqlx::query_scalar!(
         r#"SELECT report_case($1, $2, $3, $4, $5) AS "reported!""#,
         job,
@@ -163,6 +180,7 @@ pub async fn report_case(
     )
     .fetch_one(connection)
     .await
+    .map(Claim::from)
 }
 
 pub async fn report_test(
@@ -170,7 +188,7 @@ pub async fn report_test(
     job: Uuid,
     position: i32,
     report: &TestReport,
-) -> sqlx::Result<bool> {
+) -> sqlx::Result<Claim> {
     sqlx::query_scalar!(
         r#"SELECT report_test($1, $2, $3, $4, $5) AS "reported!""#,
         job,
@@ -181,13 +199,14 @@ pub async fn report_test(
     )
     .fetch_one(connection)
     .await
+    .map(Claim::from)
 }
 
 pub async fn finish_tests(
     connection: &mut PgConnection,
     job: Uuid,
     reports: &[TestReport],
-) -> sqlx::Result<bool> {
+) -> sqlx::Result<Claim> {
     let names: Vec<&str> = reports.iter().map(|report| report.name.as_str()).collect();
     let verdicts: Vec<Verdict> = reports
         .iter()
@@ -206,12 +225,14 @@ pub async fn finish_tests(
     )
     .fetch_one(connection)
     .await
+    .map(Claim::from)
 }
 
-pub async fn fail(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<bool> {
+pub async fn fail(connection: &mut PgConnection, job: Uuid) -> sqlx::Result<Claim> {
     sqlx::query_scalar!(r#"SELECT fail_job($1) AS "failed!""#, job)
         .fetch_one(connection)
         .await
+        .map(Claim::from)
 }
 
 pub async fn enqueue_finals(connection: &mut PgConnection, courses: &Path) -> sqlx::Result<i32> {
@@ -384,7 +405,7 @@ mod tests {
         job.kind
     }
 
-    async fn finish_as_judge(pool: &PgPool, job: Uuid, verdicts: &[Verdict]) -> bool {
+    async fn finish_as_judge(pool: &PgPool, job: Uuid, verdicts: &[Verdict]) -> Claim {
         let mut transaction = begin_as(pool, AS_JUDGE).await;
         let finished = finish(&mut transaction, job, verdicts).await.unwrap();
         transaction.commit().await.unwrap();
@@ -415,7 +436,7 @@ mod tests {
         }
     }
 
-    async fn report_as_judge(pool: &PgPool, job: Uuid, report: &CaseReport) -> bool {
+    async fn report_as_judge(pool: &PgPool, job: Uuid, report: &CaseReport) -> Claim {
         let mut transaction = begin_as(pool, AS_JUDGE).await;
         let reported = report_case(&mut transaction, job, report).await.unwrap();
         transaction.commit().await.unwrap();
@@ -662,8 +683,8 @@ mod tests {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;
         let verdicts = [Verdict::Passed, Verdict::WrongAnswer];
-        assert!(finish_as_judge(&pool, job, &verdicts).await);
-        assert!(!finish_as_judge(&pool, job, &verdicts).await);
+        assert_eq!(finish_as_judge(&pool, job, &verdicts).await, Claim::Held);
+        assert_eq!(finish_as_judge(&pool, job, &verdicts).await, Claim::Lost);
         let result = r#"{"cases": ["passed", "wrong-answer"]}"#;
         assert_eq!(
             state_and_result(&pool, job).await,
@@ -680,7 +701,7 @@ mod tests {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;
         let verdicts = [Verdict::WrongAnswer, Verdict::NotRun];
-        assert!(finish_as_judge(&pool, job, &verdicts).await);
+        assert_eq!(finish_as_judge(&pool, job, &verdicts).await, Claim::Held);
         let result = r#"{"cases": ["wrong-answer", "not-run"]}"#;
         assert_eq!(
             state_and_result(&pool, job).await,
@@ -739,7 +760,7 @@ mod tests {
         let mut transaction = begin_as(&pool, AS_JUDGE).await;
         for (position, report) in [(0, &failed), (1, &passed)] {
             let reported = report_test(&mut transaction, job, position, report).await;
-            assert!(reported.unwrap());
+            assert_eq!(reported.unwrap(), Claim::Held);
         }
         transaction.commit().await.unwrap();
         let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
@@ -776,7 +797,10 @@ mod tests {
             tested("test_c", TestResult::NotRun),
         ];
         let mut transaction = begin_as(&pool, AS_JUDGE).await;
-        assert!(finish_tests(&mut transaction, job, &reports).await.unwrap());
+        assert_eq!(
+            finish_tests(&mut transaction, job, &reports).await.unwrap(),
+            Claim::Held
+        );
         transaction.commit().await.unwrap();
         let (state, result) = state_and_result(&pool, job).await;
         assert_eq!(state, "done");
@@ -836,7 +860,10 @@ mod tests {
     #[ignore = "needs PostgreSQL"]
     async fn waiting_job_cannot_be_finished(pool: PgPool) {
         let job = enqueue(&pool).await;
-        assert!(!finish_as_judge(&pool, job, &[Verdict::Passed]).await);
+        assert_eq!(
+            finish_as_judge(&pool, job, &[Verdict::Passed]).await,
+            Claim::Lost
+        );
         assert_eq!(state_and_result(&pool, job).await, ("waiting".into(), None));
     }
 
@@ -848,7 +875,7 @@ mod tests {
     async fn job_without_verdict_is_not_finished(pool: PgPool) {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;
-        assert!(!finish_as_judge(&pool, job, &[]).await);
+        assert_eq!(finish_as_judge(&pool, job, &[]).await, Claim::Lost);
         assert_eq!(state_and_result(&pool, job).await, ("running".into(), None));
     }
 
@@ -885,7 +912,7 @@ mod tests {
         enqueue_choice(pool, JobKind::Final).await.unwrap()
     }
 
-    async fn finish_choice_as_judge(pool: &PgPool, job: Uuid, score: u8) -> bool {
+    async fn finish_choice_as_judge(pool: &PgPool, job: Uuid, score: u8) -> Claim {
         let mut transaction = begin_as(pool, AS_JUDGE).await;
         let finished = finish_choice(&mut transaction, job, score).await.unwrap();
         transaction.commit().await.unwrap();
@@ -900,8 +927,8 @@ mod tests {
     async fn final_job_keeps_its_choice_score(pool: PgPool) {
         let job = enqueue_final(&pool).await;
         claim_as_judge(&pool).await;
-        assert!(finish_choice_as_judge(&pool, job, 75).await);
-        assert!(!finish_choice_as_judge(&pool, job, 75).await);
+        assert_eq!(finish_choice_as_judge(&pool, job, 75).await, Claim::Held);
+        assert_eq!(finish_choice_as_judge(&pool, job, 75).await, Claim::Lost);
         assert_eq!(
             state_and_result(&pool, job).await,
             ("done".into(), Some(r#"{"score": 75}"#.into()))
@@ -916,7 +943,7 @@ mod tests {
     async fn check_job_keeps_its_score(pool: PgPool) {
         let job = enqueue_choice(&pool, JobKind::Check).await.unwrap();
         claim_as_judge(&pool).await;
-        assert!(finish_choice_as_judge(&pool, job, 100).await);
+        assert_eq!(finish_choice_as_judge(&pool, job, 100).await, Claim::Held);
         assert_eq!(
             state_and_result(&pool, job).await,
             ("done".into(), Some(r#"{"score": 100}"#.into()))
@@ -931,7 +958,7 @@ mod tests {
     async fn code_job_cannot_be_scored(pool: PgPool) {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;
-        assert!(!finish_choice_as_judge(&pool, job, 100).await);
+        assert_eq!(finish_choice_as_judge(&pool, job, 100).await, Claim::Lost);
         assert_eq!(state_and_result(&pool, job).await, ("running".into(), None));
     }
 
@@ -943,7 +970,7 @@ mod tests {
     async fn choice_score_above_100_is_refused(pool: PgPool) {
         let job = enqueue_final(&pool).await;
         claim_as_judge(&pool).await;
-        assert!(!finish_choice_as_judge(&pool, job, 101).await);
+        assert_eq!(finish_choice_as_judge(&pool, job, 101).await, Claim::Lost);
         assert_eq!(state_and_result(&pool, job).await, ("running".into(), None));
     }
 
@@ -960,7 +987,7 @@ mod tests {
         assert_denied(&error);
     }
 
-    async fn fail_as_judge(pool: &PgPool, job: Uuid) -> bool {
+    async fn fail_as_judge(pool: &PgPool, job: Uuid) -> Claim {
         let mut transaction = begin_as(pool, AS_JUDGE).await;
         let failed = fail(&mut transaction, job).await.unwrap();
         transaction.commit().await.unwrap();
@@ -983,8 +1010,8 @@ mod tests {
     async fn claimed_job_fails_once(pool: PgPool) {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;
-        assert!(fail_as_judge(&pool, job).await);
-        assert!(!fail_as_judge(&pool, job).await);
+        assert_eq!(fail_as_judge(&pool, job).await, Claim::Held);
+        assert_eq!(fail_as_judge(&pool, job).await, Claim::Lost);
         assert_eq!(state_and_result(&pool, job).await, ("failed".into(), None));
     }
 
@@ -995,7 +1022,7 @@ mod tests {
     #[ignore = "needs PostgreSQL"]
     async fn waiting_job_cannot_fail(pool: PgPool) {
         let job = enqueue(&pool).await;
-        assert!(!fail_as_judge(&pool, job).await);
+        assert_eq!(fail_as_judge(&pool, job).await, Claim::Lost);
         assert_eq!(state_and_result(&pool, job).await, ("waiting".into(), None));
     }
 
@@ -1037,7 +1064,7 @@ mod tests {
         assert_eq!(claim_as_judge(&pool).await, Some(newer));
     }
 
-    async fn renew_as_judge(pool: &PgPool, job: Uuid) -> bool {
+    async fn renew_as_judge(pool: &PgPool, job: Uuid) -> Claim {
         let mut transaction = begin_as(pool, AS_JUDGE).await;
         let renewed = renew(&mut transaction, job).await.unwrap();
         transaction.commit().await.unwrap();
@@ -1062,7 +1089,7 @@ mod tests {
         claim_as_judge(&pool).await;
         expire(&pool, job).await;
         let claimed = claimed_at(&pool, job).await;
-        assert!(renew_as_judge(&pool, job).await);
+        assert_eq!(renew_as_judge(&pool, job).await, Claim::Held);
         assert_eq!(claim_as_judge(&pool).await, None);
         assert_eq!(claimed_at(&pool, job).await, claimed);
     }
@@ -1074,10 +1101,10 @@ mod tests {
     #[ignore = "needs PostgreSQL"]
     async fn only_running_job_renews(pool: PgPool) {
         let job = enqueue(&pool).await;
-        assert!(!renew_as_judge(&pool, job).await);
+        assert_eq!(renew_as_judge(&pool, job).await, Claim::Lost);
         claim_as_judge(&pool).await;
         finish_as_judge(&pool, job, &[Verdict::Passed]).await;
-        assert!(!renew_as_judge(&pool, job).await);
+        assert_eq!(renew_as_judge(&pool, job).await, Claim::Lost);
     }
 
     #[sqlx::test(
@@ -1133,8 +1160,14 @@ mod tests {
     async fn running_job_reports_its_cases(pool: PgPool) {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;
-        assert!(report_as_judge(&pool, job, &passed_at(0)).await);
-        assert!(report_as_judge(&pool, job, &passed_at(1)).await);
+        assert_eq!(
+            report_as_judge(&pool, job, &passed_at(0)).await,
+            Claim::Held
+        );
+        assert_eq!(
+            report_as_judge(&pool, job, &passed_at(1)).await,
+            Claim::Held
+        );
         assert_eq!(
             reported_cases(&pool, job).await,
             [(0, "passed".to_string()), (1, "passed".to_string())]
@@ -1153,8 +1186,11 @@ mod tests {
             verdict: Verdict::WrongAnswer,
             ..passed_at(0)
         };
-        assert!(report_as_judge(&pool, job, &wrong).await);
-        assert!(report_as_judge(&pool, job, &passed_at(0)).await);
+        assert_eq!(report_as_judge(&pool, job, &wrong).await, Claim::Held);
+        assert_eq!(
+            report_as_judge(&pool, job, &passed_at(0)).await,
+            Claim::Held
+        );
         assert_eq!(
             reported_cases(&pool, job).await,
             [(0, "passed".to_string())]
@@ -1168,11 +1204,20 @@ mod tests {
     #[ignore = "needs PostgreSQL"]
     async fn only_a_running_job_reports(pool: PgPool) {
         let job = enqueue(&pool).await;
-        assert!(!report_as_judge(&pool, job, &passed_at(0)).await);
+        assert_eq!(
+            report_as_judge(&pool, job, &passed_at(0)).await,
+            Claim::Lost
+        );
 
         claim_as_judge(&pool).await;
-        assert!(finish_as_judge(&pool, job, &[Verdict::Passed]).await);
-        assert!(!report_as_judge(&pool, job, &passed_at(0)).await);
+        assert_eq!(
+            finish_as_judge(&pool, job, &[Verdict::Passed]).await,
+            Claim::Held
+        );
+        assert_eq!(
+            report_as_judge(&pool, job, &passed_at(0)).await,
+            Claim::Lost
+        );
 
         assert_eq!(reported_cases(&pool, job).await, []);
     }
@@ -1263,8 +1308,14 @@ mod tests {
         claim_as_judge(&pool).await;
         expire(&pool, job).await;
         claim_as_judge(&pool).await;
-        assert!(finish_as_judge(&pool, job, &[Verdict::Passed]).await);
-        assert!(!finish_as_judge(&pool, job, &[Verdict::Passed]).await);
+        assert_eq!(
+            finish_as_judge(&pool, job, &[Verdict::Passed]).await,
+            Claim::Held
+        );
+        assert_eq!(
+            finish_as_judge(&pool, job, &[Verdict::Passed]).await,
+            Claim::Lost
+        );
     }
 
     #[sqlx::test(
@@ -1552,7 +1603,7 @@ mod tests {
         }
     }
 
-    async fn report_build_as_judge(pool: &PgPool, job: Uuid, report: &BuildReport) -> bool {
+    async fn report_build_as_judge(pool: &PgPool, job: Uuid, report: &BuildReport) -> Claim {
         let mut transaction = begin_as(pool, AS_JUDGE).await;
         let reported = report_build(&mut transaction, job, report).await.unwrap();
         transaction.commit().await.unwrap();
@@ -1575,8 +1626,14 @@ mod tests {
     async fn running_job_reports_build(pool: PgPool) {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;
-        assert!(report_build_as_judge(&pool, job, &BuildReport::TimedOut).await);
-        assert!(report_build_as_judge(&pool, job, &failed_build()).await);
+        assert_eq!(
+            report_build_as_judge(&pool, job, &BuildReport::TimedOut).await,
+            Claim::Held
+        );
+        assert_eq!(
+            report_build_as_judge(&pool, job, &failed_build()).await,
+            Claim::Held
+        );
         assert_eq!(
             reported_build(&pool, job).await,
             Some(("failed".into(), Some("main.c:3: error".into())))
@@ -1591,7 +1648,10 @@ mod tests {
     async fn timed_out_build_says_nothing(pool: PgPool) {
         let job = enqueue(&pool).await;
         claim_as_judge(&pool).await;
-        assert!(report_build_as_judge(&pool, job, &BuildReport::TimedOut).await);
+        assert_eq!(
+            report_build_as_judge(&pool, job, &BuildReport::TimedOut).await,
+            Claim::Held
+        );
         assert_eq!(
             reported_build(&pool, job).await,
             Some(("timed-out".into(), None))
@@ -1631,11 +1691,20 @@ mod tests {
     #[ignore = "needs PostgreSQL"]
     async fn only_running_job_builds(pool: PgPool) {
         let job = enqueue(&pool).await;
-        assert!(!report_build_as_judge(&pool, job, &failed_build()).await);
+        assert_eq!(
+            report_build_as_judge(&pool, job, &failed_build()).await,
+            Claim::Lost
+        );
 
         claim_as_judge(&pool).await;
-        assert!(finish_as_judge(&pool, job, &[Verdict::Passed]).await);
-        assert!(!report_build_as_judge(&pool, job, &failed_build()).await);
+        assert_eq!(
+            finish_as_judge(&pool, job, &[Verdict::Passed]).await,
+            Claim::Held
+        );
+        assert_eq!(
+            report_build_as_judge(&pool, job, &failed_build()).await,
+            Claim::Lost
+        );
 
         assert_eq!(reported_build(&pool, job).await, None);
     }

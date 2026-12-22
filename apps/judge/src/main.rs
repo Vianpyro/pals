@@ -21,7 +21,7 @@ use content::{
 };
 use contracts::{Access, Files, Id, Work};
 use judge::{
-    CaseReport, Cases, ChoiceKey, Job, JobKind, Judged, Pack, Reported, Runs, TestReport,
+    CaseReport, Cases, ChoiceKey, Claim, Job, JobKind, Judged, Pack, Reported, Runs, TestReport,
     TestResult, Tested, Tests, Unjudgeable, Verdict, claim, enqueue_finals, fail, finish,
     finish_choice, finish_tests, fix, grade, judge_cases, judge_tests, leased, prove,
     read_choice_key, read_packs, read_schedule, read_sittings, report_build, report_case,
@@ -213,7 +213,9 @@ impl Worker {
                 Ok(key) => {
                     match choice_score(&key, &work) {
                         Ok(score) => {
-                            if !finish_choice(&mut connection, job.id, score).await? {
+                            if let Claim::Lost =
+                                finish_choice(&mut connection, job.id, score).await?
+                            {
                                 eprintln!("judge: job {} was no longer running", job.id);
                             }
                         }
@@ -286,7 +288,7 @@ impl Worker {
                     finish_tests(&mut connection, job.id, &reports).await?
                 }
             };
-            if !finished {
+            if let Claim::Lost = finished {
                 eprintln!("judge: job {} was no longer running", job.id);
             }
         }
@@ -528,7 +530,7 @@ async fn unit_tests(
 
 async fn reject(connection: &mut PgConnection, job: Uuid, error: io::Error) -> sqlx::Result<()> {
     eprintln!("judge: job {job}: {error}");
-    if !fail(connection, job).await? {
+    if let Claim::Lost = fail(connection, job).await? {
         eprintln!("judge: job {job}: was no longer running");
     }
     Ok(())
@@ -1073,7 +1075,7 @@ mod tests {
 
     const SUM: &str = "import sys; print(sum(map(int, sys.stdin.read().split())))";
 
-    async fn enqueue_sum(pool: &PgPool) -> Uuid {
+    async fn enqueue_sum(pool: &PgPool, release: &str) -> Uuid {
         sqlx::query(
             "INSERT INTO schedules (space, activity, opens_at) VALUES ('log200', 'sum', now() - interval '1 day')",
         )
@@ -1083,8 +1085,9 @@ mod tests {
         let work = json!({"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": SUM}]});
         sqlx::query_scalar(
             "INSERT INTO jobs (contract, release, space, activity, exercise, work, author) \
-             VALUES (1, 'abc123', 'log200', 'sum', 'sum', $1, '00000000-0000-0000-0000-000000000001') RETURNING id",
+             VALUES (1, $1, 'log200', 'sum', 'sum', $2, '00000000-0000-0000-0000-000000000001') RETURNING id",
         )
+        .bind(release)
         .bind(work)
         .fetch_one(pool)
         .await
@@ -1113,7 +1116,7 @@ mod tests {
     async fn worker_judges_queued_job(options: PgPoolOptions, database: PgConnectOptions) {
         let pool = options.connect_with(database.clone()).await.unwrap();
         let (content, courses) = log200("worker");
-        let job = enqueue_sum(&pool).await;
+        let job = enqueue_sum(&pool, "abc123").await;
         let worker = Worker {
             database,
             content,
@@ -1131,6 +1134,28 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cases, json!(["passed"]));
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn worker_fails_unknown_release(options: PgPoolOptions, database: PgConnectOptions) {
+        let pool = options.connect_with(database.clone()).await.unwrap();
+        let (content, courses) = log200("worker-unknown");
+        let job = enqueue_sum(&pool, "def456").await;
+        let worker = Worker {
+            database,
+            content,
+            courses,
+            packs: packs(),
+        };
+        let state = tokio::select! {
+            served = worker.serve(future::pending()) => panic!("{served:?}"),
+            state = time::timeout(Duration::from_mins(1), settled(&pool, job)) => state.unwrap(),
+        };
+        assert_eq!(state, "failed");
     }
 
     #[sqlx::test(migrations = "../../db/migrations")]
