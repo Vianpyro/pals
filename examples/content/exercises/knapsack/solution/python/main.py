@@ -1,13 +1,29 @@
 import sys
-from array import array
-from bisect import bisect_right
 
 
-def subsets(items):
-    weights, values = array("q", [0]), array("q", [0])
+def front(items, capacity):
+    # Subsets by increasing weight, each worth more than every lighter one
+    weights, values = [0], [0]
     for weight, value in items:
-        weights.extend([w + weight for w in weights])
-        values.extend([v + value for v in values])
+        merged_weights, merged_values = [], []
+        i = j = 0
+        size = len(weights)
+        while i < size or j < size:
+            if j == size or (i < size and weights[i] <= weights[j] + weight):
+                w, v = weights[i], values[i]
+                i += 1
+            else:
+                w, v = weights[j] + weight, values[j] + value
+                j += 1
+            if w > capacity:
+                break
+            if not merged_values or v > merged_values[-1]:
+                if merged_weights and merged_weights[-1] == w:
+                    merged_values[-1] = v
+                else:
+                    merged_weights.append(w)
+                    merged_values.append(v)
+        weights, values = merged_weights, merged_values
     return weights, values
 
 
@@ -15,19 +31,13 @@ data = sys.stdin.read().split()
 n, capacity = int(data[0]), int(data[1])
 items = [(int(data[2 + 2 * i]), int(data[3 + 2 * i])) for i in range(n)]
 
-# Keep only the right subsets no lighter subset beats, so each left subset needs one search
-right_weights, right_values = subsets(items[n // 2 :])
-front_weights, front_values = array("q"), array("q")
-for i in sorted(range(len(right_weights)), key=right_weights.__getitem__):
-    weight, value = right_weights[i], right_values[i]
-    if weight <= capacity and (not front_values or value > front_values[-1]):
-        front_weights.append(weight)
-        front_values.append(value)
-del right_weights, right_values
+left_weights, left_values = front(items[: n // 2], capacity)
+right_weights, right_values = front(items[n // 2 :], capacity)
 
 answer = 0
-for weight, value in zip(*subsets(items[: n // 2])):
-    if weight <= capacity:
-        best = front_values[bisect_right(front_weights, capacity - weight) - 1]
-        answer = max(answer, value + best)
+j = len(right_weights) - 1
+for weight, value in zip(left_weights, left_values):
+    while right_weights[j] > capacity - weight:
+        j -= 1
+    answer = max(answer, value + right_values[j])
 print(answer)
