@@ -8,7 +8,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use content::{Activity, Release, Revision, Sitting};
+use content::{Activity, Release, Revision};
 use contracts::{AccountId, Id};
 use sqlx::{
     PgConnection,
@@ -16,7 +16,11 @@ use sqlx::{
 };
 use tokio::time::{self, Instant};
 
-use crate::{BuildReport, CaseReport, JobKind, TestReport, Verdict, schedule::read_schedules};
+use crate::{
+    BuildReport, CaseReport, JobKind, TestReport, Verdict,
+    schedule::read_schedules,
+    sittings::{pinned, pins},
+};
 
 #[derive(Debug)]
 pub struct Job {
@@ -316,54 +320,6 @@ impl Finals<'_> {
         }
         0
     }
-}
-
-/// A sitting of the activity, and the release it opened on
-struct Pin {
-    group: Option<String>,
-    account: Option<Uuid>,
-    release: Revision,
-}
-
-async fn pins(
-    connection: &mut PgConnection,
-    space: &str,
-    activity: &str,
-) -> sqlx::Result<Vec<Pin>> {
-    let rows = sqlx::query!(
-        r#"
-            SELECT group_id::text AS "group", account, release AS "release!"
-            FROM sittings
-            WHERE space = $1::text AND activity = $2::text
-        "#,
-        space,
-        activity
-    )
-    .fetch_all(connection)
-    .await?;
-    rows.into_iter()
-        .map(|row| {
-            let release = row
-                .release
-                .parse()
-                .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
-            Ok(Pin {
-                group: row.group,
-                account: row.account,
-                release,
-            })
-        })
-        .collect()
-}
-
-fn pinned<'p>(pins: &'p [Pin], sitting: Sitting) -> Option<&'p Revision> {
-    let (group, account) = sitting.owner();
-    pins.iter()
-        .find(|pin| {
-            pin.group.as_deref() == group.map(Id::as_str)
-                && pin.account == account.map(AccountId::uuid)
-        })
-        .map(|pin| &pin.release)
 }
 
 #[cfg(test)]

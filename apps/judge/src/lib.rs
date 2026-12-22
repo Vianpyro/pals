@@ -14,6 +14,7 @@ mod queue;
 mod report;
 mod sandbox;
 mod schedule;
+mod sittings;
 mod stdio;
 mod submission;
 mod suite;
@@ -32,6 +33,7 @@ pub use queue::{
 pub use report::{BuildReport, CaseReport, Reported, TestReport};
 pub use sandbox::{Build, BuildFailure, Outcome, run_in_sandbox};
 pub use schedule::read_schedule;
+pub use sittings::{Pin, Sittings, read_sittings};
 pub use stdio::case_verdict;
 pub use submission::Submission;
 pub use suite::TestResult;

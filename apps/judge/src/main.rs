@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
     str::FromStr,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use content::{
@@ -22,7 +22,7 @@ use judge::{
     CaseReport, ChoiceKey, Job, JobKind, Judged, Pack, Reported, Runs, TestReport, TestResult,
     Tested, Tests, Unjudgeable, Verdict, claim, enqueue_finals, fail, finish, finish_choice,
     finish_tests, grade, judge_cases, judge_tests, leased, prove, read_choice_key, read_packs,
-    read_schedule, report_build, report_case, report_test,
+    read_schedule, read_sittings, report_build, report_case, report_test,
 };
 use publisher::Failure;
 
@@ -31,7 +31,7 @@ use tokio::time;
 
 const POLL: Duration = Duration::from_secs(1);
 const RENEWAL: Duration = Duration::from_secs(30);
-const USAGE: &str = "usage: judge | judge prove <content> <packs> <proof>";
+const USAGE: &str = "usage: judge | judge prove <content> <packs> <proof> | judge sittings";
 
 enum Command {
     Work,
@@ -40,6 +40,7 @@ enum Command {
         packs: PathBuf,
         proof: PathBuf,
     },
+    Sittings,
 }
 
 impl Command {
@@ -53,6 +54,7 @@ impl Command {
                 packs: args.next()?.into(),
                 proof: args.next()?.into(),
             },
+            "sittings" => Self::Sittings,
             _ => return None,
         };
         args.next().is_none().then_some(command)
@@ -76,6 +78,10 @@ async fn main() -> ExitCode {
             Err(Failure::Invalid(found)) => Some(found.to_string()),
             Err(Failure::Io(error)) => Some(format!("judge: {error}")),
         },
+        Command::Sittings => sittings()
+            .await
+            .err()
+            .map(|error| format!("judge: {error}")),
     };
     match failure {
         None => ExitCode::SUCCESS,
@@ -96,6 +102,20 @@ async fn write_proof(content: &Path, packs: &Path, proof: &Path) -> Result<(), F
         serde_json::to_vec(&proven).map_err(io::Error::from)?,
     )?;
     fs::rename(staging, proof)?;
+    Ok(())
+}
+
+// One line per graded sitting a student may still work in; the deployment proves only when none is
+async fn sittings() -> Result<(), Box<dyn Error>> {
+    let database = env::var("DATABASE_URL")?;
+    let courses = env::var_os("COURSES").ok_or("COURSES is not set")?;
+    let mut connection = PgConnection::connect(&database).await?;
+    let now = SystemTime::now();
+    for sittings in read_sittings(&mut connection).await? {
+        for pin in sittings.open(courses.as_ref(), now)? {
+            println!("{} {} {pin}", sittings.space, sittings.activity);
+        }
+    }
     Ok(())
 }
 
@@ -480,6 +500,12 @@ mod tests {
         assert!(parsed(&["prove", "content", "packs"]).is_none());
         assert!(parsed(&["prove", "content", "packs", "proof.json", "more"]).is_none());
         assert!(parsed(&["work"]).is_none());
+    }
+
+    #[test]
+    fn sittings_takes_nothing() {
+        assert!(matches!(parsed(&["sittings"]), Some(Command::Sittings)));
+        assert!(parsed(&["sittings", "log200"]).is_none());
     }
 
     fn examples() -> &'static Path {
