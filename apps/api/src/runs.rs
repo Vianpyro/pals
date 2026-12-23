@@ -78,10 +78,10 @@ pub(super) async fn one(
 pub(super) async fn latest(pool: &PgPool, author: AccountId) -> Result<Vec<Run>, StatusCode> {
     sqlx::query!(
         r#"
-            SELECT DISTINCT ON (space, exercise)
+            SELECT DISTINCT ON (space, activity, exercise)
                 id AS "id!", kind AS "kind!: JobKind", state AS "state!: JobState", passed, enqueued_at AS "enqueued_at!"
                 FROM runs WHERE author = $1
-                ORDER BY space, exercise, enqueued_at DESC, id DESC
+                ORDER BY space, activity, exercise, enqueued_at DESC, id DESC
         "#,
         author.uuid()
     )
@@ -133,6 +133,7 @@ pub(super) async fn history(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::account;
 
     #[test]
     fn only_a_done_job_has_a_verdict() {
@@ -146,5 +147,23 @@ mod tests {
     #[test]
     fn done_without_result_is_refused() {
         assert_eq!(status(JobState::Done, None), None);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn latest_is_per_activity(pool: PgPool) {
+        let author = account(&pool, "etudiant1").await;
+        for activity in ["practice", "exam"] {
+            sqlx::query("INSERT INTO jobs (contract, release, space, activity, exercise, work, author) VALUES (1, 'abc123', 'log200', $1, 'sum', '{}', $2)")
+                .bind(activity)
+                .bind(author.uuid())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        assert_eq!(latest(&pool, author).await.unwrap().len(), 2);
     }
 }

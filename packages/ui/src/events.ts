@@ -1,5 +1,5 @@
 // The student's runs as the API streams them (apps/api/src/events.rs). Each connection starts with a
-// snapshot, the latest run on each exercise with the build and visible cases it reported so far,
+// snapshot, the latest run on each exercise of an activity with the build and visible cases it reported so far,
 // then each change. The browser reconnects by itself when the network drops or the server ends the
 // stream, as it does every few minutes; the next snapshot fills in whatever changed meanwhile.
 import type { BuildResult } from "@pals/contracts/BuildResult";
