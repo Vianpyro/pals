@@ -46,17 +46,17 @@ A judge starts one empty sandbox before its first claim, and stops if that fails
 
 ==== The queue tells when judging is interrupted
 
-Judging is interrupted when a job has been waiting for 45 s and, during those 45 s, no judge has renewed a lease or written a verdict. A judge renews every 30 s (#adr("0001")), so a long queue behind a working judge is not an outage. A claim is no sign of life, since a judge that fails in a loop also claims.
+Judging is interrupted when a job has been without a judge for 45 s and, during those 45 s, no judge has renewed a lease or answered a job. A job is without a judge while it waits, or once its judge stops renewing its lease. An answer is a verdict, or the failure of a job that cannot be judged. A judge renews every 30 s (#adr("0001")), so a long queue behind a working judge is not an outage. A claim is no sign of life, since a judge that fails in a loop also claims.
 
-The API evaluates this every 5 s. The `outages` table holds a start, which is the time the oldest waiting job was enqueued, and an end, which is the time of the first verdict written afterwards. At most one outage is open, whatever the number of API processes. The table names no student.
+The API evaluates this every 5 s. The `outages` table holds a start and an end. The start is the time the oldest of these jobs was enqueued, or the last sign of life if it came later, since a long queue may have formed while judging still worked. The end is the time of the first answer written afterwards. At most one outage is open, whatever the number of API processes. The table names no student.
 
 #mermaid(
   "
   stateDiagram-v2
     direction LR
     [*] --> judging
-    judging --> interrupted: a job has waited 45 s without a sign of life
-    interrupted --> judging: a verdict is written
+    judging --> interrupted: 45 s without a judge or a sign of life
+    interrupted --> judging: a job is answered
   ",
   document-context: true,
   width: 80%,
@@ -81,7 +81,7 @@ The maintenance notice, once built, uses the same place and the same stream. It 
 
 ==== The staff can check it
 
-The results of an activity list the outages that overlap its window, with their start, end and duration, for the holders of `view_results` (#adr("0049")). A screenshot can be forged and this list cannot, so the invigilator or the teaching assistant compares the two. Whether the student gets more time is their decision. They grant it as an accommodation, and the platform adds none by itself.
+The results of an activity list the outages that overlap its window, or that came later while a student with extra time was still working, with their start, end and duration, for the holders of `view_results` (#adr("0049")). A screenshot can be forged and this list cannot, so the invigilator or the teaching assistant compares the two. Whether the student gets more time is their decision. They grant it as an accommodation, and the platform adds none by itself.
 
 === Consequences
 
