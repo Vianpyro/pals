@@ -1,7 +1,11 @@
 use std::{
-    env, fs, io,
+    env, fs,
+    io::{self, BufRead, BufReader},
     path::{Path, PathBuf},
-    process::{self, Command, Output},
+    process::{self, Command, Output, Stdio},
+    sync::mpsc,
+    thread,
+    time::Duration,
 };
 
 use content::MANIFEST;
@@ -26,11 +30,14 @@ fn unwritten(name: &str) -> io::Result<PathBuf> {
     Ok(content)
 }
 
+fn packs() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/languages")
+}
+
 fn judge(args: &[&str], content: &Path, proof: &Path) -> io::Result<Output> {
-    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/languages");
     Command::new(env!("CARGO_BIN_EXE_judge"))
         .args(args)
-        .args([content, &packs, proof])
+        .args([content, &packs(), proof])
         .output()
 }
 
@@ -107,4 +114,47 @@ async fn open_sittings_are_printed(pool: PgPool) {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert_eq!(output.stdout, b"log200 exam space\n");
+}
+
+#[sqlx::test(
+    migrations = "../../db/migrations",
+    fixtures(path = "../../../db/fixtures", scripts("spaces"))
+)]
+#[ignore = "needs PostgreSQL"]
+async fn unreadable_course_is_logged(pool: PgPool) {
+    for statement in [
+        "INSERT INTO schedules (space, activity, opens_at) VALUES ('log200', 'sum', now() - interval '1 hour')",
+        r#"INSERT INTO drafts (author, space, activity, exercise, revision, work) VALUES
+            ('00000000-0000-0000-0000-000000000001', 'log200', 'sum', 'sum', 1, '{"type": "choice", "selected": [1]}')"#,
+    ] {
+        sqlx::query(statement).execute(&pool).await.unwrap();
+    }
+    let courses = env::temp_dir().join(format!("judge-cli-unreadable-{}", process::id()));
+    fs::create_dir_all(courses.join("log200")).unwrap();
+    fs::write(courses.join("log200/current"), "not a revision").unwrap();
+
+    let mut worker = Command::new(env!("CARGO_BIN_EXE_judge"))
+        .env(
+            "DATABASE_URL",
+            pool.connect_options().to_url_lossy().as_str(),
+        )
+        .env("CONTENT", &courses)
+        .env("COURSES", &courses)
+        .env("PACKS", packs())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(worker.stderr.take().unwrap());
+    let (sender, logged) = mpsc::channel();
+    thread::spawn(move || {
+        let mut line = String::new();
+        stderr.read_line(&mut line).map(|_| sender.send(line))
+    });
+    let line = logged.recv_timeout(Duration::from_secs(10));
+    worker.kill().unwrap();
+    worker.wait().unwrap();
+
+    let line = line.expect("nothing was logged");
+    assert!(line.starts_with("judge: finals of sum: "), "{line}");
+    assert!(line.ends_with('\n'), "{line}");
 }
