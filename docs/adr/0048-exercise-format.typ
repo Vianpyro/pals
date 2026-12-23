@@ -134,7 +134,9 @@ A `lines` comparison that fails is tried again as `tokens`. When the second one 
 
 ==== Inputs from generators
 
-A generated case runs an author program at publication. `generate = { by, args, seed }` names `generators/<by>/`, which receives the seed and then `args` as arguments, and writes the case's input on its standard output. The generator runs in its pack's sandbox as a deferred job charged to the offering (#adr("0023")). It runs twice, and if the two outputs differ the publication is refused. The reference then produces the expected output. Generated inputs and outputs are kept in a private, content-addressed artifact of the release, beside the content repository that the judge reads (#adr("0005")), and are generated again only when the generator, its arguments or its seed change. The size limit of a case file applies to them.
+A generated case runs an author program at publication. Any case may be generated, visible or hidden. `generate = { by, args, seed }` names `generators/<by>/`, which receives the seed and then `args` as arguments, and writes the case's input on its standard output. The seed is required, and `args` is empty by default and holds at most 4096 bytes. A generator has exactly one pack, because two would be two programs for the same input. `validate` refuses a `by` that names no generator, a generator that no case uses, and a data file beside a generated case. The generator runs in its pack's sandbox as a deferred job charged to the offering (#adr("0023")). It runs twice, and if the two outputs differ the publication is refused. The reference then produces the expected output. A generator has 10 seconds, and an output over the size limit of a case file is refused.
+
+Generated inputs and outputs are a private artifact that `judge prove` writes with its proof, and the judges read it beside the content repository (#adr("0005")). The proof holds the digest of each input and output, and the release's hash covers these digests, so other data make another release. The artifact keeps visible and hidden cases in two directories. `publish` receives the visible one only, checks it against the proof and projects it, so whatever writes a release still has no hidden test to leak. The data are generated again at each proof. The deployment already keeps a proof for as long as the content and the packs do not change. The size limit of a case file applies to them.
 
 Expected outputs of literal cases are always written down. `judge prove --fix` writes a missing `.out` from the reference, but a `.out` is never derived silently at publication, so a reviewer sees every expected output in the diff.
 
@@ -276,6 +278,11 @@ Moodle XML and GIFT (#adr("0029")) are the only deterministic importers, and the
   [D51], [Failure report], [One diagnostic per failure with the case's file, the pack and the verdict; never a case's content], [A content repository's CI log may be public], [Interview], [2026-12-21],
   [D52], [Shared reading], [`judge prove` calls `publisher::validate`, so the digests are computed once, in the publisher], [The proof covers exactly what is published], [Red Team], [2026-12-21],
   [D53], [Open sittings], [The proof runs one sandbox at a time; the deployment refuses to prove while a graded sitting is open, unless forced], [A deployment must not slow an exam], [Red Team], [2026-12-21],
+  [D54], [Generated cases], [Any case may be generated, visible or hidden], [One rule for authors; allowing visible cases later would change the proof, the artifact and `publish`], [Interview], [2026-12-22],
+  [D55], [Generator], [Exactly one pack; the seed is required; a generator no case uses is refused], [One program writes an input, and a mistyped name is caught], [Red Team], [2026-12-22],
+  [D56], [Generated artifact], [Written by `judge prove`, visible and hidden apart; `publish` receives the visible part and the digests of all], [The publisher never holds a hidden test], [Interview], [2026-12-22],
+  [D57], [Regeneration], [At each proof, without a cache per case, amending D10], [Nothing can be stale, and determinism is checked again], [Interview], [2026-12-22],
+  [D58], [Early duplicates], [`validate` refuses a validator with its visible case's recipe; `judge prove` compares the inputs once generated], [Only the bytes tell that two recipes write the same input], [Red Team], [2026-12-22],
 )
 
 === Dependency Graph & Implementation Order
