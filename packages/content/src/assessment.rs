@@ -1,6 +1,7 @@
 //! The cases of a code exercise, as its `assessment/` declares them (ADR-0033, ADR-0048)
 
 mod list;
+mod recipe;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,6 +18,7 @@ use crate::{
     title::Title,
 };
 use list::{CaseList, Listed, misplaced};
+pub use recipe::{Args, Recipe};
 
 // The judge keeps at least this much output, so any expected output can match
 pub const MAX_CASE_FILE: u64 = 16 * 1024 * 1024;
@@ -25,7 +27,7 @@ pub const MAX_CASE_FILE: u64 = 16 * 1024 * 1024;
 pub enum Assessment<E = Vec<u8>> {
     /// Visible cases weigh nothing; a hidden case validates each one
     Examples {
-        examples: Vec<Case<E>>,
+        examples: Vec<Case<Source<E>>>,
         hidden: Scored<E>,
     },
     Graded {
@@ -34,11 +36,23 @@ pub enum Assessment<E = Vec<u8>> {
     },
 }
 
+/// `D` is what the case knows of its data: their `Source` as authored, or the `Data` a run needs
 #[derive(Debug, PartialEq, Eq)]
-/// `E` is the expected output: `Vec<u8>`, or `Option<Vec<u8>>` while `judge prove --fix` may write it
-pub struct Case<E = Vec<u8>> {
+pub struct Case<D = Source> {
     pub name: Id,
     pub title: Option<Title>,
+    pub data: D,
+}
+
+/// `E` is the expected output: `Vec<u8>`, or `Option<Vec<u8>>` while `judge prove --fix` may write it
+#[derive(Debug, PartialEq, Eq)]
+pub enum Source<E = Vec<u8>> {
+    Written(Data<E>),
+    Generated(Recipe),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Data<E = Vec<u8>> {
     pub input: Vec<u8>,
     pub expected: E,
 }
@@ -51,7 +65,7 @@ pub struct Scored<E = Vec<u8>> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ScoredCase<E = Vec<u8>> {
-    pub case: Case<E>,
+    pub case: Case<Source<E>>,
     pub score: Score,
 }
 
@@ -69,7 +83,7 @@ pub struct Group {
 }
 
 impl<E> Assessment<E> {
-    pub fn into_cases(self) -> Vec<(Visibility, Case<E>)> {
+    pub fn into_cases(self) -> Vec<(Visibility, Case<Source<E>>)> {
         let (visible, hidden) = match self {
             Self::Examples { examples, hidden } => (examples, hidden),
             Self::Graded { visible, hidden } => (visible.into_cases(), hidden),
@@ -84,8 +98,37 @@ impl<E> Assessment<E> {
 }
 
 impl<E> Scored<E> {
-    fn into_cases(self) -> Vec<Case<E>> {
+    fn into_cases(self) -> Vec<Case<Source<E>>> {
         self.cases.into_iter().map(|scored| scored.case).collect()
+    }
+}
+
+impl Case {
+    /// The case with its data, which `generated` finds by its name when they are not written
+    pub fn resolve<F>(
+        self,
+        generated: impl FnOnce(&Id) -> Result<Data, F>,
+    ) -> Result<Case<Data>, F> {
+        let data = match self.data {
+            Source::Written(data) => data,
+            Source::Generated(_) => generated(&self.name)?,
+        };
+        Ok(Case {
+            name: self.name,
+            title: self.title,
+            data,
+        })
+    }
+}
+
+impl<E> Source<E> {
+    /// Known before any generator runs, so two recipes that write the same bytes are not caught
+    fn same_input(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Written(one), Self::Written(other)) => one.input == other.input,
+            (Self::Generated(one), Self::Generated(other)) => one == other,
+            _ => false,
+        }
     }
 }
 
@@ -95,7 +138,7 @@ pub fn read_assessment(exercise: &Path, mode: VisibleCases) -> Result<Assessment
     let (visible, hidden) = lists(&dir, &mut found);
     let (visible, hidden) = (visible.written(&mut found), hidden.written(&mut found));
     Diagnostics::check(found)?;
-    assess(&dir, visible, hidden, mode)
+    assess(exercise, visible, hidden, mode)
 }
 
 /// Every check of `read_assessment` but the expected outputs, which `judge prove --fix` writes
@@ -107,7 +150,7 @@ pub fn read_to_fix(
     let mut found = Vec::new();
     let (visible, hidden) = lists(&dir, &mut found);
     Diagnostics::check(found)?;
-    assess(&dir, visible, hidden, mode)
+    assess(exercise, visible, hidden, mode)
 }
 
 type Lists = (CaseList<Option<Vec<u8>>>, CaseList<Option<Vec<u8>>>);
@@ -120,7 +163,7 @@ fn lists(dir: &Path, found: &mut Vec<Diagnostic>) -> Lists {
 }
 
 fn assess<E>(
-    dir: &Path,
+    exercise: &Path,
     visible: CaseList<E>,
     hidden: CaseList<E>,
     mode: VisibleCases,
@@ -128,11 +171,12 @@ fn assess<E>(
     let mut found = Vec::new();
     if visible.cases.is_empty() && hidden.cases.is_empty() {
         found.push(Diagnostic::file(
-            dir,
+            &exercise.join("assessment"),
             "no case: expected `visible/` or `hidden/`",
         ));
     }
     unique(&visible, &hidden, &mut found);
+    generators_exist(exercise, [&visible, &hidden], &mut found);
     only_hidden_validates(&visible, &mut found);
     let assessment = match mode {
         VisibleCases::Examples => examples(visible, hidden, &mut found),
@@ -227,7 +271,7 @@ fn validators<E>(visible: &CaseList<E>, hidden: &CaseList<E>, found: &mut Vec<Di
             None => found.push(hidden.at(target.span(), "no visible case has this name")),
             Some(example) => {
                 validated.insert(target.get_ref());
-                if example.input == listed.input {
+                if example.source.same_input(&listed.source) {
                     found.push(hidden.at(
                         target.span(),
                         "same input as its example: validates nothing",
@@ -240,6 +284,22 @@ fn validators<E>(visible: &CaseList<E>, hidden: &CaseList<E>, found: &mut Vec<Di
         let name = &listed.declared.name;
         if !validated.contains(name.get_ref()) {
             found.push(visible.at(name.span(), "no hidden case validates this example"));
+        }
+    }
+}
+
+fn generators_exist<E>(exercise: &Path, lists: [&CaseList<E>; 2], found: &mut Vec<Diagnostic>) {
+    for list in lists {
+        for recipe in list
+            .cases
+            .iter()
+            .filter_map(|c| c.declared.generate.as_ref())
+        {
+            let generator = Path::new("generators").join(recipe.by.get_ref().as_str());
+            if !exercise.join(&generator).is_dir() {
+                let message = format!("no {}/", generator.display());
+                found.push(list.at(recipe.by.span(), message));
+            }
         }
     }
 }
@@ -324,12 +384,11 @@ impl<E> Listed<E> {
         }
     }
 
-    fn into_case(self) -> Case<E> {
+    fn into_case(self) -> Case<Source<E>> {
         Case {
             name: self.declared.name.into_inner(),
             title: self.declared.title.map(Spanned::into_inner),
-            input: self.input,
-            expected: self.expected,
+            data: self.source,
         }
     }
 }
@@ -372,8 +431,10 @@ mod tests {
         Case {
             name: name.parse().unwrap(),
             title: Some(Title::try_from(title.to_owned()).unwrap()),
-            input: input.into(),
-            expected: expected.into(),
+            data: Source::Written(Data {
+                input: input.into(),
+                expected: expected.into(),
+            }),
         }
     }
 
@@ -686,9 +747,104 @@ mod tests {
         assert_eq!(diagnostics.to_string().matches("cases.toml").count(), 1);
     }
 
+    const LARGE: &str = "[[case]]\nname = \"large\"\n\
+                         generate = { by = \"big\", args = [\"100000\", \"-x\"], seed = 7 }\n";
+    const BIG: (&str, &str) = ("../generators/big/python/main.py", "print(1)\n");
+
+    #[test]
+    fn generated_case_keeps_recipe() {
+        let exercise = exercise("generated", &[&[("hidden/cases.toml", LARGE), BIG]]);
+        let mut cases = read_assessment(&exercise, Examples).unwrap().into_cases();
+        let (visibility, case) = cases.remove(0);
+        assert_eq!((visibility, case.name.as_str()), (Hidden, "large"));
+        let Source::Generated(recipe) = &case.data else {
+            panic!("expected a recipe, got {case:?}");
+        };
+        assert_eq!((recipe.by.as_str(), recipe.seed), ("big", 7));
+        assert_eq!(recipe.args.as_slice(), ["100000", "-x"]);
+    }
+
+    #[test]
+    fn generated_case_needs_seed() {
+        let list = LARGE.replace(", seed = 7", "");
+        let exercise = exercise("no-seed", &[&[("hidden/cases.toml", &list), BIG]]);
+        assert_refused(
+            &exercise,
+            Examples,
+            &[("hidden/cases.toml", Some(3), "missing field `seed`")],
+        );
+    }
+
+    #[test]
+    fn unknown_generator_refused() {
+        let exercise = exercise("no-generator", &[&[("hidden/cases.toml", LARGE)]]);
+        assert_refused(
+            &exercise,
+            Examples,
+            &[("hidden/cases.toml", Some(3), "no generators/big/")],
+        );
+    }
+
+    #[test]
+    fn generated_data_file_refused() {
+        let files = &[("hidden/cases.toml", LARGE), ("hidden/large.out", "1"), BIG];
+        assert_refused(
+            &exercise("generated-file", &[files]),
+            Examples,
+            &[("hidden/large.out", None, "its case is generated")],
+        );
+    }
+
+    #[test]
+    fn validator_same_recipe_refused() {
+        let visible = LARGE.replace("large", "simplest");
+        let hidden = format!("{LARGE}validates = \"simplest\"\n");
+        let lists = |hidden: &str| {
+            let files = &[
+                ("visible/cases.toml", visible.as_str()),
+                ("hidden/cases.toml", hidden),
+                BIG,
+            ];
+            exercise("same-recipe", &[files])
+        };
+        assert_refused(
+            &lists(&hidden),
+            Examples,
+            &[("hidden/cases.toml", Some(4), "same input")],
+        );
+        let reseeded = hidden.replace("seed = 7", "seed = 8");
+        read_assessment(&lists(&reseeded), Examples).unwrap();
+    }
+
+    #[test]
+    fn fix_keeps_generated_case() {
+        let exercise = exercise("fix-generated", &[&[("hidden/cases.toml", LARGE), BIG]]);
+        let cases = read_to_fix(&exercise, Examples).unwrap().into_cases();
+        assert!(matches!(cases[0].1.data, Source::Generated(_)));
+    }
+
+    #[test]
+    fn only_generated_data_is_sought() {
+        let data = |input: &str| Data {
+            input: input.into(),
+            expected: b"3".to_vec(),
+        };
+        let written = case("written", "Written", "1 2", "3");
+        let found = written.resolve(|_| Err("sought")).unwrap();
+        assert_eq!(found.data, data("1 2"));
+
+        let exercise = exercise("resolve", &[&[("hidden/cases.toml", LARGE), BIG]]);
+        let mut cases = read_assessment(&exercise, Examples).unwrap().into_cases();
+        let found = cases.remove(0).1.resolve(|name| {
+            assert_eq!(name.as_str(), "large");
+            Ok::<_, ()>(data("9"))
+        });
+        assert_eq!(found.unwrap().data, data("9"));
+    }
+
     #[test]
     fn reserved_case_field_refused() {
-        let list = format!("{SIMPLEST}generate = {{ by = \"big\" }}\n");
+        let list = format!("{SIMPLEST}interactor = \"peer\"\n");
         let exercise = exercise("reserved", &[VISIBLE, &[("visible/cases.toml", &list)]]);
         assert_refused(
             &exercise,
@@ -753,7 +909,12 @@ mod tests {
         let cases = read_to_fix(&exercise, Examples).unwrap().into_cases();
         let outputs: Vec<_> = cases
             .iter()
-            .map(|(visibility, case)| (*visibility, case.name.as_str(), case.expected.as_deref()))
+            .map(|(visibility, case)| {
+                let Source::Written(data) = &case.data else {
+                    panic!("expected written data, got {case:?}");
+                };
+                (*visibility, case.name.as_str(), data.expected.as_deref())
+            })
             .collect();
         assert_eq!(
             outputs,

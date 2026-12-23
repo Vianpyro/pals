@@ -10,9 +10,10 @@ use contracts::{Files, Id, VisibleCase};
 
 use crate::{
     AssessmentDigest, ContentDigest, Failure, assessment_digest,
-    cases::visible_cases,
+    cases::{cases, visible_cases},
     digest::content_digest,
     failure::both,
+    generators::{all_used, generators},
     no_import_report,
     solution::{References, references, unit_references},
     statement, unit_suites,
@@ -53,17 +54,24 @@ impl Exercise {
 }
 
 pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {
-    let (((statement, ()), (manifest, suites)), (references, assessment)) = both(
+    let (((statement, ()), (manifest, suites)), ((references, generators), assessment)) = both(
         both(
             both(statement(dir), no_import_report(dir)),
             both(read_manifest(dir).map_err(Failure::from), unit_suites(dir)),
         ),
-        both(references(dir), assessment_digest(dir)),
+        both(
+            both(references(dir), generators(dir)),
+            assessment_digest(dir),
+        ),
     )?;
     let Family::Code(code) = &manifest.family;
-    let (visible, ()) = both(
-        visible_cases(dir, code, &suites),
+    let (cases, ()) = both(
+        cases(dir, code, &suites),
         unit_references(dir, &suites, &references),
+    )?;
+    let ((), visible) = both(
+        all_used(dir, &generators, &cases),
+        visible_cases(dir, cases),
     )?;
     Ok(Exercise {
         dir: dir.to_path_buf(),
@@ -71,7 +79,7 @@ pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {
         manifest,
         suites,
         visible,
-        digest: content_digest(&assessment, &references),
+        digest: content_digest(&assessment, &references, &generators),
         assessment,
         references,
     })

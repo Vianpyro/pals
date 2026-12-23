@@ -16,7 +16,7 @@ use std::{
 use content::{
     Compare, Diagnostics, Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases,
     activity_exercise,
-    assessment::{Case, read_assessment},
+    assessment::{Case, Data, read_assessment},
     published_suites, read_manifest,
 };
 use contracts::{Access, Files, Id, Work};
@@ -316,7 +316,7 @@ fn read_work(job: &Job) -> io::Result<Work> {
 #[derive(Debug)]
 enum Plan {
     Cases {
-        cases: Vec<(Visibility, Case)>,
+        cases: Vec<(Visibility, Case<Data>)>,
         compare: Compare,
     },
     Tests {
@@ -404,9 +404,21 @@ fn stdio_cases(
     exercise: &Path,
     mode: VisibleCases,
     kind: JobKind,
-) -> io::Result<Vec<(Visibility, Case)>> {
-    let mut cases = read_assessment(exercise, mode)?.into_cases();
-    cases.retain(|(visibility, _)| kind.runs(*visibility));
+) -> io::Result<Vec<(Visibility, Case<Data>)>> {
+    let cases = read_assessment(exercise, mode)?
+        .into_cases()
+        .into_iter()
+        .filter(|(visibility, _)| kind.runs(*visibility))
+        .map(|(visibility, case)| {
+            let case = case.resolve(|name| {
+                Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    format!("{}: a generated case", name.as_str()),
+                ))
+            })?;
+            Ok((visibility, case))
+        })
+        .collect::<io::Result<Vec<_>>>()?;
     (!cases.is_empty()).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidData,
@@ -676,7 +688,7 @@ mod tests {
         Ok(prepare(packs, &exercise, job.kind, &work)?.plan)
     }
 
-    fn cases(plan: Plan) -> Vec<(Visibility, Case)> {
+    fn cases(plan: Plan) -> Vec<(Visibility, Case<Data>)> {
         let Plan::Cases { cases, .. } = plan else {
             panic!("{plan:?}");
         };
@@ -984,8 +996,23 @@ mod tests {
             };
             let plan = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
             let cases = cases(plan.unwrap());
-            assert_eq!(cases[0].1.expected, expected.as_bytes());
+            assert_eq!(cases[0].1.data.expected, expected.as_bytes());
         }
+    }
+
+    #[test]
+    fn generated_case_unsupported() {
+        let (content, courses) = log200("generated-case");
+        let sum = content.join("log200/abc123/exercises/sum");
+        let hidden = sum.join("assessment/hidden");
+        fs::remove_dir_all(&hidden).unwrap();
+        fs::create_dir_all(&hidden).unwrap();
+        let list = "[[case]]\nname = \"large\"\ngenerate = { by = \"big\", seed = 7 }\n";
+        fs::write(hidden.join("cases.toml"), list).unwrap();
+        fs::create_dir_all(sum.join("generators/big")).unwrap();
+        let job = job("python", "sum", "");
+        let result = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::Unsupported);
     }
 
     #[test]

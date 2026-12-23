@@ -2,36 +2,22 @@
 
 use std::{
     collections::BTreeMap,
-    fs, io,
     path::{Path, PathBuf},
 };
 
 use contracts::Id;
 
-use crate::{Failure, failure::all};
+use crate::{Failure, program::directories};
 
 pub fn exercises(content: &Path) -> Result<BTreeMap<Id, PathBuf>, Failure> {
-    let mut entries = fs::read_dir(content.join("exercises"))?.collect::<io::Result<Vec<_>>>()?;
-    entries.sort_by_key(fs::DirEntry::file_name);
-    let found = all(entries.into_iter().map(|entry| {
-        let dir = entry.path();
-        let id = entry
-            .file_name()
-            .to_str()
-            .and_then(|name| name.parse::<Id>().ok());
-        match id {
-            Some(id) if entry.file_type()?.is_dir() => Ok((id, dir)),
-            _ => Err(Failure::invalid(
-                &dir,
-                "expected a directory named [a-z0-9-]+",
-            )),
-        }
-    }))?;
-    Ok(found.into_iter().collect())
+    let dirs = directories(&content.join("exercises"))?;
+    Ok(dirs.into_iter().collect())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
     use crate::fixtures::{assert_invalid, temp_dir};
 

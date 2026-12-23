@@ -13,7 +13,7 @@ use contracts::Id;
 use serde::Deserialize;
 use toml::Spanned;
 
-use super::MAX_CASE_FILE;
+use super::{Args, Data, MAX_CASE_FILE, Recipe, Source};
 use crate::{diagnostics::Diagnostic, reserved::Unsupported, title::Title};
 
 const LIST: &str = "cases.toml";
@@ -27,8 +27,7 @@ pub(super) struct CaseList<E> {
 
 pub(super) struct Listed<E> {
     pub(super) declared: RawCase,
-    pub(super) input: Vec<u8>,
-    pub(super) expected: E,
+    pub(super) source: Source<E>,
 }
 
 #[derive(Deserialize)]
@@ -49,7 +48,7 @@ pub(super) struct RawCase {
     pub(super) validates: Option<Spanned<Id>>,
     pub(super) weight: Option<Spanned<NonZeroU32>>,
     pub(super) group: Option<Spanned<Id>>,
-    generate: Option<Unsupported>,
+    pub(super) generate: Option<RawRecipe>,
     interactor: Option<Unsupported>,
 }
 
@@ -83,7 +82,7 @@ impl CaseList<Option<Vec<u8>>> {
         if raw.cases.is_empty() {
             found.push(Diagnostic::file(&list.file, "declares no case"));
         }
-        undeclared(dir, &data_files(&raw.cases), found);
+        undeclared(dir, &raw.cases, found);
         list.groups = raw.groups;
         list.cases = raw
             .cases
@@ -96,13 +95,13 @@ impl CaseList<Option<Vec<u8>>> {
     pub(super) fn written(self, found: &mut Vec<Diagnostic>) -> CaseList<Vec<u8>> {
         let mut cases = Vec::new();
         for listed in self.cases {
-            match listed.expected {
-                Some(expected) => cases.push(Listed {
-                    declared: listed.declared,
-                    input: listed.input,
-                    expected,
-                }),
-                None => {
+            let source = match listed.source {
+                Source::Generated(recipe) => Source::Generated(recipe),
+                Source::Written(Data {
+                    input,
+                    expected: Some(expected),
+                }) => Source::Written(Data { input, expected }),
+                Source::Written(Data { expected: None, .. }) => {
                     let name = &listed.declared.name;
                     let message = format!(
                         "{}.out: unwritten, which `judge prove --fix` writes from the reference",
@@ -114,8 +113,13 @@ impl CaseList<Option<Vec<u8>>> {
                         name.span(),
                         message,
                     ));
+                    continue;
                 }
-            }
+            };
+            cases.push(Listed {
+                declared: listed.declared,
+                source,
+            });
         }
         CaseList {
             file: self.file,
@@ -149,6 +153,10 @@ impl CaseList<Option<Vec<u8>>> {
         declared: RawCase,
         found: &mut Vec<Diagnostic>,
     ) -> Option<Listed<Option<Vec<u8>>>> {
+        if let Some(raw) = &declared.generate {
+            let source = Source::Generated(raw.recipe());
+            return Some(Listed { declared, source });
+        }
         let name = declared.name.get_ref().as_str();
         let read = |extension: &str| {
             let file = format!("{name}.{extension}");
@@ -167,8 +175,10 @@ impl CaseList<Option<Vec<u8>>> {
         let input = input.map_err(&mut refuse).ok();
         let expected = expected.map_err(&mut refuse).ok();
         Some(Listed {
-            input: input?,
-            expected: expected?,
+            source: Source::Written(Data {
+                input: input?,
+                expected: expected?,
+            }),
             declared,
         })
     }
@@ -177,6 +187,32 @@ impl CaseList<Option<Vec<u8>>> {
 impl<E> CaseList<E> {
     pub(super) fn at(&self, span: Range<usize>, message: impl Into<String>) -> Diagnostic {
         Diagnostic::spanned(&self.file, &self.text, span, message)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawRecipe {
+    pub(super) by: Spanned<Id>,
+    #[serde(default)]
+    args: Args,
+    seed: u64,
+}
+
+impl RawRecipe {
+    fn recipe(&self) -> Recipe {
+        Recipe {
+            by: self.by.get_ref().clone(),
+            args: self.args.clone(),
+            seed: self.seed,
+        }
+    }
+}
+
+impl RawCase {
+    fn data_files(&self) -> [OsString; 2] {
+        let name = self.name.get_ref().as_str();
+        [format!("{name}.in"), format!("{name}.out")].map(OsString::from)
     }
 }
 
@@ -195,25 +231,28 @@ fn exists(dir: &Path, found: &mut Vec<Diagnostic>) -> bool {
     }
 }
 
-fn data_files(cases: &[RawCase]) -> BTreeSet<OsString> {
-    let data = cases.iter().flat_map(|case| {
-        let name = case.name.get_ref().as_str();
-        [format!("{name}.in"), format!("{name}.out")]
-    });
-    data.chain([LIST.to_owned()]).map(OsString::from).collect()
-}
-
 fn names(dir: &Path) -> io::Result<BTreeSet<OsString>> {
     fs::read_dir(dir)?
         .map(|entry| entry.map(|entry| entry.file_name()))
         .collect()
 }
 
-fn undeclared(dir: &Path, declared: &BTreeSet<OsString>, found: &mut Vec<Diagnostic>) {
+fn undeclared(dir: &Path, cases: &[RawCase], found: &mut Vec<Diagnostic>) {
+    let (generated, written): (Vec<_>, Vec<_>) =
+        cases.iter().partition(|case| case.generate.is_some());
+    let files = |cases: Vec<&RawCase>| -> BTreeSet<OsString> {
+        cases.into_iter().flat_map(RawCase::data_files).collect()
+    };
+    let (generated, written) = (files(generated), files(written));
     match names(dir) {
         Ok(names) => {
-            for name in names.difference(declared) {
-                found.push(Diagnostic::file(&dir.join(name), refusal(name)));
+            for name in names.difference(&written).filter(|name| *name != LIST) {
+                let message = if generated.contains(name) {
+                    "its case is generated, so it has no data file"
+                } else {
+                    refusal(name)
+                };
+                found.push(Diagnostic::file(&dir.join(name), message));
             }
         }
         Err(error) => found.push(Diagnostic::file(dir, error.to_string())),

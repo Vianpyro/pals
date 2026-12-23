@@ -4,7 +4,7 @@ use std::{collections::HashMap, fs, io, path::Path, time::Duration};
 
 use content::{
     Compare, Diagnostic, Diagnostics, Family, Suites, Visibility,
-    assessment::{Assessment, Case, read_assessment},
+    assessment::{Assessment, Case, Data, read_assessment},
 };
 use contracts::{Files, Id};
 use publisher::{Exercise, Failure, PackDigest, Proof, Validated};
@@ -23,7 +23,7 @@ struct Proving<'a> {
     /// Half the time limit, so a correct student solution of the same speed keeps a margin
     time: Duration,
     /// Empty when every reference runs unit tests
-    cases: Vec<(Visibility, Case)>,
+    cases: Vec<(Visibility, Case<Data>)>,
     compare: Compare,
     references: Vec<Reference<'a>>,
 }
@@ -98,6 +98,17 @@ fn proving<'a>(
                 found.extend(diagnostics);
                 Vec::new()
             })
+            .into_iter()
+            .filter_map(|(visibility, case)| {
+                let case = case.resolve(|name| {
+                    let list = exercise.dir().join("assessment").join(visibility.dir());
+                    let message = format!("{}: a generated case: not yet supported", name.as_str());
+                    Err(Diagnostic::file(&list.join("cases.toml"), message))
+                });
+                let case = case.map_err(|refused| found.push(refused)).ok()?;
+                Some((visibility, case))
+            })
+            .collect()
     } else {
         Vec::new()
     };
@@ -377,6 +388,29 @@ mod tests {
         assert_eq!(
             found(&content, &read_packs(&without_unit).unwrap()),
             [(sum(&content, "assessment/c"), message)]
+        );
+    }
+
+    #[test]
+    fn generated_case_unsupported() {
+        let content = content(
+            "generated",
+            &[
+                (
+                    "assessment/hidden/cases.toml",
+                    "[[case]]\nname = \"large\"\ngenerate = { by = \"big\", seed = 7 }\n",
+                ),
+                ("generators/big/python/main.py", "print(1)\n"),
+                ("solution/python/main.py", "print(3)\n"),
+            ],
+        );
+        for file in ["big.in", "big.out"] {
+            fs::remove_file(sum(&content, "assessment/hidden").join(file)).unwrap();
+        }
+        let message = "large: a generated case: not yet supported".to_string();
+        assert_eq!(
+            found(&content, &packs()),
+            [(sum(&content, "assessment/hidden/cases.toml"), message)]
         );
     }
 

@@ -8,7 +8,7 @@ use std::{
 
 use content::{
     Compare, Family, Visibility,
-    assessment::{Case, read_assessment},
+    assessment::{Case, Data, read_assessment},
     read_manifest,
 };
 use contracts::{File, Files};
@@ -31,7 +31,7 @@ async fn judged(
     name: &str,
     pack: &Pack,
     program: &Path,
-    cases: &[(Visibility, Case)],
+    cases: &[(Visibility, Case<Data>)],
 ) -> io::Result<Judged> {
     let entry = File {
         path: pack.stdio().source().clone(),
@@ -61,9 +61,15 @@ async fn every_pack_gives_its_verdict() {
     let languages = root.join("packs/languages");
     let sum = root.join("examples/content/exercises/sum");
     let Family::Code(code) = read_manifest(&sum).unwrap().family;
-    let all = read_assessment(&sum, code.visible_cases)
+    let all: Vec<_> = read_assessment(&sum, code.visible_cases)
         .unwrap()
-        .into_cases();
+        .into_cases()
+        .into_iter()
+        .map(|(visibility, case)| {
+            let case = case.resolve(|name| Err(format!("{name:?} is generated")));
+            (visibility, case.unwrap())
+        })
+        .collect();
 
     for (id, pack) in read_packs(&languages).unwrap() {
         let conformance = languages.join(id.as_str()).join("conformance");

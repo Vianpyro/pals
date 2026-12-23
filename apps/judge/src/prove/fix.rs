@@ -4,7 +4,7 @@ use std::{collections::HashMap, fs, io, path::Path};
 
 use content::{
     Compare, Diagnostic, Family, Visibility,
-    assessment::{Case, read_to_fix},
+    assessment::{Data, Source, read_to_fix},
     read_manifest,
 };
 use contracts::Id;
@@ -30,10 +30,16 @@ async fn fix_exercise(dir: &Path, packs: &HashMap<Id, Pack>) -> Result<Vec<Diagn
     let Ok(assessment) = read_to_fix(dir, code.visible_cases) else {
         return Ok(Vec::new());
     };
-    let unwritten: Vec<(Visibility, Case<Option<Vec<u8>>>)> = assessment
+    let unwritten: Vec<(Visibility, Id, Vec<u8>)> = assessment
         .into_cases()
         .into_iter()
-        .filter(|(_, case)| case.expected.is_none())
+        .filter_map(|(visibility, case)| match case.data {
+            Source::Written(Data {
+                input,
+                expected: None,
+            }) => Some((visibility, case.name, input)),
+            Source::Written(_) | Source::Generated(_) => None,
+        })
         .collect();
     if unwritten.is_empty() {
         return Ok(Vec::new());
@@ -46,7 +52,7 @@ async fn fix_exercise(dir: &Path, packs: &HashMap<Id, Pack>) -> Result<Vec<Diagn
 
     let inputs: Vec<&[u8]> = unwritten
         .iter()
-        .map(|(_, case)| case.input.as_slice())
+        .map(|(_, _, input)| input.as_slice())
         .collect();
     let mut found = Vec::new();
     let mut runs = Vec::new();
@@ -71,13 +77,13 @@ async fn fix_exercise(dir: &Path, packs: &HashMap<Id, Pack>) -> Result<Vec<Diagn
         return Ok(found);
     }
 
-    for (position, (visibility, case)) in unwritten.iter().enumerate() {
+    for (position, (visibility, name, _)) in unwritten.iter().enumerate() {
         let outcomes: Vec<_> = runs
             .iter()
             .filter_map(|(name, outcomes)| Some((*name, outcomes.get(position)?)))
             .collect();
         let cases = dir.join("assessment").join(visibility.dir());
-        let name = case.name.as_str();
+        let name = name.as_str();
         match expected(code.compare, &outcomes) {
             Ok(output) => write_new(&cases.join(format!("{name}.out")), output)?,
             Err(messages) => {

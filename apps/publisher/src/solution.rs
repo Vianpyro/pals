@@ -1,15 +1,15 @@
 //! The reference solutions of an exercise, read as a student's submission is (ADR-0048)
 
-use std::{
-    collections::BTreeMap,
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::Path};
 
 use content::Suites;
-use contracts::{File, FilePath, Files, Id, InvalidFiles, MAX_FILES, MAX_SOURCE};
+use contracts::{Files, Id};
 
-use crate::{Failure, failure::all};
+use crate::{
+    Failure,
+    failure::all,
+    program::{optional_directories, program},
+};
 
 const SOLUTION: &str = "solution";
 
@@ -17,19 +17,17 @@ pub type References = BTreeMap<Id, Files>;
 
 pub fn references(exercise: &Path) -> Result<References, Failure> {
     let dir = exercise.join(SOLUTION);
-    let packs = match fs::symlink_metadata(&dir) {
-        Ok(metadata) if metadata.is_dir() => all(sorted_entries(&dir)?.iter().map(reference))?,
-        Ok(_) => return Err(Failure::invalid(&dir, "expected a directory")),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(error.into()),
-    };
+    let packs = optional_directories(&dir)?;
     if packs.is_empty() {
         return Err(Failure::invalid(
             &dir,
             "a code exercise needs a reference solution in solution/<pack>/",
         ));
     }
-    Ok(packs.into_iter().collect())
+    let read = all(packs
+        .into_iter()
+        .map(|(pack, dir)| Ok((pack, program(&dir)?))))?;
+    Ok(read.into_iter().collect())
 }
 
 /// Unit tests are written in one language, so only a reference in that pack can pass them
@@ -48,76 +46,6 @@ pub(crate) fn unit_references(
     .map(drop)
 }
 
-fn reference(entry: &fs::DirEntry) -> Result<(Id, Files), Failure> {
-    let dir = entry.path();
-    let pack = entry
-        .file_name()
-        .to_str()
-        .and_then(|name| name.parse::<Id>().ok());
-    match pack {
-        Some(pack) if entry.file_type()?.is_dir() => Ok((pack, pack_files(&dir)?)),
-        _ => Err(Failure::invalid(
-            &dir,
-            "expected a pack directory named [a-z0-9-]+",
-        )),
-    }
-}
-
-fn pack_files(pack: &Path) -> Result<Files, Failure> {
-    let paths = walk(pack)?;
-    // Checked before reading, so a huge tree is never loaded
-    if paths.len() > MAX_FILES {
-        return Err(Failure::invalid(pack, InvalidFiles::TooMany));
-    }
-    let files = all(paths.iter().map(|path| file(pack, path)))?;
-    let files = Files::try_from(files).map_err(|error| Failure::invalid(pack, error))?;
-    if files.is_blank() {
-        return Err(Failure::invalid(pack, "a reference holds no code"));
-    }
-    Ok(files)
-}
-
-fn walk(dir: &Path) -> Result<Vec<PathBuf>, Failure> {
-    let found = all(sorted_entries(dir)?.iter().map(|entry| {
-        let path = entry.path();
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            walk(&path)
-        } else if kind.is_file() {
-            Ok(vec![path])
-        } else {
-            Err(Failure::invalid(&path, "expected a regular file"))
-        }
-    }))?;
-    Ok(found.into_iter().flatten().collect())
-}
-
-fn file(pack: &Path, path: &Path) -> Result<File, Failure> {
-    let relative = path.strip_prefix(pack).map_err(io::Error::other)?;
-    let path_in_pack = relative
-        .to_str()
-        .ok_or_else(|| Failure::invalid(path, "not UTF-8"))?
-        .parse::<FilePath>()
-        .map_err(|error| Failure::invalid(path, error))?;
-    if fs::symlink_metadata(path)?.len() > MAX_SOURCE as u64 {
-        return Err(Failure::invalid(path, InvalidFiles::TooLarge));
-    }
-    let source = fs::read_to_string(path).map_err(|error| match error.kind() {
-        io::ErrorKind::InvalidData => Failure::invalid(path, "not UTF-8"),
-        _ => error.into(),
-    })?;
-    Ok(File {
-        path: path_in_pack,
-        source,
-    })
-}
-
-fn sorted_entries(dir: &Path) -> io::Result<Vec<fs::DirEntry>> {
-    let mut entries = fs::read_dir(dir)?.collect::<io::Result<Vec<_>>>()?;
-    entries.sort_by_key(fs::DirEntry::file_name);
-    Ok(entries)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,7 +53,8 @@ mod tests {
         fixtures::{assert_invalid, temp_dir},
         unit_suites,
     };
-    use std::fmt::Debug;
+    use contracts::{MAX_FILES, MAX_SOURCE};
+    use std::{fmt::Debug, fs, path::PathBuf};
 
     type Written<'a> = &'a [(&'a str, &'a [u8])];
 
@@ -234,6 +163,13 @@ mod tests {
     }
 
     #[test]
+    fn largest_file_accepted() {
+        let largest = vec![b'#'; MAX_SOURCE];
+        let files = &[("solution/python/main.py", largest.as_slice())];
+        references(&exercise_with("solution-largest", files)).unwrap();
+    }
+
+    #[test]
     fn oversized_file_refused() {
         let huge = vec![b'#'; MAX_SOURCE + 1];
         let files = &[("solution/python/main.py", huge.as_slice())];
@@ -265,6 +201,7 @@ mod tests {
             .map(|name| (name.as_str(), b"pass\n".as_slice()))
             .collect();
         assert_eq!(refused_files("solution-many", &files), ["solution/python"]);
+        references(&exercise_with("solution-most", &files[1..])).unwrap();
     }
 
     #[test]

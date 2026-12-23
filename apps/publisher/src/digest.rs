@@ -1,11 +1,13 @@
-//! What a proof is bound to: an exercise's manifest, assessment and references (ADR-0048)
+//! What a proof is bound to: an exercise's manifest, assessment, references and generators (ADR-0048)
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::{AssessmentDigest, release::hash_file, solution::References};
+use contracts::Files;
+
+use crate::{AssessmentDigest, Generator, Generators, References, release::hash_file};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContentDigest(#[serde(with = "hex")] [u8; 32]);
@@ -13,16 +15,29 @@ pub struct ContentDigest(#[serde(with = "hex")] [u8; 32]);
 pub(crate) fn content_digest(
     assessment: &AssessmentDigest,
     references: &References,
+    generators: &Generators,
 ) -> ContentDigest {
     let mut hasher = Sha256::new();
     hasher.update(assessment.as_bytes());
     for (pack, files) in references {
-        for file in files.iter() {
-            let path = Path::new(pack.as_str()).join(file.path.as_str());
-            hash_file(&mut hasher, &path, file.source.as_bytes());
-        }
+        hash_program(&mut hasher, Path::new(pack.as_str()), files);
+    }
+    for (name, Generator { pack, files }) in generators {
+        // Relative to `solution/`, so no reference has the same path
+        let dir = Path::new("../generators").join(name.as_str());
+        hash_program(&mut hasher, &dir.join(pack.as_str()), files);
     }
     ContentDigest(hasher.finalize().into())
+}
+
+fn hash_program(hasher: &mut Sha256, dir: &Path, files: &Files) {
+    for file in files.iter() {
+        hash_file(
+            hasher,
+            &dir.join(file.path.as_str()),
+            file.source.as_bytes(),
+        );
+    }
 }
 
 #[cfg(test)]
@@ -63,6 +78,23 @@ mod tests {
         assert!(changed("content-output", |sum| {
             fs::write(sum.join("assessment/hidden/big.out"), "4").unwrap();
         }));
+    }
+
+    #[test]
+    fn generator_changes_digest() {
+        let content = content_with_sum("content-generator");
+        fs::create_dir_all(content.join("activities")).unwrap();
+        let sum = content.join("exercises/sum");
+        let list = "[[case]]\nname = \"large\"\ngenerate = { by = \"big\", seed = 7 }\n";
+        fs::remove_dir_all(sum.join("assessment/hidden")).unwrap();
+        fs::create_dir_all(sum.join("assessment/hidden")).unwrap();
+        fs::write(sum.join("assessment/hidden/cases.toml"), list).unwrap();
+        fs::create_dir_all(sum.join("generators/big/python")).unwrap();
+        let program = sum.join("generators/big/python/main.py");
+        fs::write(&program, "print(1)\n").unwrap();
+        let before = digest(&content);
+        fs::write(&program, "print(2)\n").unwrap();
+        assert_ne!(before, digest(&content));
     }
 
     #[test]

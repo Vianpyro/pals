@@ -7,7 +7,10 @@ use crate::{
     Verdict, case_verdict, run_in_sandbox,
     sandbox::{Step, build_in_sandbox},
 };
-use content::{Compare, Visibility, assessment::Case};
+use content::{
+    Compare, Visibility,
+    assessment::{Case, Data},
+};
 use contracts::Files;
 
 pub(crate) const COMPILE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -25,7 +28,7 @@ pub enum Judged {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Cases<'a> {
-    pub list: &'a [(Visibility, Case)],
+    pub list: &'a [(Visibility, Case<Data>)],
     pub compare: Compare,
 }
 
@@ -60,8 +63,8 @@ pub async fn judge_cases(
             verdicts.push(Verdict::NotRun);
             continue;
         }
-        let outcome = run(name, position, pack, &submission, &case.input, timeout).await?;
-        let verdict = case_verdict(&outcome, &case.expected, cases.compare);
+        let outcome = run(name, position, pack, &submission, &case.data.input, timeout).await?;
+        let verdict = case_verdict(&outcome, &case.data.expected, cases.compare);
         if kind.reports(*visibility) {
             report(Reported::Case(CaseReport::new(position, verdict, &outcome))).await?;
         }
@@ -194,7 +197,13 @@ mod tests {
         let Family::Code(code) = read_manifest(&sum).unwrap().family;
         let cases = read_assessment(&sum, code.visible_cases)
             .unwrap()
-            .into_cases();
+            .into_cases()
+            .into_iter()
+            .map(|(visibility, case)| {
+                let case = case.resolve(|name| Err(format!("{name:?} is generated")));
+                (visibility, case.unwrap())
+            })
+            .collect::<Vec<_>>();
         let packs = read_packs(&root.join("packs/languages")).unwrap();
         let pack = &packs[&language.parse().unwrap()];
         let name = format!("judge-test-{name}");

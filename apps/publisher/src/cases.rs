@@ -1,4 +1,4 @@
-//! The visible cases of an exercise, published for the student to read (ADR-0008)
+//! The cases of an exercise, whose visible ones are published for the student to read (ADR-0008)
 
 use std::{collections::BTreeMap, io, path::Path};
 
@@ -13,28 +13,33 @@ use crate::Failure;
 // In the judge's order, so a case's index is its position in a run
 pub(crate) fn visible_cases(
     exercise: &Path,
-    code: &Code,
-    suites: &BTreeMap<Id, Suites>,
+    cases: Vec<(Visibility, Case)>,
 ) -> Result<Vec<VisibleCase>, Failure> {
     let dir = exercise.join("assessment").join(Visibility::Visible.dir());
-    visible(exercise, code, suites)?
+    cases
         .into_iter()
-        .map(|case| {
-            let name = case.name.as_str();
+        .filter(|(visibility, _)| *visibility == Visibility::Visible)
+        .map(|(_, case)| {
+            let Case { name, title, data } = case.resolve(|name| {
+                let message = format!("{}: a generated case: not yet supported", name.as_str());
+                Err(Failure::invalid(&dir.join("cases.toml"), message))
+            })?;
+            let name = name.as_str();
             Ok(VisibleCase {
-                title: case.title.map(String::from),
-                input: text(&dir.join(format!("{name}.in")), case.input)?,
-                expected: text(&dir.join(format!("{name}.out")), case.expected)?,
+                title: title.map(String::from),
+                input: text(&dir.join(format!("{name}.in")), data.input)?,
+                expected: text(&dir.join(format!("{name}.out")), data.expected)?,
             })
         })
         .collect()
 }
 
-fn visible(
+/// Every case, or none for an exercise of choices or unit tests
+pub(crate) fn cases(
     exercise: &Path,
     code: &Code,
     suites: &BTreeMap<Id, Suites>,
-) -> Result<Vec<Case>, Failure> {
+) -> Result<Vec<(Visibility, Case)>, Failure> {
     let assessment = exercise.join("assessment");
     if assessment.join("choice.toml").try_exists()? {
         return Ok(Vec::new());
@@ -42,12 +47,7 @@ fn visible(
     if !suites.is_empty() && !declares_cases(&assessment)? {
         return Ok(Vec::new());
     }
-    Ok(read_assessment(exercise, code.visible_cases)?
-        .into_cases()
-        .into_iter()
-        .filter(|(visibility, _)| *visibility == Visibility::Visible)
-        .map(|(_, case)| case)
-        .collect())
+    Ok(read_assessment(exercise, code.visible_cases)?.into_cases())
 }
 
 fn declares_cases(assessment: &Path) -> io::Result<bool> {
@@ -118,6 +118,26 @@ mod tests {
             json.unwrap(),
             r#"[{"title":"B","input":"3 5\n","expected":"8\n"},{"title":null,"input":"1 1\n","expected":"2\n"}]"#
         );
+    }
+
+    const GENERATED: &[u8] = b"[[case]]\nname = \"large\"\ngenerate = { by = \"big\", seed = 7 }\n";
+    const BIG: (&str, &[u8]) = ("generators/big/python/main.py", b"print(1)\n");
+
+    #[test]
+    fn generated_hidden_not_published() {
+        let files = &[GRADED, BIG, ("assessment/hidden/cases.toml", GENERATED)];
+        assert_eq!(published("cases-generated", files).unwrap(), "[]");
+    }
+
+    #[test]
+    fn generated_visible_unsupported() {
+        let files = &[GRADED, BIG, ("assessment/visible/cases.toml", GENERATED)];
+        let found = assert_invalid(published("cases-generated-visible", files));
+        let [found] = found.as_slice() else {
+            panic!("expected one diagnostic, got {found}");
+        };
+        assert!(found.file.ends_with("assessment/visible/cases.toml"));
+        assert_eq!(found.message, "large: a generated case: not yet supported");
     }
 
     #[test]
