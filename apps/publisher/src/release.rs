@@ -7,29 +7,28 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-use crate::{Admitted, Projection, Validated};
+use crate::{Admitted, Projection};
 
 pub fn publish(course: &Path, admitted: &Admitted) -> io::Result<PathBuf> {
-    let validated = admitted.validated();
-    let revision = revision(validated);
+    let revision = revision(admitted);
     let release = course.join("releases").join(&revision);
     if !release.try_exists()? {
-        write_release(&release, &validated.projection)?;
+        write_release(&release, &admitted.projection)?;
     }
     point_to(course, &revision)?;
     Ok(release)
 }
 
-fn revision(validated: &Validated) -> String {
+fn revision(admitted: &Admitted) -> String {
     let mut hasher = Sha256::new();
-    for (id, exercise) in &validated.exercises {
-        hash_file(
-            &mut hasher,
-            Path::new(id.as_str()),
-            exercise.assessment.as_bytes(),
-        );
+    for (id, exercise) in &admitted.exercises {
+        let id_path = Path::new(id.as_str());
+        hash_file(&mut hasher, id_path, exercise.assessment.as_bytes());
+        for (case, digest) in &admitted.generated[id] {
+            hash_file(&mut hasher, &id_path.join(case.as_str()), digest.as_bytes());
+        }
     }
-    for (path, bytes) in &validated.projection {
+    for (path, bytes) in &admitted.projection {
         hash_file(&mut hasher, path, bytes);
     }
     hex::encode(hasher.finalize())
@@ -71,10 +70,11 @@ fn point_to(course: &Path, revision: &str) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::{
-        Admitted,
+        Admitted, DataDigest,
         fixtures::{admitted, content_with_sum, temp_dir},
         validate,
     };
+    use ::content::assessment::Data;
 
     fn proven(name: &str, statement: &str, expected: &str) -> Admitted {
         let content = content_with_sum(name);
@@ -121,7 +121,7 @@ mod tests {
         let course = temp_dir("release-hidden");
         let wrong = proven("release-hidden-wrong", "# Somme", "4");
         let fixed = proven("release-hidden-fixed", "# Somme", "3");
-        assert_eq!(wrong.validated().projection, fixed.validated().projection);
+        assert_eq!(wrong.projection, fixed.projection);
         let old = publish(&course, &wrong).unwrap();
         let new = publish(&course, &fixed).unwrap();
         assert_ne!(old, new);
@@ -130,10 +130,28 @@ mod tests {
     }
 
     #[test]
+    fn generated_data_names_release() {
+        let content = content_with_sum("release-generated");
+        fs::create_dir_all(content.join("activities")).unwrap();
+        let revision_with = |input: &str| {
+            let digest = DataDigest::of(&Data {
+                input: input.into(),
+                expected: b"3".to_vec(),
+            });
+            let mut admitted = admitted(validate(&content).unwrap());
+            let cases = admitted.generated.get_mut(&"sum".parse().unwrap()).unwrap();
+            cases.insert("large".parse().unwrap(), digest);
+            revision(&admitted)
+        };
+        assert_eq!(revision_with("1 2"), revision_with("1 2"));
+        assert_ne!(revision_with("1 2"), revision_with("2 1"));
+    }
+
+    #[test]
     fn interrupted_run_leaves_nothing() {
         let course = temp_dir("release-interrupted");
         let content = proven("release-interrupted-tests", "# Somme", "3");
-        let release = course.join("releases").join(revision(content.validated()));
+        let release = course.join("releases").join(revision(&content));
         let staging = release.with_extension("staging");
         fs::create_dir_all(&staging).unwrap();
         fs::write(staging.join("stale"), "").unwrap();

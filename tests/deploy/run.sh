@@ -102,7 +102,7 @@ esac
 
 echo "Proving during an open graded sitting: refused, unless forced"
 # The kept proof would spare the next run from proving, so it goes
-docker exec pals-test-judge sh -c 'rm /var/lib/pals/proofs/log200/*/proof-*.json'
+docker exec pals-test-judge sh -c 'rm -r /var/lib/pals/proofs/log200/*/proof-*'
 release=$(docker exec pals-test-judge cat /srv/pals/courses/log200/current)
 psql_db() { docker exec pals-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 pals -c "$1"; }
 psql_db "INSERT INTO sittings (space, activity, release) VALUES ('log200-a26', 'sum', '$release')"

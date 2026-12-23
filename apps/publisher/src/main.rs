@@ -7,10 +7,11 @@ use std::{
     process::ExitCode,
 };
 
+use content::assessment::Generated;
 use publisher::{Failure, Proof};
 
 const USAGE: &str =
-    "usage: publisher validate <content> | publisher publish <content> <course> <proof>";
+    "usage: publisher validate <content> | publisher publish <content> <course> <proof> <visible>";
 
 enum Command {
     Validate {
@@ -20,6 +21,8 @@ enum Command {
         content: PathBuf,
         course: PathBuf,
         proof: PathBuf,
+        /// The generated data of the visible cases
+        visible: PathBuf,
     },
 }
 
@@ -33,6 +36,7 @@ impl Command {
                 content: args.next()?.into(),
                 course: args.next()?.into(),
                 proof: args.next()?.into(),
+                visible: args.next()?.into(),
             },
             _ => return None,
         };
@@ -51,7 +55,9 @@ fn main() -> ExitCode {
             content,
             course,
             proof,
-        } => publish(&content, &course, &proof).map(|release| println!("{}", release.display())),
+            visible,
+        } => publish(&content, &course, &proof, &visible)
+            .map(|release| println!("{}", release.display())),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -66,8 +72,13 @@ fn main() -> ExitCode {
     }
 }
 
-fn publish(content: &Path, course: &Path, proof: &Path) -> Result<PathBuf, Failure> {
+fn publish(
+    content: &Path,
+    course: &Path,
+    proof: &Path,
+    visible: &Path,
+) -> Result<PathBuf, Failure> {
     let validated = publisher::validate(content)?;
-    let admitted = Proof::read(proof)?.admit(validated)?;
+    let admitted = Proof::read(proof)?.admit(validated, &Generated::at(visible))?;
     Ok(publisher::publish(course, &admitted)?)
 }

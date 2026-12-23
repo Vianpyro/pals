@@ -1,6 +1,11 @@
 //! The references of validated content, each planned as a student's work in its pack (ADR-0048)
 
-use std::{collections::HashMap, fs, io, path::Path, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs, io,
+    path::Path,
+    time::Duration,
+};
 
 use content::{
     Compare, Diagnostic, Diagnostics, Family, Suites, Visibility,
@@ -56,7 +61,7 @@ pub async fn prove(
             Ok((id, PackDigest::of(&toml)))
         })
         .collect::<io::Result<HashMap<_, _>>>()?;
-    Ok(Proof::new(validated, |pack| digests[pack]))
+    Ok(Proof::new(validated, |pack| digests[pack], BTreeMap::new()))
 }
 
 fn plan<'a>(

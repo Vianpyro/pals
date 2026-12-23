@@ -19,7 +19,17 @@
     dest: "{{ content_release_dir }}"
     creates: "{{ content_release_dir }}/.unpacked"
 
-# Written after the archive is complete, so a run stopped while unpacking unpacks it again
+- name: Unpack the generated data of the release for {{ content_course.key }}
+  ansible.builtin.unarchive:
+    src: "{{ content_course.value.proof }}"
+    dest: "{{ content_release_dir }}"
+    include: [generated]
+    owner: root
+    group: pals-judge
+    mode: "u=rwX,g=rX,o="
+    creates: "{{ content_release_dir }}/.unpacked"
+
+# Written after both archives are complete, so a run stopped while unpacking unpacks them again
 - name: Mark the release as unpacked for {{ content_course.key }}
   ansible.builtin.copy:
     content: ""

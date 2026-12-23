@@ -2,6 +2,17 @@
 # shortcut: the publisher runs here, outside the gVisor sandbox ADR-0023 asks for, on content from
 # the course's own repository; move it to that sandbox when instructors push content directly.
 
+# The visible data only, so the publisher is never given a hidden test (ADR-0048, D56). Emptied
+# first, because the archive may have been proven again.
+- name: Extract the proof of {{ artifacts_course.key }}
+  ansible.builtin.shell: |
+    set -eu
+    rm -rf "{{ artifacts_proof }}"
+    mkdir -p "{{ artifacts_proof }}"
+    tar --extract --file "{{ pals_proofs[artifacts_course.key] }}" --directory "{{ artifacts_proof }}" proof.json generated/visible
+  changed_when: false
+  check_mode: false
+
 # Named by the hash of what it holds, so publishing the same content again writes nothing new.
 # Runs in check mode too, where drift.sh needs the name to find the release on the judges.
 # The publisher refuses content that the judge's proof does not cover as it is now (ADR-0048).
@@ -12,7 +23,8 @@
       - publish
       - "{{ artifacts_course.value.content }}"
       - "{{ artifacts_course.value.published }}"
-      - "{{ pals_proofs[artifacts_course.key] }}"
+      - "{{ artifacts_proof }}/proof.json"
+      - "{{ artifacts_proof }}/generated/visible"
   register: artifacts_released
   changed_when: false
   check_mode: false
@@ -23,4 +35,5 @@
       {{ artifacts_publications | default({}) | combine({artifacts_course.key: {
            'release': artifacts_released.stdout | basename,
            'archive': artifacts_course.value.archive,
+           'proof': pals_proofs[artifacts_course.key],
            'published': artifacts_course.value.published}}) }}

@@ -14,7 +14,7 @@
 
 - name: Find the proofs already made
   ansible.builtin.stat:
-    path: "{{ proof_file }}"
+    path: "{{ proof_archive }}"
   loop: "{{ pals_contents | dict2items }}"
   loop_control:
     loop_var: proof_course

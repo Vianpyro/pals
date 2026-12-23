@@ -72,10 +72,12 @@ for _ in $(seq 60); do
   sleep 1
 done
 
-mkdir -p "$work/content/log200" "$work/courses/log200"
-"$bin/judge" prove examples/content packs/languages "$work/proof.json"
-release=$("$bin/publisher" publish examples/content "$work/courses/log200" "$work/proof.json")
-ln -s "$PWD/examples/content" "$work/content/log200/$(basename "$release")"
+mkdir -p "$work/courses/log200"
+"$bin/judge" prove examples/content packs/languages "$work/proof"
+release=$("$bin/publisher" publish examples/content "$work/courses/log200" "$work/proof/proof.json" "$work/proof/generated/visible")
+content=$work/content/log200/$(basename "$release")
+mkdir -p "$content"
+ln -s "$PWD/examples/content/exercises" "$work/proof/generated" "$content"
 DATABASE_URL=$database "$bin/api" migrate
 DATABASE_URL=$database "$bin/api" create-offering log200-a26 log200 a26 "Structures de données et algorithmes" dev:teacher >/dev/null
 sql "INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL)"

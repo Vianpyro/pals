@@ -5,6 +5,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use content::assessment::Data;
 use contracts::Files;
 
 use crate::{AssessmentDigest, Generator, Generators, References, release::hash_file};
@@ -30,6 +31,23 @@ pub(crate) fn content_digest(
     ContentDigest(hasher.finalize().into())
 }
 
+/// The digest of a generated case's input and expected output
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataDigest(#[serde(with = "hex")] [u8; 32]);
+
+impl DataDigest {
+    pub fn of(data: &Data) -> Self {
+        let mut hasher = Sha256::new();
+        hash_file(&mut hasher, Path::new("in"), &data.input);
+        hash_file(&mut hasher, Path::new("out"), &data.expected);
+        Self(hasher.finalize().into())
+    }
+
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 fn hash_program(hasher: &mut Sha256, dir: &Path, files: &Files) {
     for file in files.iter() {
         hash_file(
@@ -44,7 +62,8 @@ fn hash_program(hasher: &mut Sha256, dir: &Path, files: &Files) {
 mod tests {
     use std::{fs, path::Path};
 
-    use crate::{ContentDigest, fixtures::content_with_sum, validate};
+    use super::*;
+    use crate::{fixtures::content_with_sum, validate};
 
     fn digest(content: &Path) -> ContentDigest {
         let validated = validate(content).unwrap();
@@ -95,6 +114,19 @@ mod tests {
         let before = digest(&content);
         fs::write(&program, "print(2)\n").unwrap();
         assert_ne!(before, digest(&content));
+    }
+
+    #[test]
+    fn data_digest_covers_both() {
+        let digest = |input: &str, expected: &str| {
+            DataDigest::of(&Data {
+                input: input.into(),
+                expected: expected.into(),
+            })
+        };
+        assert_eq!(digest("12", "3"), digest("12", "3"));
+        assert_ne!(digest("12", "3"), digest("1", "23"));
+        assert_ne!(digest("12", "3"), digest("3", "12"));
     }
 
     #[test]

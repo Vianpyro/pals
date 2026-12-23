@@ -36,7 +36,7 @@ fn judge(args: &[&str], content: &Path, proof: &Path) -> io::Result<Output> {
 #[test]
 fn prove_names_unwritten() {
     let content = unwritten("prove").unwrap();
-    let proof = content.with_extension("proof.json");
+    let proof = content.with_extension("proof");
     let output = judge(&["prove"], &content, &proof).unwrap();
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -48,14 +48,15 @@ fn prove_names_unwritten() {
 #[test]
 fn fix_writes_then_proves() {
     let content = unwritten("fix").unwrap();
-    let proof = content.with_extension("proof.json");
-    let _ = fs::remove_file(&proof);
+    let proof = content.with_extension("proof");
+    let _ = fs::remove_dir_all(&proof);
     let output = judge(&["prove", "--fix"], &content, &proof).unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     let out = content.join("exercises/sum/assessment/hidden/big.out");
     assert_eq!(fs::read_to_string(out).unwrap(), "3\n");
-    assert!(proof.is_file());
+    assert!(proof.join("proof.json").is_file());
+    assert!(proof.join("generated/visible").is_dir());
 }
 
 #[test]

@@ -1,19 +1,23 @@
 //! Everything that keeps content from being published, found in one pass (ADR-0048)
 
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use contracts::Id;
 
 use crate::{
     Exercise, Failure, Projection, activities, exercises,
     failure::{all, both},
-    projection, read_exercise,
+    read_exercise,
 };
 
 /// Content checked whole: only `validate` makes one, so only checked content is published
 #[derive(Debug)]
 pub struct Validated {
-    pub(crate) projection: Projection,
+    pub(crate) content: PathBuf,
+    pub(crate) activities: Projection,
     pub(crate) exercises: BTreeMap<Id, Exercise>,
 }
 
@@ -29,10 +33,10 @@ pub fn validate(content: &Path) -> Result<Validated, Failure> {
         .iter()
         .map(|(id, dir)| read_exercise(dir).map(|exercise| (id.clone(), exercise))));
     let (activities, exercises) = both(activities(content, &dirs), read)?;
-    let exercises = exercises.into_iter().collect();
     Ok(Validated {
-        projection: projection(content, activities, &exercises)?,
-        exercises,
+        content: content.to_path_buf(),
+        activities,
+        exercises: exercises.into_iter().collect(),
     })
 }
 

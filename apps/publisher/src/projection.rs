@@ -7,25 +7,17 @@ use std::{
 };
 
 use content::{CASES, PUBLIC_MANIFEST, PublicManifest, SUITES};
-use contracts::Id;
+use contracts::VisibleCase;
 
 use crate::Exercise;
 
 pub type Projection = BTreeMap<PathBuf, Vec<u8>>;
 
-pub(crate) fn projection(
+pub(crate) fn exercise_files(
     content: &Path,
-    activities: Projection,
-    exercises: &BTreeMap<Id, Exercise>,
+    exercise: &Exercise,
+    cases: &[VisibleCase],
 ) -> io::Result<Projection> {
-    let mut files = activities;
-    for exercise in exercises.values() {
-        files.extend(exercise_files(content, exercise)?);
-    }
-    Ok(files)
-}
-
-fn exercise_files(content: &Path, exercise: &Exercise) -> io::Result<Projection> {
     let dir = exercise
         .dir
         .strip_prefix(content)
@@ -38,7 +30,7 @@ fn exercise_files(content: &Path, exercise: &Exercise) -> io::Result<Projection>
     let mut files = Projection::from([
         (statement.to_path_buf(), fs::read(&exercise.statement)?),
         (dir.join(PUBLIC_MANIFEST), serde_json::to_vec(&manifest)?),
-        (dir.join(CASES), serde_json::to_vec(&exercise.visible)?),
+        (dir.join(CASES), serde_json::to_vec(cases)?),
     ]);
     if !exercise.suites.is_empty() {
         files.insert(dir.join(SUITES), serde_json::to_vec(&exercise.suites)?);
@@ -51,13 +43,13 @@ mod tests {
     use super::*;
     use crate::{
         Failure,
-        fixtures::{assert_invalid, content_with_sum, temp_dir},
+        fixtures::{admitted, assert_invalid, content_with_sum, temp_dir},
         validate,
     };
     use content::MANIFEST;
 
     fn projected(content: &Path) -> Result<Projection, Failure> {
-        validate(content).map(|validated| validated.projection)
+        validate(content).map(|validated| admitted(validated).projection)
     }
 
     fn example_content() -> &'static Path {

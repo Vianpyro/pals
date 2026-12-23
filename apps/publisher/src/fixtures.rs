@@ -1,6 +1,10 @@
-use std::{fmt, fs, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fmt, fs,
+    path::{Path, PathBuf},
+};
 
-use content::{Diagnostics, MANIFEST};
+use content::{Diagnostics, MANIFEST, assessment::Generated};
 
 use crate::{Admitted, Failure, PackDigest, Proof, Validated};
 
@@ -27,9 +31,30 @@ pub(crate) fn content_with_sum(name: &str) -> PathBuf {
     content
 }
 
+/// `sum`, whose graded visible case `large` is generated
+pub(crate) fn content_with_generated(name: &str) -> PathBuf {
+    let content = content_with_sum(name);
+    let sum = content.join("exercises/sum");
+    let manifest = "title = \"Somme\"\n[code]\nvisible_cases = \"graded\"\n";
+    let list =
+        "[[case]]\nname = \"large\"\ntitle = \"Grand\"\ngenerate = { by = \"big\", seed = 7 }\n";
+    for (path, text) in [
+        (MANIFEST, manifest),
+        ("assessment/visible/cases.toml", list),
+        ("generators/big/python/main.py", "print(1)\n"),
+    ] {
+        let file = sum.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+    fs::create_dir_all(content.join("activities")).unwrap();
+    content
+}
+
 pub(crate) fn admitted(validated: Validated) -> Admitted {
-    let proof = Proof::new(&validated, |_| PackDigest::of(b"pack"));
-    proof.admit(validated).unwrap()
+    let proof = Proof::new(&validated, |_| PackDigest::of(b"pack"), BTreeMap::new());
+    let nothing = Generated::at(Path::new("nothing-generated"));
+    proof.admit(validated, &nothing).unwrap()
 }
 
 #[track_caller]

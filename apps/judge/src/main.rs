@@ -5,7 +5,7 @@ use std::{
     env,
     error::Error,
     ffi::OsString,
-    fs, future, io, iter,
+    future, io, iter,
     path::{Path, PathBuf},
     pin::pin,
     process::ExitCode,
@@ -16,14 +16,14 @@ use std::{
 use content::{
     Compare, Diagnostics, Family, Release, Schedule, Suite, Suites, Visibility, VisibleCases,
     activity_exercise,
-    assessment::{Case, Data, read_assessment},
+    assessment::{Case, Data, Generated, read_assessment},
     published_suites, read_manifest,
 };
 use contracts::{Access, Files, Id, Work};
 use judge::{
-    CaseReport, Cases, ChoiceKey, Claim, Job, JobKind, Judged, Pack, Reported, Runs, TestReport,
-    TestResult, Tested, Tests, Unjudgeable, Verdict, claim, enqueue_finals, fail, finish,
-    finish_choice, finish_tests, fix, grade, judge_cases, judge_tests, leased, prove,
+    Artifact, CaseReport, Cases, ChoiceKey, Claim, Job, JobKind, Judged, Pack, Reported, Runs,
+    TestReport, TestResult, Tested, Tests, Unjudgeable, Verdict, claim, enqueue_finals, fail,
+    finish, finish_choice, finish_tests, fix, grade, judge_cases, judge_tests, leased, prove,
     read_choice_key, read_packs, read_schedule, read_sittings, report_build, report_case,
     report_test,
 };
@@ -108,17 +108,11 @@ fn refused(proved: Result<(), Failure>) -> Option<String> {
     }
 }
 
-// Written whole or not at all, so a failed proof leaves no proof
 async fn write_proof(paths: &Paths) -> Result<(), Failure> {
+    let artifact = Artifact::create(&paths.proof)?;
     let validated = publisher::validate(&paths.content)?;
-    let proven = prove(&validated, &read_packs(&paths.packs)?, &paths.packs).await?;
-    let staging = paths.proof.with_extension("staging");
-    fs::write(
-        &staging,
-        serde_json::to_vec(&proven).map_err(io::Error::from)?,
-    )?;
-    fs::rename(staging, &paths.proof)?;
-    Ok(())
+    let proof = prove(&validated, &read_packs(&paths.packs)?, &paths.packs).await?;
+    Ok(artifact.finish(&proof)?)
 }
 
 async fn fix_then_prove(paths: &Paths) -> Result<(), Failure> {
@@ -358,7 +352,7 @@ fn prepare<'p, 'w>(
         )
     })?;
 
-    let Family::Code(code) = read_manifest(&exercise.authored)?.family;
+    let Family::Code(code) = read_manifest(&exercise.authored())?.family;
     let suites = published_suites(&exercise.released)?.remove(language_pack);
     let plan = match pack.runs(suites, files) {
         Ok(Runs::Tests(suites)) => {
@@ -376,7 +370,7 @@ fn prepare<'p, 'w>(
             }
         }
         Ok(Runs::Cases) => Plan::Cases {
-            cases: stdio_cases(&exercise.authored, code.visible_cases, kind)?,
+            cases: stdio_cases(exercise, code.visible_cases, kind)?,
             compare: code.compare,
         },
         Err(Unjudgeable::NoUnitRunner) => {
@@ -401,21 +395,17 @@ fn prepare<'p, 'w>(
 }
 
 fn stdio_cases(
-    exercise: &Path,
+    exercise: &Exercise,
     mode: VisibleCases,
     kind: JobKind,
 ) -> io::Result<Vec<(Visibility, Case<Data>)>> {
-    let cases = read_assessment(exercise, mode)?
+    let cases = read_assessment(&exercise.authored(), mode)?
         .into_cases()
         .into_iter()
         .filter(|(visibility, _)| kind.runs(*visibility))
         .map(|(visibility, case)| {
-            let case = case.resolve(|name| {
-                Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    format!("{}: a generated case", name.as_str()),
-                ))
-            })?;
+            let generated = Generated::within(&exercise.content, visibility);
+            let case = case.resolve(|name| generated.read(&exercise.id, name))?;
             Ok((visibility, case))
         })
         .collect::<io::Result<Vec<_>>>()?;
@@ -442,13 +432,19 @@ fn choice_score(key: &ChoiceKey, work: &Work) -> io::Result<u8> {
 /// An exercise open to the job, as published and as authored in the same release
 #[derive(Debug)]
 struct Exercise {
+    id: Id,
     released: PathBuf,
-    authored: PathBuf,
+    /// The content of the release, with what `judge prove` generated for it
+    content: PathBuf,
 }
 
 impl Exercise {
+    fn authored(&self) -> PathBuf {
+        self.content.join("exercises").join(self.id.as_str())
+    }
+
     fn assessment(&self) -> PathBuf {
-        self.authored.join("assessment")
+        self.authored().join("assessment")
     }
 }
 
@@ -477,12 +473,11 @@ fn exercise(
     )?;
 
     Ok(Exercise {
+        id: exercise,
         released,
-        authored: content
+        content: content
             .join(course.as_str())
-            .join(release.revision().as_str())
-            .join("exercises")
-            .join(exercise.as_str()),
+            .join(release.revision().as_str()),
     })
 }
 
@@ -1001,7 +996,7 @@ mod tests {
     }
 
     #[test]
-    fn generated_case_unsupported() {
+    fn generated_case_reads_its_data() {
         let (content, courses) = log200("generated-case");
         let sum = content.join("log200/abc123/exercises/sum");
         let hidden = sum.join("assessment/hidden");
@@ -1012,7 +1007,17 @@ mod tests {
         fs::create_dir_all(sum.join("generators/big")).unwrap();
         let job = job("python", "sum", "");
         let result = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
-        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::Unsupported);
+        assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::NotFound);
+
+        let data = content.join("log200/abc123/generated/hidden/sum");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("large.in"), "1 2").unwrap();
+        fs::write(data.join("large.out"), "3").unwrap();
+        let plan = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
+        let cases = cases(plan.unwrap());
+        assert_eq!(cases[0].0, Visibility::Hidden);
+        assert_eq!(cases[0].1.data.input, b"1 2");
+        assert_eq!(cases[0].1.data.expected, b"3");
     }
 
     #[test]
@@ -1080,10 +1085,10 @@ mod tests {
     #[ignore = "needs Docker with runsc"]
     async fn reference_passes_sum() {
         let sum = "import sys; print(sum(map(int, sys.stdin.read().split())))";
-        let example = examples().join("exercises/sum");
         let exercise = Exercise {
-            authored: example.clone(),
-            released: example,
+            id: "sum".parse().unwrap(),
+            released: examples().join("exercises/sum"),
+            content: examples().to_path_buf(),
         };
         assert_eq!(verdicts(1, &exercise, sum).await, [Verdict::Passed; 5]);
     }

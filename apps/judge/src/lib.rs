@@ -1,5 +1,6 @@
 //! Judging of a submission in a gVisor sandbox (ADR-0002, ADR-0018)
 
+mod artifact;
 mod choice;
 mod errors;
 #[cfg(test)]
@@ -21,6 +22,7 @@ mod suite;
 mod unit;
 mod verdict;
 
+pub use artifact::Artifact;
 pub use choice::{AnswerError, ChoiceKey, Selection, grade, read_choice_key};
 pub use judging::{Cases, Judged, judge_cases};
 pub use kind::JobKind;

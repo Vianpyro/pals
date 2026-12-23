@@ -1,5 +1,6 @@
 //! The cases of a code exercise, as its `assessment/` declares them (ADR-0033, ADR-0048)
 
+mod generated;
 mod list;
 mod recipe;
 
@@ -17,6 +18,7 @@ use crate::{
     diagnostics::{Diagnostic, Diagnostics},
     title::Title,
 };
+pub use generated::Generated;
 use list::{CaseList, Listed, misplaced};
 pub use recipe::{Args, Recipe};
 

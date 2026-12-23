@@ -1,4 +1,6 @@
 ---
 proof_dir: "{{ pals_proofs_dir }}/{{ proof_course.key }}/{{ proof_course.value.tree }}"
-proof_file: "{{ proof_dir }}/proof-{{ proof_packs.stdout }}.json"
-proof_fetched: "{{ pals_artifacts }}/proofs/{{ proof_course.key }}-{{ proof_course.value.tree }}-{{ proof_packs.stdout }}.json"
+# What judge prove writes, proof.json and the generated data, then the same as one archive
+proof_result: "{{ proof_dir }}/proof-{{ proof_packs.stdout }}"
+proof_archive: "{{ proof_result }}.tar"
+proof_fetched: "{{ pals_artifacts }}/proofs/{{ proof_course.key }}-{{ proof_course.value.tree }}-{{ proof_packs.stdout }}.tar"

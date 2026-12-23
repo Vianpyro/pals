@@ -97,7 +97,7 @@ jobs:
       # no network. A failure names the case's file, the pack and the verdict, never a case's content.
       - name: Prove
         run: |
-          "$RUNNER_TEMP/judge" prove "$PWD/content" "$RUNNER_TEMP/packs" "$RUNNER_TEMP/proof.json"
+          "$RUNNER_TEMP/judge" prove "$PWD/content" "$RUNNER_TEMP/packs" "$RUNNER_TEMP/proof"
 
       - name: Publish
         run: |
@@ -105,7 +105,7 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" --memory 512m --pids-limit 64 \
             -v "$RUNNER_TEMP/publisher:/publisher:ro" -v "$PWD/content:/content:ro" -v "$RUNNER_TEMP/out:/out" \
-            -v "$RUNNER_TEMP/proof.json:/proof.json:ro" \
-            debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc /publisher publish /content /out /proof.json
+            -v "$RUNNER_TEMP/proof/proof.json:/proof.json:ro" -v "$RUNNER_TEMP/proof/generated/visible:/visible:ro" \
+            debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc /publisher publish /content /out /proof.json /visible
           echo "### Published" >> "$GITHUB_STEP_SUMMARY"
           (cd "$RUNNER_TEMP/out" && find . -type f | sort) >> "$GITHUB_STEP_SUMMARY"

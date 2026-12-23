@@ -6,6 +6,7 @@ artifacts_checkout: "{{ pals_artifacts }}/content/{{ artifacts_course.id }}"
 artifacts_archive: "{{ pals_artifacts }}/archives/{{ artifacts_course.id }}-{{ artifacts_tree.stdout }}.tar.gz"
 artifacts_root: "{{ artifacts_course.path | default('') }}"
 artifacts_published: "{{ pals_artifacts }}/courses/{{ artifacts_course.id }}"
+artifacts_proof: "{{ pals_artifacts }}/proofs/{{ artifacts_course.key }}"
 # The page goes without its assets, which a release adds to rather than replaces (ADR-0024)
 artifacts_bundles:
   assets: { image: web, path: srv/web/assets }

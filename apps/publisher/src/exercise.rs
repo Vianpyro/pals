@@ -6,11 +6,11 @@ use std::{
 };
 
 use content::{Family, Manifest, Suites, read_manifest};
-use contracts::{Files, Id, VisibleCase};
+use contracts::{Files, Id};
 
 use crate::{
     AssessmentDigest, ContentDigest, Failure, assessment_digest,
-    cases::{cases, visible_cases},
+    cases::{Visible, cases, visible_cases},
     digest::content_digest,
     failure::both,
     generators::{all_used, generators},
@@ -25,7 +25,7 @@ pub struct Exercise {
     pub(crate) statement: PathBuf,
     pub(crate) manifest: Manifest,
     pub(crate) suites: BTreeMap<Id, Suites>,
-    pub(crate) visible: Vec<VisibleCase>,
+    pub(crate) visible: Vec<Visible>,
     pub(crate) assessment: AssessmentDigest,
     references: References,
     digest: ContentDigest,

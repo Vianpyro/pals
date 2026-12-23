@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     process::{Command, Output},
@@ -24,11 +25,22 @@ fn prints_release_dir() {
     let course = std::env::temp_dir().join("publisher-cli-test");
     let _ = fs::remove_dir_all(&course);
     let validated = publisher::validate(&examples()).unwrap();
-    let proof = publisher::Proof::new(&validated, |_| publisher::PackDigest::of(b"pack"));
+    let proof = publisher::Proof::new(
+        &validated,
+        |_| publisher::PackDigest::of(b"pack"),
+        BTreeMap::new(),
+    );
     let proof_file = course.with_extension("proof.json");
     fs::write(&proof_file, serde_json::to_vec(&proof).unwrap()).unwrap();
 
-    let output = publisher(&[Path::new("publish"), &examples(), &course, &proof_file]).unwrap();
+    let output = publisher(&[
+        Path::new("publish"),
+        &examples(),
+        &course,
+        &proof_file,
+        &course,
+    ])
+    .unwrap();
 
     assert!(output.status.success(), "{}", text(&output.stderr));
     let stdout = text(&output.stdout);
@@ -43,7 +55,7 @@ fn publish_needs_proof() {
     let _ = fs::remove_dir_all(&course);
     let proof = course.join("proof.json");
 
-    let output = publisher(&[Path::new("publish"), &examples(), &course, &proof]).unwrap();
+    let output = publisher(&[Path::new("publish"), &examples(), &course, &proof, &course]).unwrap();
 
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(text(&output.stdout), "");
@@ -90,6 +102,12 @@ fn unknown_command_shows_usage() {
         &[Path::new("validate"), &examples(), Path::new("extra")],
         &[Path::new("publish"), &examples()],
         &[Path::new("publish"), &examples(), Path::new("course")],
+        &[
+            Path::new("publish"),
+            &examples(),
+            Path::new("course"),
+            Path::new("proof.json"),
+        ],
     ] {
         let output = publisher(args).unwrap();
         assert_eq!(output.status.code(), Some(2));

@@ -33,15 +33,28 @@
 # Written whole or not at all by the judge, so a failed proof leaves none to reuse
 - name: Prove the reference solutions of {{ proof_course.key }}
   ansible.builtin.command:
-    argv: ["{{ pals_bin }}/judge", prove, "{{ proof_dir }}/content", "{{ pals_packs_dir }}", "{{ proof_file }}"]
-    creates: "{{ proof_file }}"
+    argv: ["{{ pals_bin }}/judge", prove, "{{ proof_dir }}/content", "{{ pals_packs_dir }}", "{{ proof_result }}"]
+    creates: "{{ proof_result }}"
+  become: true
+  become_user: pals-judge
+  check_mode: false
+
+# The generated data hold hidden tests, so the archive is the judge's user's only, like the content
+- name: Archive the proof of {{ proof_course.key }}
+  ansible.builtin.shell: |
+    set -eu
+    umask 077
+    tar --create --file "{{ proof_archive }}.partial" --directory "{{ proof_result }}" proof.json generated
+    mv "{{ proof_archive }}.partial" "{{ proof_archive }}"
+  args:
+    creates: "{{ proof_archive }}"
   become: true
   become_user: pals-judge
   check_mode: false
 
 - name: Bring back to the operator's machine the proof of {{ proof_course.key }}
   ansible.builtin.fetch:
-    src: "{{ proof_file }}"
+    src: "{{ proof_archive }}"
     dest: "{{ proof_fetched }}"
     flat: true
   check_mode: false
