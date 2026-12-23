@@ -70,6 +70,7 @@
   [#adr("0058", body: "0058")], [Teaching-team workflows], [Proposed, deferred],
   [#adr("0059", body: "0059")], [Case disclosure and verdict forms], [Proposed, deferred],
   [#adr("0060", body: "0060")], [Test-first exercises], [Proposed, deferred],
+  [#adr("0061", body: "0061")], [Judging outages], [Proposed],
 )
 
 The graphs below show the relations declared in the status of each ADR. A solid arrow refines, a thick arrow supersedes, and a dotted arrow applies, extends or feeds the ADR it points to. ADRs without a declared relation are not shown. A single graph would exceed the diagram renderer's layout ceiling, so each graph holds the relations declared by a range of ADRs, and a new ADR goes into the last one until it reaches that ceiling.
@@ -294,13 +295,18 @@ The graphs below show the relations declared in the status of each ADR. A solid 
 #mermaid(
   "
   flowchart LR
+    A0001[0001 Queue in PostgreSQL]
     A0007[0007 Performance measurement]
+    A0011[0011 UI internationalization]
     A0032[0032 Find and fix]
     A0033[0033 Independent test cases]
     A0040[0040 Precheck and check]
     A0048[0048 Exercise format]
+    A0049[0049 Spaces and capabilities]
+    A0055[0055 Design system]
     A0059[0059 Case disclosure and verdicts]
     A0060[0060 Test-first exercises]
+    A0061[0061 Judging outages]
 
     A0059 --> A0007
     A0059 --> A0033
@@ -309,6 +315,10 @@ The graphs below show the relations declared in the status of each ADR. A solid 
     A0060 -.->|extends| A0032
     A0060 -.->|extends| A0048
     A0060 --> A0040
+    A0061 --> A0001
+    A0061 -.->|applies| A0011
+    A0061 -.->|applies| A0049
+    A0061 -.->|applies| A0055
   ",
   document-context: true,
   width: 100%,
@@ -376,3 +386,4 @@ The graphs below show the relations declared in the status of each ADR. A solid 
 #include "0058-teaching-workflows.typ"
 #include "0059-case-disclosure-and-verdicts.typ"
 #include "0060-test-first-exercises.typ"
+#include "0061-judging-outages.typ"
