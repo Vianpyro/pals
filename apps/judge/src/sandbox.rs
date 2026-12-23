@@ -164,7 +164,7 @@ pub(crate) async fn run_suite_in_sandbox(
     let mut docker = container(name, pack, submission, Stage::Run);
     docker.args(command);
     alone(async {
-        let sandbox = Sandbox::start(name, docker).await?;
+        let sandbox = Sandbox::start(name, docker, START_TIMEOUT).await?;
         let end = follow(sandbox, nonce, timeout, &mut read).await;
         remove(name).await?;
         end
@@ -180,7 +180,23 @@ struct Sandbox {
 }
 
 impl Sandbox {
-    async fn start(name: &str, mut docker: Command) -> io::Result<Self> {
+    /// A start that hangs is tried once more: gVisor does so once in a while, and no program has run yet
+    async fn start(name: &str, mut docker: Command, limit: Duration) -> io::Result<Self> {
+        if let Some(sandbox) = Self::attempt(name, &mut docker, limit).await? {
+            return Ok(sandbox);
+        }
+        eprintln!("judge: {name}: the sandbox hung while starting, trying once more");
+        Self::attempt(name, &mut docker, limit)
+            .await?
+            .ok_or_else(|| never_started(name))
+    }
+
+    /// `None` when the sandbox is not ready within `limit`
+    async fn attempt(
+        name: &str,
+        docker: &mut Command,
+        limit: Duration,
+    ) -> io::Result<Option<Self>> {
         remove(name).await?;
         let mut child = docker
             .stdin(Stdio::piped())
@@ -192,19 +208,25 @@ impl Sandbox {
         let mut output = BufReader::new(child.stdout.take().ok_or_else(not_piped)?);
 
         let mut line = Vec::new();
-        let said = time::timeout(START_TIMEOUT, output.read_until(b'\n', &mut line)).await;
-        if said.is_err() || line != READY {
+        let said = time::timeout(limit, output.read_until(b'\n', &mut line)).await;
+        if said.is_err() {
             remove(name).await?;
-            return Err(io::Error::other(format!(
-                "{name}: the sandbox never started"
-            )));
+            return Ok(None);
         }
-        Ok(Self {
+        if line != READY {
+            remove(name).await?;
+            return Err(never_started(name));
+        }
+        Ok(Some(Self {
             child,
             stdin,
             output,
-        })
+        }))
     }
+}
+
+fn never_started(name: &str) -> io::Error {
+    io::Error::other(format!("{name}: the sandbox never started"))
 }
 
 /// The judge's signal, then the program's whole input
@@ -276,7 +298,7 @@ async fn sandboxed(
             mut child,
             stdin,
             mut output,
-        } = Sandbox::start(name, docker).await?;
+        } = Sandbox::start(name, docker, START_TIMEOUT).await?;
         let finished = time::timeout(timeout, async {
             let read = async {
                 let mut kept = Vec::new();
@@ -603,6 +625,55 @@ mod tests {
         );
     }
 
+    // How the start went, and how many times the container ran `code`, which reads that count in `n`
+    async fn start(name: &str, code: &str) -> (io::Result<Sandbox>, usize) {
+        let count = "import sys, time\n\
+                     open('starts', 'a').write('1\\n')\n\
+                     n = len(open('starts').readlines())\n";
+        let pack = python_pack();
+        let name = test_container(name);
+        let submission =
+            Submission::write(&name, &entry(&pack, &format!("{count}{code}"))).unwrap();
+        let mut docker = Command::new("docker");
+        docker
+            .args(["run", "--interactive", "--name", &name, "--mount"])
+            .arg(format!(
+                "type=bind,src={},dst={MOUNT}",
+                submission.dir().display()
+            ))
+            .args(["--workdir", MOUNT, &pack.image])
+            .args(&pack.stdio().run);
+        let started = Sandbox::start(&name, docker, Duration::from_secs(10)).await;
+        remove(&name).await.unwrap();
+        let starts = fs::read_to_string(submission.dir().join("starts")).unwrap();
+        (started, starts.lines().count())
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn hung_start_is_retried() {
+        let code = "if n == 1: time.sleep(60)\nprint('ready', flush=True)\ntime.sleep(60)";
+        let (started, starts) = start("hung-once", code).await;
+        assert!(started.is_ok());
+        assert_eq!(starts, 2);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn second_hang_is_an_error() {
+        let (started, starts) = start("hung-twice", "time.sleep(60)").await;
+        assert!(started.is_err());
+        assert_eq!(starts, 2);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker with runsc"]
+    async fn refused_start_is_final() {
+        let (started, starts) = start("refused", "sys.exit(125)").await;
+        assert!(started.is_err());
+        assert_eq!(starts, 1);
+    }
+
     #[tokio::test]
     #[ignore = "needs Docker with runsc"]
     async fn start_is_not_timed() {
@@ -638,7 +709,7 @@ mod tests {
         let submission = Submission::write(&name, &entry(&pack, "print(1)")).unwrap();
         let mut docker = container(&name, &pack, &submission, Stage::Run);
         docker.args(&pack.stdio().run);
-        let mut sandbox = Sandbox::start(&name, docker).await.unwrap();
+        let mut sandbox = Sandbox::start(&name, docker, START_TIMEOUT).await.unwrap();
         let mut early = [0];
         let read = time::timeout(Duration::from_secs(1), sandbox.output.read(&mut early));
         assert!(read.await.is_err(), "the program started on its own");
