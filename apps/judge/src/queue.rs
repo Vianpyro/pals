@@ -337,7 +337,7 @@ impl Finals<'_> {
 
     fn skip(&self, error: &io::Error) -> i32 {
         if error.kind() != io::ErrorKind::NotFound {
-            eprint!("judge: finals of {}: {error}", self.activity);
+            eprintln!("judge: finals of {}: {error}", self.activity);
         }
         0
     }
@@ -1509,6 +1509,18 @@ mod tests {
     async fn unknown_activity_no_final(pool: PgPool) {
         closed_draft_in(&pool, "ghost").await;
         assert_eq!(enqueue_finals_as_judge(&pool).await, 0);
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn unpublished_course_no_final(pool: PgPool) {
+        closed_draft_in(&pool, "sum").await;
+        let mut transaction = begin_as(&pool, AS_JUDGE).await;
+        let courses = courses().join("unpublished");
+        assert_eq!(enqueue_finals(&mut transaction, &courses).await.unwrap(), 0);
     }
 
     #[sqlx::test(
