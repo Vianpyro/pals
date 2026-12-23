@@ -104,4 +104,14 @@ mod tests {
         std::os::unix::fs::symlink(course.join("current"), &link).unwrap();
         assert_eq!(names(&listed(&course).unwrap()), ["sum"]);
     }
+
+    #[test]
+    fn unreadable_release_is_an_error() {
+        let course = temp_dir("catalog-unreadable");
+        fs::write(course.join("current"), "abc123").unwrap();
+        fs::create_dir(course.join("releases")).unwrap();
+        fs::write(course.join("releases/abc123"), "").unwrap();
+        let error = listed(&course).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotADirectory);
+    }
 }

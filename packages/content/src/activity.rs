@@ -576,12 +576,13 @@ mod tests {
     fn choice_solves_at_full_score() {
         let text = format!("scale = [0, 50, 90, 100]\n{VALID}");
         let activity = read("activity-choice-grade", &text).unwrap();
-        let grade = graded(&activity, |exercise| match exercise.as_str() {
-            "c" => Final::Scored(100),
-            "d" => Final::Scored(99),
-            _ => Final::Missing,
-        });
-        assert_eq!(grade, Grade::Graded(50.0));
+        for (score, grade) in [(100, 50.0), (99, 0.0)] {
+            let graded = graded(&activity, |exercise| match exercise.as_str() {
+                "c" => Final::Scored(score),
+                _ => Final::Missing,
+            });
+            assert_eq!(graded, Grade::Graded(grade), "{score}");
+        }
     }
 
     #[test]
@@ -646,5 +647,16 @@ mod tests {
     fn exercises_cover_every_pool() {
         let activity = read("activity-exercises", VALID).unwrap();
         assert_eq!(names(activity.exercises().collect()), ["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn owner_is_group_or_student() {
+        let group = id("01");
+        assert_eq!(Sitting::Space.owner(), (None, None));
+        assert_eq!(Sitting::Group(&group).owner(), (Some(&group), None));
+        assert_eq!(
+            Sitting::Student(student(1)).owner(),
+            (None, Some(student(1)))
+        );
     }
 }

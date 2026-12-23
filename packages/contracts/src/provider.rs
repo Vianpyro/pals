@@ -177,4 +177,10 @@ mod tests {
         let error = serde_json::from_str::<ProviderSlug>(r#""ETS""#).unwrap_err();
         assert!(error.to_string().contains("invalid provider"), "{error}");
     }
+
+    #[test]
+    fn label_refusal_quotes_value() {
+        let error = " padded".parse::<ProviderLabel>().unwrap_err();
+        assert!(error.to_string().contains("\" padded\""), "{error}");
+    }
 }

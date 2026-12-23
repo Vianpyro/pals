@@ -147,4 +147,11 @@ mod tests {
         let found = assert_invalid(digest(&content));
         assert_eq!(found.as_slice()[0].file, link);
     }
+
+    #[test]
+    fn unreadable_exercise_is_io() {
+        let content = content_with_sum("digest-unreadable");
+        let file = content.join("exercises/sum/statement.md");
+        std::assert_matches!(assessment_digest(&file), Err(Failure::Io(_)));
+    }
 }

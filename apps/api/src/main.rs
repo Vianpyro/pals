@@ -3257,4 +3257,28 @@ mod tests {
             )
         );
     }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn purge_starts_at_once(pool: PgPool) {
+        fixtures::token(&pool, "etudiant1").await;
+        sqlx::query("UPDATE sessions SET opened_at = now() - interval '13 hours', expires_at = now() - interval '1 hour'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let purging = tokio::spawn(purge(pool.clone(), None));
+        let emptied = async {
+            while sqlx::query_scalar::<_, i64>("SELECT count(*) FROM sessions")
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                > 0
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let outcome = tokio::time::timeout(Duration::from_secs(5), emptied).await;
+        purging.abort();
+        assert!(outcome.is_ok(), "the expired session is still there");
+    }
 }

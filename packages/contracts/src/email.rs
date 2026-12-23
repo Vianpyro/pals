@@ -69,4 +69,10 @@ mod tests {
             assert_eq!(value.parse::<Email>(), Err(InvalidEmail), "{value:?}");
         }
     }
+
+    #[test]
+    fn refusal_says_what_is_expected() {
+        let error = "not an address".parse::<Email>().unwrap_err();
+        assert!(error.to_string().contains("local@domain"), "{error}");
+    }
 }

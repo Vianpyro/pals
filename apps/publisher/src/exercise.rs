@@ -84,3 +84,29 @@ pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {
         references,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::content_with_sum;
+    use std::fs;
+
+    #[test]
+    fn exercise_keeps_its_suites() {
+        let sum = content_with_sum("exercise-suites").join("exercises/sum");
+        for (path, text) in [
+            (
+                "assessment/c/visible/test_sum.c",
+                "void test_sum(void) {}\n",
+            ),
+            ("solution/c/main.c", "int sum;\n"),
+        ] {
+            let file = sum.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        let exercise = read_exercise(&sum).unwrap();
+        let packs: Vec<_> = exercise.suites().keys().map(Id::as_str).collect();
+        assert_eq!(packs, ["c"]);
+    }
+}

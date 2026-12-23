@@ -1,0 +1,2 @@
+# Only cargo fuzz compiles it, so no test can catch a mutant there
+exclude_globs = ["apps/judge/src/fuzzing.rs"]

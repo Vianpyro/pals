@@ -165,4 +165,9 @@ mod tests {
     fn last_revision_has_no_next() {
         assert!(!replayed(&write(u32::MAX, ""), &draft(0, "")));
     }
+
+    #[test]
+    fn impossible_revision_is_our_fault() {
+        assert_eq!(super::revision(-1), Err(StatusCode::INTERNAL_SERVER_ERROR));
+    }
 }

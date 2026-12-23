@@ -203,6 +203,7 @@ mod tests {
         .unwrap();
         let api = fixtures::as_api(&pool).await;
         assert_eq!(purge(&api).await.unwrap(), 1);
+        assert_eq!(purge(&api).await.unwrap(), 0);
         assert_eq!(account(&pool, &live).await.unwrap(), Some(student));
     }
 

@@ -334,4 +334,18 @@ mod tests {
         );
         assert_matches!(pack().retain(|_| false), Err(InvalidSuites::NoSuite));
     }
+
+    #[test]
+    fn refusals_say_what_is_wrong() {
+        let nested = InvalidSuite::Nested.to_string();
+        assert!(nested.contains("subdirectory"), "{nested}");
+        let twice = InvalidSuites::Twice {
+            file: "visible/test_a.c".to_owned(),
+            test: "test_a".parse().unwrap(),
+        };
+        assert_eq!(
+            twice.to_string(),
+            "visible/test_a.c: test_a is declared twice"
+        );
+    }
 }

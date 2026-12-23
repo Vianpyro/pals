@@ -241,4 +241,12 @@ mod tests {
             Err(error) if error.kind() == io::ErrorKind::NotFound
         );
     }
+
+    #[test]
+    fn unreadable_suites_are_an_error() {
+        let file = temp_dir("release-suites-unreadable").join("exercise");
+        fs::write(&file, "").unwrap();
+        let error = published_suites(&file).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotADirectory);
+    }
 }

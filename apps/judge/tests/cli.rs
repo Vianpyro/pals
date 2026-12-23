@@ -5,6 +5,7 @@ use std::{
 };
 
 use content::MANIFEST;
+use sqlx::{ConnectOptions, PgPool};
 
 // `sum` with a Python reference and its hidden output unwritten
 fn unwritten(name: &str) -> io::Result<PathBuf> {
@@ -71,4 +72,39 @@ fn work_needs_database() {
         stderr.starts_with("judge: environment variable not found"),
         "{stderr}"
     );
+}
+
+#[sqlx::test(
+    migrations = "../../db/migrations",
+    fixtures(path = "../../../db/fixtures", scripts("spaces"))
+)]
+#[ignore = "needs PostgreSQL"]
+async fn open_sittings_are_printed(pool: PgPool) {
+    for statement in [
+        "INSERT INTO member_roles VALUES ('log200', '00000000-0000-0000-0000-000000000001', 'student')",
+        "INSERT INTO schedules (space, activity, opens_at) VALUES ('log200', 'exam', now() - interval '1 hour')",
+        "INSERT INTO sittings (space, activity, release) VALUES ('log200', 'exam', 'abc123')",
+    ] {
+        sqlx::query(statement).execute(&pool).await.unwrap();
+    }
+    let courses = env::temp_dir().join(format!("judge-cli-sittings-{}", process::id()));
+    let release = courses.join("log200/releases/abc123");
+    let activities = release.join("activities");
+    fs::create_dir_all(&activities).unwrap();
+    fs::create_dir_all(release.join("exercises/sum")).unwrap();
+    let exam = "title = \"Examen\"\nscale = [0, 100]\n[[slots]]\npool = [\"sum\"]\n";
+    fs::write(activities.join("exam.toml"), exam).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_judge"))
+        .arg("sittings")
+        .env(
+            "DATABASE_URL",
+            pool.connect_options().to_url_lossy().as_str(),
+        )
+        .env("COURSES", &courses)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert_eq!(output.stdout, b"log200 exam space\n");
 }

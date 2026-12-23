@@ -312,4 +312,11 @@ mod tests {
             serde_json::json!([{"path": "main.py", "source": "print(0)"}])
         );
     }
+
+    #[test]
+    fn iter_yields_every_file() {
+        let set = files(&[("b.c", "b"), ("a.c", "a")]).unwrap();
+        let paths: Vec<_> = set.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(paths, ["a.c", "b.c"]);
+    }
 }

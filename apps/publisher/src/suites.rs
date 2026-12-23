@@ -299,4 +299,17 @@ mod tests {
         );
         assert_invalid(unit_suites(&exercise));
     }
+
+    #[test]
+    fn unreadable_exercise_is_io() {
+        let file = temp_dir("suites-unreadable").join("exercise");
+        fs::write(&file, "").unwrap();
+        std::assert_matches!(unit_suites(&file), Err(Failure::Io(_)));
+    }
+
+    #[test]
+    fn unreadable_visibility_is_io() {
+        let exercise = exercise_with("suites-visibility", &[("c/visible", "")]);
+        std::assert_matches!(unit_suites(&exercise), Err(Failure::Io(_)));
+    }
 }

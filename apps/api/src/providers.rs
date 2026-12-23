@@ -837,4 +837,14 @@ mod tests {
         let error = reinstate(&pool, &slug("dev")).await.unwrap_err();
         assert!(matches!(error, ReinstateError::NotRetired(_)), "{error}");
     }
+
+    #[test]
+    fn declared_covers_both_protocols() {
+        let text = format!("{}{}", ldap("dev", "ldaps://ldap:6360", ""), dex("dex"));
+        let declared = parsed(&text).unwrap().declared();
+        assert_eq!(declared.len(), 2);
+        assert_eq!(declared[&slug("dev")].protocol, Protocol::Ldap);
+        assert_eq!(declared[&slug("dex")].protocol, Protocol::Oidc);
+        assert_eq!(declared[&slug("dex")].emails, EmailTrust::Authoritative);
+    }
 }

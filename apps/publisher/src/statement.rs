@@ -83,4 +83,11 @@ mod tests {
         std::os::unix::fs::symlink("/etc/passwd", exercise.join("statement.md")).unwrap();
         assert_invalid(statement(&exercise));
     }
+
+    #[test]
+    fn unreadable_exercise_is_io() {
+        let file = temp_dir("statement-unreadable").join("exercise");
+        fs::write(&file, "").unwrap();
+        std::assert_matches!(statement(&file), Err(Failure::Io(_)));
+    }
 }

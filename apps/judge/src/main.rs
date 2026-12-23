@@ -550,7 +550,7 @@ mod tests {
     use judge::Selection;
     use serde_json::{Value, json};
     use sqlx::{PgPool, postgres::PgPoolOptions, types::time::OffsetDateTime};
-    use std::{assert_matches, fs, time::UNIX_EPOCH};
+    use std::{assert_matches, fs, task::Poll, time::UNIX_EPOCH};
 
     fn parsed(args: &[&str]) -> Option<Command> {
         Command::parse(args.iter().map(OsString::from))
@@ -769,6 +769,11 @@ mod tests {
         let job = job("python", "sum", "");
         let result = prepare_job(&packs(), &content, &courses, &job, &closing_after(60));
         assert_matches!(result, Err(error) if error.kind() == io::ErrorKind::Unsupported);
+    }
+
+    fn write_choice(content: &Path, key: &str) {
+        let assessment = content.join("log200/abc123/exercises/sum/assessment");
+        fs::write(assessment.join("choice.toml"), key).unwrap();
     }
 
     fn choice(selection: Selection, weights: &[i32]) -> ChoiceKey {
@@ -1105,16 +1110,18 @@ mod tests {
         assert_eq!(verdicts(2, &exercise, slow).await, [Verdict::TimedOut]);
     }
 
-    const SUM: &str = "import sys; print(sum(map(int, sys.stdin.read().split())))";
+    fn sum_in_python() -> Value {
+        let source = "import sys; print(sum(map(int, sys.stdin.read().split())))";
+        json!({"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": source}]})
+    }
 
-    async fn enqueue_sum(pool: &PgPool, release: &str) -> Uuid {
+    async fn enqueue(pool: &PgPool, release: &str, work: Value) -> Uuid {
         sqlx::query(
             "INSERT INTO schedules (space, activity, opens_at) VALUES ('log200', 'sum', now() - interval '1 day')",
         )
         .execute(pool)
         .await
         .unwrap();
-        let work = json!({"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": SUM}]});
         sqlx::query_scalar(
             "INSERT INTO jobs (contract, release, space, activity, exercise, work, author) \
              VALUES (1, $1, 'log200', 'sum', 'sum', $2, '00000000-0000-0000-0000-000000000001') RETURNING id",
@@ -1126,17 +1133,40 @@ mod tests {
         .unwrap()
     }
 
-    async fn settled(pool: &PgPool, job: Uuid) -> String {
+    async fn settled(pool: &PgPool, job: Uuid) -> (String, Value) {
         loop {
-            let state: String = sqlx::query_scalar("SELECT state::text FROM jobs WHERE id = $1")
-                .bind(job)
-                .fetch_one(pool)
-                .await
-                .unwrap();
+            let (state, result): (String, Option<Value>) =
+                sqlx::query_as("SELECT state::text, result FROM jobs WHERE id = $1")
+                    .bind(job)
+                    .fetch_one(pool)
+                    .await
+                    .unwrap();
             if state != "waiting" && state != "running" {
-                return state;
+                return (state, result.unwrap_or_default());
             }
             time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    // The state and the result a worker leaves on a job of `sum`
+    async fn served(
+        options: PgPoolOptions,
+        database: PgConnectOptions,
+        (content, courses): (PathBuf, PathBuf),
+        release: &str,
+        work: Value,
+    ) -> (String, Value) {
+        let pool = options.connect_with(database.clone()).await.unwrap();
+        let job = enqueue(&pool, release, work).await;
+        let worker = Worker {
+            database,
+            content,
+            courses,
+            packs: packs(),
+        };
+        tokio::select! {
+            served = worker.serve(future::pending()) => panic!("{served:?}"),
+            settled = time::timeout(Duration::from_mins(1), settled(&pool, job)) => settled.unwrap(),
         }
     }
 
@@ -1146,26 +1176,66 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL and Docker with runsc"]
     async fn worker_judges_queued_job(options: PgPoolOptions, database: PgConnectOptions) {
-        let pool = options.connect_with(database.clone()).await.unwrap();
-        let (content, courses) = log200("worker");
-        let job = enqueue_sum(&pool, "abc123").await;
-        let worker = Worker {
-            database,
-            content,
-            courses,
-            packs: packs(),
-        };
-        let state = tokio::select! {
-            served = worker.serve(future::pending()) => panic!("{served:?}"),
-            state = time::timeout(Duration::from_mins(1), settled(&pool, job)) => state.unwrap(),
-        };
+        let log200 = log200("worker");
+        let (state, result) = served(options, database, log200, "abc123", sum_in_python()).await;
         assert_eq!(state, "done");
-        let cases: Value = sqlx::query_scalar("SELECT result->'cases' FROM jobs WHERE id = $1")
-            .bind(job)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert_eq!(cases, json!(["passed"]));
+        assert_eq!(result["cases"], json!(["passed"]));
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL and Docker with runsc"]
+    async fn worker_runs_unit_tests(options: PgPoolOptions, database: PgConnectOptions) {
+        let (content, courses) = log200("worker-tests");
+        publish_tests(&courses, C_TESTS);
+        let suites = content.join("log200/abc123/exercises/sum/assessment/c");
+        for (suite, test, expected) in [("visible", "test_a", 3), ("hidden", "test_b", 4)] {
+            fs::create_dir_all(suites.join(suite)).unwrap();
+            let source = format!(
+                "#include \"unity.h\"\nint sum(int a, int b);\nvoid setUp(void) {{}}\nvoid tearDown(void) {{}}\n\
+                 void {test}(void) {{ TEST_ASSERT_EQUAL_INT({expected}, sum(1, 2)); }}\n"
+            );
+            fs::write(suites.join(suite).join(format!("{test}.c")), source).unwrap();
+        }
+        let sum = "int sum(int a, int b) { return a + b; }\n";
+        let work = json!({"type": "code", "language_pack": "c", "files": [{"path": "sum.c", "source": sum}]});
+        let log200 = (content, courses);
+        let (state, result) = served(options, database, log200, "abc123", work).await;
+        assert_eq!(state, "done");
+        assert_eq!(result["cases"], json!(["passed", "failed"]));
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn worker_scores_a_choice(options: PgPoolOptions, database: PgConnectOptions) {
+        let (content, courses) = log200("worker-choice");
+        write_choice(
+            &content,
+            "selection = \"multiple\"\nweights = [50, 50, -100]",
+        );
+        let work = json!({"type": "choice", "selected": [1]});
+        let log200 = (content, courses);
+        let (state, result) = served(options, database, log200, "abc123", work).await;
+        assert_eq!(state, "done");
+        assert_eq!(result["score"], json!(50));
+    }
+
+    #[sqlx::test(
+        migrations = "../../db/migrations",
+        fixtures(path = "../../../db/fixtures", scripts("spaces"))
+    )]
+    #[ignore = "needs PostgreSQL"]
+    async fn broken_key_fails_job(options: PgPoolOptions, database: PgConnectOptions) {
+        let (content, courses) = log200("worker-broken-key");
+        write_choice(&content, "weights = []");
+        let log200 = (content, courses);
+        let (state, _) = served(options, database, log200, "abc123", sum_in_python()).await;
+        assert_eq!(state, "failed");
     }
 
     #[sqlx::test(
@@ -1174,20 +1244,29 @@ mod tests {
     )]
     #[ignore = "needs PostgreSQL"]
     async fn worker_fails_unknown_release(options: PgPoolOptions, database: PgConnectOptions) {
-        let pool = options.connect_with(database.clone()).await.unwrap();
-        let (content, courses) = log200("worker-unknown");
-        let job = enqueue_sum(&pool, "def456").await;
+        let log200 = log200("worker-unknown");
+        let (state, _) = served(options, database, log200, "def456", sum_in_python()).await;
+        assert_eq!(state, "failed");
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn idle_worker_waits(_: PgPoolOptions, database: PgConnectOptions) {
+        let (content, courses) = log200("worker-idle");
         let worker = Worker {
             database,
             content,
             courses,
             packs: packs(),
         };
-        let state = tokio::select! {
-            served = worker.serve(future::pending()) => panic!("{served:?}"),
-            state = time::timeout(Duration::from_mins(1), settled(&pool, job)) => state.unwrap(),
-        };
-        assert_eq!(state, "failed");
+        let mut rounds = 0;
+        let count = future::poll_fn(|_| {
+            rounds += 1;
+            Poll::Pending
+        });
+        let served = time::timeout(POLL * 3 / 2, worker.serve(count)).await;
+        assert!(served.is_err(), "{served:?}");
+        assert!(rounds <= 2, "{rounds}");
     }
 
     #[sqlx::test(migrations = "../../db/migrations")]

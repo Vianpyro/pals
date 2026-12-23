@@ -831,4 +831,10 @@ mod tests {
         assert_eq!(accounts(&pool).await, 2);
         assert_eq!(rows(&pool, bob).await[0], 1);
     }
+
+    #[test]
+    fn refusal_says_why() {
+        let refusal = Refusal::NotEnrolled.to_string();
+        assert!(refusal.contains("not enrolled"), "{refusal}");
+    }
 }

@@ -34,4 +34,11 @@ mod tests {
         fs::write(exercise.join(REPORT), "").unwrap();
         assert_invalid(no_import_report(&exercise));
     }
+
+    #[test]
+    fn unreadable_exercise_is_io() {
+        let file = temp_dir("import-report-unreadable").join("exercise");
+        fs::write(&file, "").unwrap();
+        std::assert_matches!(no_import_report(&file), Err(Failure::Io(_)));
+    }
 }

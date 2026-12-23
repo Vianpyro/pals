@@ -1217,4 +1217,38 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn half_translated_name_is_undeclared() {
+        let exercise = exercise(
+            "half-translated",
+            &[
+                VISIBLE,
+                &[("visible/cases.txt", ""), ("visible/notes.toml", "")],
+            ],
+        );
+        assert_refused(
+            &exercise,
+            Graded,
+            &[
+                ("visible/cases.txt", None, "not declared"),
+                ("visible/notes.toml", None, "not declared"),
+            ],
+        );
+    }
+
+    #[test]
+    fn unreadable_assessment_is_refused() {
+        let exercise = temp_dir("assessment-unreadable");
+        fs::write(exercise.join("assessment"), "").unwrap();
+        assert_refused(
+            &exercise,
+            Graded,
+            &[
+                ("", None, "Not a directory"),
+                ("hidden", None, "Not a directory"),
+                ("visible", None, "Not a directory"),
+            ],
+        );
+    }
 }

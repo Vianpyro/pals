@@ -83,4 +83,10 @@ mod tests {
     fn invalid_group_refused() {
         assert_matches!(row("group", Some("G 01")), Err(InvalidScheduleRow));
     }
+
+    #[test]
+    fn refusal_says_what_is_expected() {
+        let error = row("space", Some("g01")).unwrap_err().to_string();
+        assert!(error.contains("only a group or a subgroup"), "{error}");
+    }
 }

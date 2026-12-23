@@ -124,10 +124,8 @@ fn enrollment(
         .get(&provider)
         .ok_or(RosterError::UnknownProvider(number))?;
     let designation = match (subject, email) {
-        (subject, "") if !subject.is_empty() => {
-            Designation::Subject(declared.protocol.subject(subject).ok_or(malformed)?)
-        }
-        ("", email) if !email.is_empty() => {
+        (subject, "") => Designation::Subject(declared.protocol.subject(subject).ok_or(malformed)?),
+        ("", email) => {
             if declared.protocol != Protocol::Oidc || declared.emails != EmailTrust::Authoritative {
                 return Err(RosterError::EmailNotVouched(number));
             }

@@ -147,4 +147,10 @@ mod tests {
         let subject = Subject::Ldap(ldap("etudiant1"));
         assert_eq!(serde_json::to_value(subject).unwrap(), "etudiant1");
     }
+
+    #[test]
+    fn refusal_says_what_is_expected() {
+        let error = "".parse::<LdapSubject>().unwrap_err();
+        assert!(error.to_string().contains("1 to 255"), "{error}");
+    }
 }

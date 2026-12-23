@@ -171,4 +171,25 @@ mod tests {
             between(130, 240)
         );
     }
+
+    #[test]
+    fn two_thirds_of_an_hour_is_forty_minutes() {
+        let accommodation = Accommodation {
+            extra_time: fraction(2, 3),
+            start_shift: Duration::ZERO,
+        };
+        assert_eq!(
+            accommodation.apply(at(0), Duration::from_hours(1)),
+            between(0, 6000)
+        );
+    }
+
+    #[test]
+    fn refusal_says_what_is_expected() {
+        let error = Accommodation::from_columns(None, None, None, None).unwrap_err();
+        assert!(
+            error.to_string().contains("one non-negative extra time"),
+            "{error}"
+        );
+    }
 }

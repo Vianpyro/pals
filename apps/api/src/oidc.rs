@@ -28,7 +28,7 @@ use super::{
 };
 
 // Discovery is fetched again daily; keys at most once a minute, when a token names an unknown one
-const DISCOVERY_AGE: Duration = Duration::from_secs(24 * 3600);
+const DISCOVERY_AGE: Duration = Duration::from_hours(24);
 const KEYS_AGE: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -539,5 +539,53 @@ mod tests {
         // The attacker's own state passes, so the provider refuses on the PKCE verifier
         let stolen = dex.finish(&pool, &state, Some(&state), &code).await;
         assert_eq!(stolen.err(), Some(OidcError::Refused));
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL"]
+    async fn purge_keeps_live_attempts(pool: PgPool) {
+        fixtures::provider(&pool).await;
+        sqlx::query(
+            "INSERT INTO sign_in_attempts (state_hash, provider, pkce_verifier, nonce, return_to, expires_at) VALUES (sha256('old'), 'dev', 'v', 'n', '/', now() - interval '1 minute'), (sha256('live'), 'dev', 'v', 'n', '/', now() + interval '1 minute')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let api = fixtures::as_api(&pool).await;
+        assert_eq!(purge(&api).await.unwrap(), 1);
+        assert_eq!(purge(&api).await.unwrap(), 0);
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM sign_in_attempts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 1);
+    }
+
+    async fn discovered_at(dex: &OidcProvider) -> Instant {
+        dex.metadata().await.unwrap();
+        dex.discovered.read().await.as_ref().unwrap().at
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL and Dex"]
+    async fn discovery_is_fetched_daily(pool: PgPool) {
+        let dex = dex(&pool).await;
+        let first = discovered_at(&dex).await;
+        assert_eq!(discovered_at(&dex).await, first);
+        let yesterday = first - DISCOVERY_AGE;
+        dex.discovered.write().await.as_mut().unwrap().at = yesterday;
+        assert!(discovered_at(&dex).await > first);
+    }
+
+    #[sqlx::test(migrations = "../../db/migrations")]
+    #[ignore = "needs PostgreSQL and Dex"]
+    async fn keys_are_fetched_once_a_minute(pool: PgPool) {
+        let dex = dex(&pool).await;
+        dex.metadata().await.unwrap();
+        assert_eq!(dex.refetch_keys().await.err(), Some(OidcError::Refused));
+        let minute_ago = Instant::now() - KEYS_AGE;
+        dex.discovered.write().await.as_mut().unwrap().keys_at = minute_ago;
+        assert!(dex.refetch_keys().await.is_ok());
+        assert_eq!(dex.refetch_keys().await.err(), Some(OidcError::Refused));
     }
 }

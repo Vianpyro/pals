@@ -19,7 +19,7 @@ use super::{
     session::{self, Session},
 };
 
-const LIFETIME: Duration = Duration::from_secs(5 * 60);
+const LIFETIME: Duration = Duration::from_mins(5);
 // Nginx would hold the events back to fill its buffer (ADR-0008)
 const UNBUFFERED: (HeaderName, &str) = (HeaderName::from_static("x-accel-buffering"), "no");
 

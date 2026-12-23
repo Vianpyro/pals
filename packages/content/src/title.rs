@@ -54,4 +54,9 @@ mod tests {
         title("Sum\nof two").unwrap_err();
         title("Sum\tof two").unwrap_err();
     }
+
+    #[test]
+    fn title_gives_back_its_text() {
+        assert_eq!(String::from(title("Sum").unwrap()), "Sum");
+    }
 }

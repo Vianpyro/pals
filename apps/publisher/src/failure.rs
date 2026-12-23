@@ -129,4 +129,11 @@ mod tests {
         assert_matches!(both(invalid("a"), disk()), Err(Failure::Io(_)));
         assert_matches!(both(disk(), invalid("b")), Err(Failure::Io(_)));
     }
+
+    #[test]
+    fn failure_shows_its_cause() {
+        assert_eq!(disk().unwrap_err().to_string(), "disk");
+        let shown = invalid("a").unwrap_err().to_string();
+        assert!(shown.contains("a: bad"), "{shown}");
+    }
 }
