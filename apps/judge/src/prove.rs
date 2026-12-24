@@ -834,12 +834,24 @@ mod tests {
         );
     }
 
+    // Right on `big`, and not UTF-8 on `large`
+    const BINARY: (&str, &str) = (
+        "solution/python/main.py",
+        "import sys\nsys.stdout.buffer.write(b'3' if input() == '1 2' else b'\\xff')\n",
+    );
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn hidden_output_may_be_binary() {
+        let generator = ("generators/big/python/main.py", "print(7)\n");
+        let content = generated("binary-hidden-output", &[generator, BINARY]);
+        proven(&content).await.unwrap();
+    }
+
     #[ignore = "needs Docker with runsc"]
     #[tokio::test]
     async fn binary_output_is_named() {
-        let source =
-            "import sys\nsys.stdout.buffer.write(b'3' if input() == '1 2' else b'\\xff')\n";
-        let content = example("binary-output", &[("solution/python/main.py", source)]);
+        let content = example("binary-output", &[BINARY]);
         let message = "large: the references wrote an output that is not UTF-8".to_string();
         assert_eq!(
             failures(&content).await,

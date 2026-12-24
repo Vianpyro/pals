@@ -54,6 +54,14 @@ mod tests {
     }
 
     #[test]
+    fn exercise_keeps_generators() {
+        let validated = validate(example_content()).unwrap();
+        let meetings = &validated.exercises()[&"meetings".parse().unwrap()];
+        let names: Vec<_> = meetings.generators().keys().map(Id::as_str).collect();
+        assert_eq!(names, ["random"]);
+    }
+
+    #[test]
     fn example_content_is_valid() {
         validate(example_content()).unwrap();
     }
