@@ -9,7 +9,7 @@ export type Exercise = { id: string; title: string; statement: string; cases: Ti
 const STATEMENT = /^(.*\/exercises\/([^/]+))\/statement\.md$/;
 
 // packages/content validates the examples in full, so the demo only reads them
-type CaseList = { case: { name: string; title?: string }[] };
+type CaseList = { case: { name: string; title?: string; generate?: object }[] };
 
 function readCases(files: Record<string, string>, exercise: string, kind: "visible" | "hidden"): TitledCase[] {
     const dir = `${exercise}/assessment/${kind}`;
@@ -20,7 +20,9 @@ function readCases(files: Record<string, string>, exercise: string, kind: "visib
         if (contents === undefined) throw new Error(`Missing file: ${dir}/${file}`);
         return contents;
     };
-    return (parse(list) as CaseList).case.map(({ name, title = null }) => ({
+    // shortcut: a generated case is left out, until the demo runs the generators
+    const written = (parse(list) as CaseList).case.filter(({ generate }) => generate === undefined);
+    return written.map(({ name, title = null }) => ({
         title,
         input: read(`${name}.in`),
         expected: read(`${name}.out`),

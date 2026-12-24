@@ -23,3 +23,4 @@ title = "Une seule réunion"
 [[case]]
 name = "largest"
 title = "Deux mille réunions"
+generate = { by = "random", args = ["2000"], seed = 7 }

@@ -38,6 +38,7 @@ struct Proving<'a> {
     cases: Vec<(Visibility, Case<Data>)>,
     generated: Vec<GeneratedCase>,
     generators: Vec<(&'a Id, &'a Generator, &'a Pack)>,
+    validators: BTreeMap<Id, Id>,
     compare: Compare,
     references: Vec<Reference<'a>>,
 }
@@ -51,16 +52,10 @@ struct GeneratedCase {
 
 impl Proving<'_> {
     // A generated case has no file of its own to name
-    fn refused(&self, case: &GeneratedCase, why: &str) -> Diagnostic {
-        let list = self
-            .exercise
-            .dir()
-            .join("assessment")
-            .join(case.visibility.dir());
-        Diagnostic::file(
-            &list.join("cases.toml"),
-            format!("{}: {why}", case.name.as_str()),
-        )
+    fn refused(&self, visibility: Visibility, case: &Id, why: &str) -> Diagnostic {
+        let assessment = self.exercise.dir().join("assessment");
+        let list = assessment.join(visibility.dir()).join("cases.toml");
+        Diagnostic::file(&list, format!("{}: {why}", case.as_str()))
     }
 }
 
@@ -111,6 +106,7 @@ async fn prove_exercise(
         found.extend(run(proving, reference).await?);
     }
     let generated = generate(proving, &mut found).await?;
+    found.extend(refused_inputs(proving, &generated));
     // A reference that fails a written case has no say in what the others expect
     Diagnostics::check(found)?;
     if generated.is_empty() {
@@ -135,16 +131,62 @@ async fn prove_exercise(
     let mut digests = BTreeMap::new();
     for ((case, input), output) in generated.into_iter().zip(outputs) {
         match output {
+            Ok(expected) if case.visibility == Visibility::Visible && !is_text(&expected) => {
+                let why = "the references wrote an output that is not UTF-8";
+                found.push(proving.refused(case.visibility, &case.name, why));
+            }
             Ok(expected) => {
                 let data = Data { input, expected };
                 artifact.add(case.visibility, proving.id, &case.name, &data)?;
                 digests.insert(case.name.clone(), DataDigest::of(&data));
             }
-            Err(whys) => found.extend(whys.iter().map(|why| proving.refused(case, why))),
+            Err(whys) => found.extend(
+                whys.iter()
+                    .map(|why| proving.refused(case.visibility, &case.name, why)),
+            ),
         }
     }
     Diagnostics::check(found)?;
     Ok(digests)
+}
+
+/// What `validate` cannot tell before the generators run
+fn refused_inputs(
+    proving: &Proving<'_>,
+    generated: &[(&GeneratedCase, Vec<u8>)],
+) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    for (case, input) in generated {
+        if case.visibility == Visibility::Visible && !is_text(input) {
+            let why = format!(
+                "generators/{} wrote an input that is not UTF-8",
+                case.recipe.by.as_str()
+            );
+            found.push(proving.refused(case.visibility, &case.name, &why));
+        }
+    }
+    let written = proving
+        .cases
+        .iter()
+        .map(|(_, case)| (&case.name, &case.data.input));
+    let generated = generated.iter().map(|(case, input)| (&case.name, input));
+    let inputs: BTreeMap<&Id, &Vec<u8>> = written.chain(generated).collect();
+    for (validator, example) in &proving.validators {
+        let same = inputs
+            .get(validator)
+            .zip(inputs.get(example))
+            .is_some_and(|(one, other)| one == other);
+        if same {
+            let why = "same input as its example: validates nothing";
+            found.push(proving.refused(Visibility::Hidden, validator, why));
+        }
+    }
+    found
+}
+
+// A visible case is published as JSON text
+fn is_text(bytes: &[u8]) -> bool {
+    str::from_utf8(bytes).is_ok()
 }
 
 fn plan<'a>(
@@ -180,16 +222,15 @@ fn proving<'a>(
     let stdio = references
         .iter()
         .any(|reference| matches!(reference.runs, Runs::Cases));
-    let authored = if stdio {
+    let assessment = if stdio {
         read_assessment(exercise.dir(), code.visible_cases)
-            .map(Assessment::into_cases)
-            .unwrap_or_else(|diagnostics| {
-                found.extend(diagnostics);
-                Vec::new()
-            })
+            .map_err(|refused| found.extend(refused))
+            .ok()
     } else {
-        Vec::new()
+        None
     };
+    let validators = assessment.as_ref().map(Assessment::validators);
+    let authored = assessment.map(Assessment::into_cases).unwrap_or_default();
     let mut cases = Vec::new();
     let mut generated = Vec::new();
     for (visibility, Case { name, title, data }) in authored {
@@ -224,6 +265,7 @@ fn proving<'a>(
         cases,
         generated,
         generators,
+        validators: validators.unwrap_or_default(),
         compare: code.compare,
         references,
     }
@@ -512,6 +554,9 @@ mod tests {
         );
     }
 
+    const LARGE: &str = "[[case]]\nname = \"large\"\ngenerate = { by = \"big\", seed = 7 }\n";
+    const BIG_VALIDATES: &str = "[[case]]\nname = \"big\"\nvalidates = \"large\"\n";
+
     // `sum` with `large` generated beside `big`, and these files
     fn generated(name: &str, files: &[(&str, &str)]) -> PathBuf {
         let list = "[[case]]\nname = \"big\"\n\
@@ -548,6 +593,71 @@ mod tests {
             found(&content, &packs()),
             [(sum(&content, "generators/big/python"), message)]
         );
+    }
+
+    // `large`, generated, shown as an example that `big` validates
+    fn example(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let mut all = vec![
+            ("assessment/visible/cases.toml", LARGE),
+            ("assessment/hidden/cases.toml", BIG_VALIDATES),
+            ("generators/big/python/main.py", "print(7)\n"),
+            ("solution/python/main.py", "print(3)\n"),
+        ];
+        all.extend(files);
+        content(name, &all)
+    }
+
+    // The messages about the input that `large` got from its generator
+    fn refused(content: &Path, input: &[u8]) -> Vec<(PathBuf, String)> {
+        let validated = validate(content).unwrap();
+        let packs = packs();
+        let plan = plan(&validated, &packs).unwrap();
+        let generated = [(&plan[0].generated[0], input.to_vec())];
+        let found = refused_inputs(&plan[0], &generated).into_iter();
+        found.map(|found| (found.file, found.message)).collect()
+    }
+
+    #[test]
+    fn validator_repeats_example() {
+        let content = example("repeats", &[]);
+        assert_eq!(refused(&content, b"1 3"), []);
+        let message = "big: same input as its example: validates nothing".to_string();
+        assert_eq!(
+            refused(&content, b"1 2"),
+            [(sum(&content, "assessment/hidden/cases.toml"), message)]
+        );
+    }
+
+    #[test]
+    fn ungenerated_input_is_not_same() {
+        let other = LARGE
+            .replace("large", "other")
+            .replace("seed = 7", "seed = 8");
+        let hidden = format!("{BIG_VALIDATES}{other}validates = \"large\"\n");
+        let content = example("ungenerated", &[("assessment/hidden/cases.toml", &hidden)]);
+        let validated = validate(&content).unwrap();
+        let packs = packs();
+        let plan = plan(&validated, &packs).unwrap();
+        assert!(refused_inputs(&plan[0], &[]).is_empty());
+    }
+
+    #[test]
+    fn visible_input_is_text() {
+        let content = example("binary-input", &[]);
+        let message = "large: generators/big wrote an input that is not UTF-8".to_string();
+        assert_eq!(
+            refused(&content, b"\xff"),
+            [(sum(&content, "assessment/visible/cases.toml"), message)]
+        );
+    }
+
+    #[test]
+    fn hidden_input_may_be_binary() {
+        let content = generated(
+            "binary-hidden",
+            &[("generators/big/python/main.py", "print(7)\n")],
+        );
+        assert_eq!(refused(&content, b"\xff"), []);
     }
 
     #[test]
@@ -594,6 +704,7 @@ mod tests {
         let proof = proven(&root().join("examples/content")).await.unwrap();
         let json = serde_json::to_value(proof).unwrap();
         assert_eq!(json.as_object().unwrap().len(), 6);
+        assert!(json["meetings"]["generated"]["largest"].is_string());
     }
 
     #[ignore = "needs Docker with runsc"]
@@ -706,6 +817,33 @@ mod tests {
         assert_eq!(
             failures(&content).await,
             [(sum(&content, "generators/big/c"), message)]
+        );
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn repeated_input_is_named() {
+        let content = example(
+            "repeated",
+            &[("generators/big/python/main.py", "print('1 2', end='')\n")],
+        );
+        let message = "big: same input as its example: validates nothing".to_string();
+        assert_eq!(
+            failures(&content).await,
+            [(sum(&content, "assessment/hidden/cases.toml"), message)]
+        );
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn binary_output_is_named() {
+        let source =
+            "import sys\nsys.stdout.buffer.write(b'3' if input() == '1 2' else b'\\xff')\n";
+        let content = example("binary-output", &[("solution/python/main.py", source)]);
+        let message = "large: the references wrote an output that is not UTF-8".to_string();
+        assert_eq!(
+            failures(&content).await,
+            [(sum(&content, "assessment/visible/cases.toml"), message)]
         );
     }
 

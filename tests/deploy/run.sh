@@ -77,13 +77,14 @@ done
 printf 'provider,subject,email,role\nlocal,etudiant1,,student\n' > "$work/roster.csv"
 ansible-playbook -i inventory/local enroll.yml -e space=log200-a26 -e "roster=$work/roster.csv"
 docker exec pals-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 pals -c "
-  INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'sum', now() - interval '1 hour', NULL);
+  INSERT INTO schedules (space, activity, opens_at, closes_at) VALUES ('log200-a26', 'algorithms', now() - interval '1 hour', NULL);
   INSERT INTO sessions (token_hash, provider, subject) SELECT sha256('deploy-test'::bytea), provider, subject FROM identities WHERE subject = 'etudiant1';"
 
+# An exercise with a generated case, so its data must have reached the judge
 echo "Submitting through nginx"
 api() { docker exec pals-test-web curl -sfk -H 'cookie: __Host-session=deploy-test' "$@"; }
-solution=$(<"$root/packs/languages/python/conformance/passed/sum.py")
-submission=$(python3 -c 'import json, sys; print(json.dumps({"space": "log200-a26", "activity": "sum", "exercise": "sum", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": sys.argv[1]}]}}))' "$solution")
+solution=$(<"$root/examples/content/exercises/meetings/solution/python/main.py")
+submission=$(python3 -c 'import json, sys; print(json.dumps({"space": "log200-a26", "activity": "algorithms", "exercise": "meetings", "work": {"type": "code", "language_pack": "python", "files": [{"path": "main.py", "source": sys.argv[1]}]}}))' "$solution")
 id=$(api -H 'content-type: application/json' -d "$submission" https://localhost/api/submissions | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
 for _ in $(seq 60); do
   run=$(api "https://localhost/api/submissions/$id")
@@ -105,12 +106,12 @@ echo "Proving during an open graded sitting: refused, unless forced"
 docker exec pals-test-judge sh -c 'rm -r /var/lib/pals/proofs/log200/*/proof-*'
 release=$(docker exec pals-test-judge cat /srv/pals/courses/log200/current)
 psql_db() { docker exec pals-test-db sudo -u postgres psql -q -v ON_ERROR_STOP=1 pals -c "$1"; }
-psql_db "INSERT INTO sittings (space, activity, release) VALUES ('log200-a26', 'sum', '$release')"
+psql_db "INSERT INTO sittings (space, activity, release) VALUES ('log200-a26', 'algorithms', '$release')"
 if ansible-playbook -i inventory/local site.yml >"$work/sitting.log"; then
   echo "FAIL  site.yml proved during an open graded sitting" >&2
   exit 1
 fi
-grep -q 'log200-a26 sum space' "$work/sitting.log" || {
+grep -q 'log200-a26 algorithms space' "$work/sitting.log" || {
   echo "FAIL  the refusal did not name the open sitting:" >&2
   grep -A3 'FAILED' "$work/sitting.log" >&2
   exit 1

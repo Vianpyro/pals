@@ -36,7 +36,8 @@ pub(super) async fn generate<'a>(
                     match input {
                         Ok(input) => written.push((case, input)),
                         Err(why) => {
-                            found.push(proving.refused(case, &format!("generators/{name}: {why}")));
+                            let why = format!("generators/{name}: {why}");
+                            found.push(proving.refused(case.visibility, &case.name, &why))
                         }
                     }
                 }

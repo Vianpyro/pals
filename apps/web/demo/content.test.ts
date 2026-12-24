@@ -62,6 +62,20 @@ test("a case may have no title", () => {
     assert.equal(cases[0].title, null);
 });
 
+test("leaves out a generated case, which has no file", () => {
+    const [{ cases }] = readExercises({
+        [`${root}/sum/exercise.toml`]: manifest,
+        [`${root}/sum/statement.md`]: "",
+        [`${root}/sum/assessment/hidden/cases.toml`]: `${declared("a")}\n${declared("large")}generate = { by = "random", seed = 7 }\n`,
+        [`${root}/sum/assessment/hidden/a.in`]: "1 2\n",
+        [`${root}/sum/assessment/hidden/a.out`]: "3\n",
+    });
+    assert.deepEqual(
+        cases.map(({ title }) => title),
+        ["Case a"],
+    );
+});
+
 test("lists the exercises in order of their identifiers", () => {
     const exercises = readExercises({
         [`${root}/zeta/exercise.toml`]: manifest,

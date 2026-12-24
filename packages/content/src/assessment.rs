@@ -31,6 +31,7 @@ pub enum Assessment<E = Vec<u8>> {
     Examples {
         examples: Vec<Case<Source<E>>>,
         hidden: Scored<E>,
+        validators: BTreeMap<Id, Id>,
     },
     Graded {
         visible: Scored<E>,
@@ -87,7 +88,9 @@ pub struct Group {
 impl<E> Assessment<E> {
     pub fn into_cases(self) -> Vec<(Visibility, Case<Source<E>>)> {
         let (visible, hidden) = match self {
-            Self::Examples { examples, hidden } => (examples, hidden),
+            Self::Examples {
+                examples, hidden, ..
+            } => (examples, hidden),
             Self::Graded { visible, hidden } => (visible.into_cases(), hidden),
         };
         let visible = visible.into_iter().map(|case| (Visibility::Visible, case));
@@ -96,6 +99,14 @@ impl<E> Assessment<E> {
             .into_iter()
             .map(|case| (Visibility::Hidden, case));
         visible.chain(hidden).collect()
+    }
+
+    /// The example each validator validates, none when the visible cases are graded
+    pub fn validators(&self) -> BTreeMap<Id, Id> {
+        match self {
+            Self::Examples { validators, .. } => validators.clone(),
+            Self::Graded { .. } => BTreeMap::new(),
+        }
     }
 }
 
@@ -251,20 +262,24 @@ fn examples<E>(
     for group in &visible.groups {
         found.push(visible.at(group.name.span(), WEIGHTLESS));
     }
-    validators(&visible, &hidden, found);
     Assessment::Examples {
+        validators: validators(&visible, &hidden, found),
         examples: visible.cases.into_iter().map(Listed::into_case).collect(),
         hidden: scored(hidden, found),
     }
 }
 
-fn validators<E>(visible: &CaseList<E>, hidden: &CaseList<E>, found: &mut Vec<Diagnostic>) {
+fn validators<E>(
+    visible: &CaseList<E>,
+    hidden: &CaseList<E>,
+    found: &mut Vec<Diagnostic>,
+) -> BTreeMap<Id, Id> {
     let examples: BTreeMap<&Id, &Listed<E>> = visible
         .cases
         .iter()
         .map(|listed| (listed.declared.name.get_ref(), listed))
         .collect();
-    let mut validated = BTreeSet::new();
+    let mut validators = BTreeMap::new();
     for listed in &hidden.cases {
         let Some(target) = &listed.declared.validates else {
             continue;
@@ -272,7 +287,8 @@ fn validators<E>(visible: &CaseList<E>, hidden: &CaseList<E>, found: &mut Vec<Di
         match examples.get(target.get_ref()) {
             None => found.push(hidden.at(target.span(), "no visible case has this name")),
             Some(example) => {
-                validated.insert(target.get_ref());
+                let validator = listed.declared.name.get_ref().clone();
+                validators.insert(validator, target.get_ref().clone());
                 if example.source.same_input(&listed.source) {
                     found.push(hidden.at(
                         target.span(),
@@ -284,10 +300,11 @@ fn validators<E>(visible: &CaseList<E>, hidden: &CaseList<E>, found: &mut Vec<Di
     }
     for listed in &visible.cases {
         let name = &listed.declared.name;
-        if !validated.contains(name.get_ref()) {
+        if !validators.values().any(|example| example == name.get_ref()) {
             found.push(visible.at(name.span(), "no hidden case validates this example"));
         }
     }
+    validators
 }
 
 fn generators_exist<E>(exercise: &Path, lists: [&CaseList<E>; 2], found: &mut Vec<Diagnostic>) {
@@ -448,6 +465,14 @@ mod tests {
         }
     }
 
+    fn pairs(names: &[(&str, &str)]) -> BTreeMap<Id, Id> {
+        let id = |name: &str| name.parse().unwrap();
+        names
+            .iter()
+            .map(|(one, other)| (id(one), id(other)))
+            .collect()
+    }
+
     #[track_caller]
     fn refusals(exercise: &Path, mode: VisibleCases) -> Vec<(String, Option<usize>, String)> {
         let assessment = exercise.join("assessment");
@@ -522,6 +547,7 @@ mod tests {
                     ],
                     groups: Vec::new(),
                 },
+                validators: pairs(&[("b-check", "b"), ("a-check", "a")]),
             }
         );
     }
@@ -598,6 +624,7 @@ mod tests {
                     cases: vec![weighted(case("only", "Only", "1", "1"), 1)],
                     groups: Vec::new(),
                 },
+                validators: BTreeMap::new(),
             }
         );
     }
@@ -1033,6 +1060,13 @@ mod tests {
             Graded,
             &[("hidden/cases.toml", Some(2), "group name already used")],
         );
+    }
+
+    #[test]
+    fn validators_name_examples() {
+        let exercise = exercise("validators", &[VISIBLE, HIDDEN]);
+        let assessment = read_assessment(&exercise, Examples).unwrap();
+        assert_eq!(assessment.validators(), pairs(&[("validator", "simplest")]));
     }
 
     #[test]
