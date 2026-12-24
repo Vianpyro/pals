@@ -10,5 +10,8 @@ RUN for try in 1 2 3 4 5; do apt-get update && break; [ "$try" = 5 ] && exit 1; 
     && rm -rf /var/lib/apt/lists/* \
     && echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu
 
+# --privileged exposes the host's real ttys: a getty here would capture its keyboard
+RUN systemctl mask getty@.service
+
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
