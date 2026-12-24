@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use content::{Diagnostics, MANIFEST, assessment::Generated};
+use content::{COURSE, Diagnostics, MANIFEST, assessment::Generated};
 
 use crate::{Admitted, Failure, PackDigest, Proof, Validated};
 
@@ -20,6 +20,7 @@ pub(crate) fn content_with_sum(name: &str) -> PathBuf {
     let exercise = content.join("exercises/sum");
     let hidden = exercise.join("assessment/hidden");
     fs::create_dir_all(&hidden).unwrap();
+    fs::write(content.join(COURSE), "locale = \"fr\"\n").unwrap();
     fs::write(exercise.join("statement.md"), "# Somme").unwrap();
     fs::write(exercise.join(MANIFEST), "title = \"Somme\"\n[code]\n").unwrap();
     fs::write(hidden.join("cases.toml"), "[[case]]\nname = \"big\"\n").unwrap();

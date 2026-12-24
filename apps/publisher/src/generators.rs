@@ -174,7 +174,7 @@ mod tests {
                 PYTHON,
             ],
         );
-        let found = read_exercise(&exercise);
+        let found = read_exercise(&exercise, None);
         let why = "no case uses this generator";
         assert_refused(&exercise, found, "generators/big", why);
     }

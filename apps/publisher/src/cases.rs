@@ -135,7 +135,7 @@ mod tests {
         fs::create_dir_all(exercise.join("solution/c")).unwrap();
         fs::write(exercise.join("solution/c/main.c"), "int main(void) {}\n").unwrap();
         let nothing = Generated::at(Path::new("nothing-generated"));
-        let cases: Vec<_> = read_exercise(&exercise)?
+        let cases: Vec<_> = read_exercise(&exercise, None)?
             .visible
             .iter()
             .map(|case| case.published(&"sum".parse().unwrap(), &BTreeMap::new(), &nothing))

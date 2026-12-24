@@ -5,7 +5,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use content::{Family, Manifest, Suites, read_manifest};
+use content::{
+    COURSE, Course, Diagnostic, Diagnostics, Family, MANIFEST, Manifest, Suites, read_manifest,
+};
 use contracts::{Files, Id};
 
 use crate::{
@@ -58,7 +60,8 @@ impl Exercise {
     }
 }
 
-pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {
+/// Without its course, which has its own error, an exercise's tags are not checked
+pub(crate) fn read_exercise(dir: &Path, course: Option<&Course>) -> Result<Exercise, Failure> {
     let (((statement, ()), (manifest, suites)), ((references, generators), assessment)) = both(
         both(
             both(statement(dir), no_import_report(dir)),
@@ -70,9 +73,13 @@ pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {
         ),
     )?;
     let Family::Code(code) = &manifest.family;
-    let (cases, ()) = both(
-        cases(dir, code, &suites),
-        unit_references(dir, &suites, &references),
+    let known = course.map_or(Ok(()), |course| known_tags(dir, &manifest, course));
+    let ((), (cases, ())) = both(
+        known.map_err(Failure::from),
+        both(
+            cases(dir, code, &suites),
+            unit_references(dir, &suites, &references),
+        ),
     )?;
     let ((), visible) = both(
         all_used(dir, &generators, &cases),
@@ -89,6 +96,19 @@ pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {
         generators,
         references,
     })
+}
+
+fn known_tags(dir: &Path, manifest: &Manifest, course: &Course) -> Result<(), Diagnostics> {
+    let unknown = manifest
+        .tags
+        .iter()
+        .filter(|tag| !course.tags.contains_key(&tag.id));
+    let found = unknown.map(|tag| Diagnostic {
+        file: dir.join(MANIFEST),
+        at: Some(tag.at),
+        message: format!("no tag {} in {COURSE}", tag.id.as_str()),
+    });
+    Diagnostics::check(found.collect())
 }
 
 #[cfg(test)]
@@ -111,7 +131,7 @@ mod tests {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(file, text).unwrap();
         }
-        let exercise = read_exercise(&sum).unwrap();
+        let exercise = read_exercise(&sum, None).unwrap();
         let packs: Vec<_> = exercise.suites().keys().map(Id::as_str).collect();
         assert_eq!(packs, ["c"]);
     }

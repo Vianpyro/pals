@@ -419,7 +419,7 @@ mod tests {
         process,
     };
 
-    use content::{MANIFEST, assessment::Generated};
+    use content::{COURSE, MANIFEST, assessment::Generated};
     use publisher::validate;
 
     use super::*;
@@ -450,6 +450,7 @@ mod tests {
             fs::write(file, text).unwrap();
         }
         fs::create_dir_all(content.join("activities")).unwrap();
+        fs::write(content.join(COURSE), "locale = \"fr\"\n").unwrap();
         content
     }
 

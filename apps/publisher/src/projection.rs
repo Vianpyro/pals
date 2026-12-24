@@ -46,7 +46,7 @@ mod tests {
         fixtures::{admitted, assert_invalid, content_with_sum, temp_dir},
         validate,
     };
-    use content::MANIFEST;
+    use content::{COURSE, MANIFEST};
 
     fn projected(content: &Path) -> Result<Projection, Failure> {
         validate(content).map(|validated| admitted(validated).projection)
@@ -108,6 +108,8 @@ mod tests {
     #[test]
     fn only_the_title_is_published() {
         let content = content_with_sum("projection-title");
+        let course = "locale = \"fr\"\n[tags]\noverflow = \"Débordement\"\n";
+        fs::write(content.join(COURSE), course).unwrap();
         fs::write(
             content.join("exercises/sum").join(MANIFEST),
             "title = \"Somme\"\ntags = [\"overflow\"]\n[code]\n",
@@ -132,6 +134,7 @@ mod tests {
     #[test]
     fn unit_tests_are_published() {
         let content = temp_dir("projection-units");
+        fs::write(content.join(COURSE), "locale = \"fr\"\n").unwrap();
         fs::create_dir_all(content.join("activities")).unwrap();
         let exercise = content.join("exercises/calc");
         fs::create_dir_all(exercise.join("assessment/c/hidden")).unwrap();

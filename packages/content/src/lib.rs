@@ -3,6 +3,7 @@
 mod activity;
 pub mod assessment;
 mod catalog;
+mod course;
 mod diagnostics;
 mod errors;
 mod exercise;
@@ -18,11 +19,13 @@ mod visibility;
 
 pub use activity::{Activity, Sitting, activity};
 pub use catalog::activities;
+pub use course::{COURSE, Course, Locale, read_course};
 pub use diagnostics::{Diagnostic, Diagnostics, Position};
 pub use gate::{ListedExercise, Seat, activity_exercise, activity_exercises};
 pub use grade::Final;
 pub use manifest::{
-    Code, Compare, Family, MANIFEST, Manifest, TimeLimit, Tolerance, VisibleCases, read_manifest,
+    Code, Compare, Family, MANIFEST, Manifest, Tag, TimeLimit, Tolerance, VisibleCases,
+    read_manifest,
 };
 pub use release::{
     CASES, InvalidRevision, PUBLIC_MANIFEST, PublicManifest, Release, Revision, SUITES,

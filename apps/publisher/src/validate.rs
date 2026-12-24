@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use content::read_course;
 use contracts::Id;
 
 use crate::{
@@ -29,10 +30,11 @@ impl Validated {
 
 pub fn validate(content: &Path) -> Result<Validated, Failure> {
     let dirs = exercises(content)?;
-    let read = all(dirs
-        .iter()
-        .map(|(id, dir)| read_exercise(dir).map(|exercise| (id.clone(), exercise))));
-    let (activities, exercises) = both(activities(content, &dirs), read)?;
+    let course = read_course(content).map_err(Failure::from);
+    let read = all(dirs.iter().map(|(id, dir)| {
+        read_exercise(dir, course.as_ref().ok()).map(|exercise| (id.clone(), exercise))
+    }));
+    let (_, (activities, exercises)) = both(course, both(activities(content, &dirs), read))?;
     Ok(Validated {
         content: content.to_path_buf(),
         activities,
@@ -44,6 +46,7 @@ pub fn validate(content: &Path) -> Result<Validated, Failure> {
 mod tests {
     use super::*;
     use crate::fixtures::{assert_invalid, content_with_sum};
+    use content::{COURSE, Diagnostics, MANIFEST};
     use std::{fs, path::Path};
 
     fn example_content() -> &'static Path {
@@ -75,6 +78,74 @@ mod tests {
         let found = assert_invalid(validate(&content));
         let files = found.as_slice().iter().map(|at| at.file.clone());
         assert_eq!(files.collect::<Vec<_>>(), [manifest]);
+    }
+
+    fn places(content: &Path, found: &Diagnostics) -> Vec<String> {
+        let prefix = format!("{}/", content.display());
+        found
+            .as_slice()
+            .iter()
+            .map(|found| found.to_string().replace(&prefix, ""))
+            .collect()
+    }
+
+    fn content_with_tags(name: &str) -> PathBuf {
+        let content = content_with_sum(name);
+        fs::create_dir_all(content.join("activities")).unwrap();
+        let course = "locale = \"fr\"\n[tags]\ngreedy = \"Gloutons\"\n";
+        fs::write(content.join(COURSE), course).unwrap();
+        let manifest = "title = \"Somme\"\ntags = [\"gredy\", \"greedy\", \"sums\"]\n[code]\n";
+        fs::write(content.join("exercises/sum").join(MANIFEST), manifest).unwrap();
+        content
+    }
+
+    #[test]
+    fn unknown_tags_are_named() {
+        let content = content_with_tags("validate-tags");
+        let found = assert_invalid(validate(&content));
+        assert_eq!(
+            places(&content, &found),
+            [
+                "exercises/sum/exercise.toml:2:9: no tag gredy in course.toml",
+                "exercises/sum/exercise.toml:2:28: no tag sums in course.toml",
+            ]
+        );
+    }
+
+    #[test]
+    fn tag_findings_join_cases() {
+        let content = content_with_tags("validate-tags-cases");
+        fs::remove_file(content.join("exercises/sum/assessment/hidden/big.in")).unwrap();
+        let found = assert_invalid(validate(&content));
+        let files: Vec<_> = found.as_slice().iter().map(|at| at.file.clone()).collect();
+        let sum = content.join("exercises/sum");
+        assert!(files.contains(&sum.join(MANIFEST)), "{files:?}");
+        assert!(
+            files
+                .iter()
+                .any(|file| file.starts_with(sum.join("assessment")))
+        );
+    }
+
+    // Without a vocabulary, every tag would be reported as unknown
+    #[test]
+    fn missing_course_is_named_once() {
+        let content = content_with_tags("validate-course");
+        fs::remove_file(content.join(COURSE)).unwrap();
+        let found = assert_invalid(validate(&content));
+        let files = found.as_slice().iter().map(|at| at.file.clone());
+        assert_eq!(files.collect::<Vec<_>>(), [content.join(COURSE)]);
+    }
+
+    #[test]
+    fn missing_course_hides_no_error() {
+        let content = content_with_tags("validate-course-both");
+        let sum = content.join("exercises/sum");
+        fs::remove_file(content.join(COURSE)).unwrap();
+        fs::remove_file(sum.join("statement.md")).unwrap();
+        let found = assert_invalid(validate(&content));
+        let files = found.as_slice().iter().map(|at| at.file.clone());
+        assert_eq!(files.collect::<Vec<_>>(), [content.join(COURSE), sum]);
     }
 
     #[cfg(unix)]

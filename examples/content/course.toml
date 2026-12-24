@@ -1,0 +1,8 @@
+locale = "fr"
+
+[tags]
+branch-and-bound = "Séparation et évaluation"
+dynamic-programming = "Programmation dynamique"
+greedy = "Algorithmes gloutons"
+probabilistic = "Algorithmes probabilistes"
+string-search = "Recherche de motif"

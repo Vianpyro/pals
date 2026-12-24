@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use content::MANIFEST;
+use content::{COURSE, MANIFEST};
 use sqlx::{ConnectOptions, PgPool};
 
 // `sum` with a Python reference and its hidden output unwritten
@@ -27,6 +27,7 @@ fn unwritten(name: &str) -> io::Result<PathBuf> {
         fs::write(file, text)?;
     }
     fs::create_dir_all(content.join("activities"))?;
+    fs::write(content.join(COURSE), "locale = \"fr\"\n")?;
     Ok(content)
 }
 

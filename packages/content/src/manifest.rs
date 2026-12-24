@@ -4,21 +4,28 @@ use std::{fs, path::Path, time::Duration};
 
 use contracts::Id;
 use serde::Deserialize;
+use toml::Spanned;
 
 use crate::{
-    diagnostics::{Diagnostic, Diagnostics},
+    diagnostics::{Diagnostic, Diagnostics, Position},
     reserved::Unsupported,
     title::Title,
 };
 
 pub const MANIFEST: &str = "exercise.toml";
 
-#[derive(Debug, PartialEq, Deserialize)]
-#[serde(try_from = "RawManifest")]
+#[derive(Debug, PartialEq)]
 pub struct Manifest {
     pub title: Title,
-    pub tags: Vec<Id>,
+    pub tags: Vec<Tag>,
     pub family: Family,
+}
+
+/// A tag and its place in the manifest, since only the course tells whether it exists
+#[derive(Debug, PartialEq)]
+pub struct Tag {
+    pub id: Id,
+    pub at: Position,
 }
 
 #[derive(Debug, PartialEq)]
@@ -152,25 +159,13 @@ impl TryFrom<u64> for TimeLimit {
 struct RawManifest {
     title: Title,
     #[serde(default)]
-    tags: Vec<Id>,
+    tags: Vec<Spanned<Id>>,
+    locale: Option<Unsupported>,
     code: Option<Code>,
     choice: Option<Unsupported>,
     numerical: Option<Unsupported>,
     math: Option<Unsupported>,
     essay: Option<Unsupported>,
-}
-
-impl TryFrom<RawManifest> for Manifest {
-    type Error = &'static str;
-
-    fn try_from(raw: RawManifest) -> Result<Self, Self::Error> {
-        let code = raw.code.ok_or("no family table: expected `[code]`")?;
-        Ok(Self {
-            title: raw.title,
-            tags: raw.tags,
-            family: Family::Code(code),
-        })
-    }
 }
 
 #[derive(Deserialize)]
@@ -206,7 +201,20 @@ pub fn read_manifest(exercise: &Path) -> Result<Manifest, Diagnostics> {
     let file = exercise.join(MANIFEST);
     let text =
         fs::read_to_string(&file).map_err(|error| Diagnostic::file(&file, error.to_string()))?;
-    toml::from_str(&text).map_err(|error| Diagnostic::toml(&file, &text, &error).into())
+    let raw: RawManifest =
+        toml::from_str(&text).map_err(|error| Diagnostic::toml(&file, &text, &error))?;
+    let code = raw
+        .code
+        .ok_or_else(|| Diagnostic::file(&file, "no family table: expected `[code]`"))?;
+    let tags = raw.tags.into_iter().map(|tag| Tag {
+        at: Position::of(&text, tag.span().start),
+        id: tag.into_inner(),
+    });
+    Ok(Manifest {
+        title: raw.title,
+        tags: tags.collect(),
+        family: Family::Code(code),
+    })
 }
 
 #[cfg(test)]
@@ -269,9 +277,13 @@ compare = "lines"
 visible_cases = "graded"
 "#;
         let manifest = read_manifest(&exercise_with("manifest-full", text)).unwrap();
+        let tags = manifest.tags.iter().map(|tag| {
+            let Position { line, column } = tag.at;
+            (tag.id.as_str(), line.get(), column.get())
+        });
         assert_eq!(
-            manifest.tags,
-            ["arrays-2d".parse().unwrap(), "loops".parse().unwrap()]
+            tags.collect::<Vec<_>>(),
+            [("arrays-2d", 3, 9), ("loops", 3, 22)]
         );
         let Family::Code(code) = manifest.family;
         assert_eq!(code.visible_cases, VisibleCases::Graded);
@@ -298,6 +310,14 @@ visible_cases = "graded"
         );
         assert!(found.message.contains("not yet supported"));
         assert_eq!(line(&found), Some(3));
+    }
+
+    #[test]
+    fn locale_not_yet_supported() {
+        let text = "title = \"Sum\"\nlocale = \"en\"\n[code]\n";
+        let found = refusal("manifest-locale", text);
+        assert!(found.message.contains("not yet supported"), "{found:?}");
+        assert_eq!(line(&found), Some(2));
     }
 
     #[test]
