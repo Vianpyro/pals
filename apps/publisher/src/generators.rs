@@ -19,12 +19,12 @@ use crate::{
 
 const GENERATORS: &str = "generators";
 
-pub(crate) type Generators = BTreeMap<Id, Generator>;
+pub type Generators = BTreeMap<Id, Generator>;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Generator {
-    pub(crate) pack: Id,
-    pub(crate) files: Files,
+pub struct Generator {
+    pub pack: Id,
+    pub files: Files,
 }
 
 pub(crate) fn generators(exercise: &Path) -> Result<Generators, Failure> {

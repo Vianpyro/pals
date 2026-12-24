@@ -5,7 +5,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use content::{Visibility, assessment::Generated};
+use content::{
+    Visibility,
+    assessment::{Data, Generated},
+};
+use contracts::Id;
 use publisher::Proof;
 
 const PROOF: &str = "proof.json";
@@ -42,6 +46,20 @@ impl Artifact {
             fs::create_dir_all(Generated::within(&artifact.staging, visibility).dir())?;
         }
         Ok(artifact)
+    }
+
+    pub fn add(
+        &self,
+        visibility: Visibility,
+        exercise: &Id,
+        case: &Id,
+        data: &Data,
+    ) -> io::Result<()> {
+        let generated = Generated::within(&self.staging, visibility);
+        fs::create_dir_all(generated.dir().join(exercise.as_str()))?;
+        let [input, expected] = generated.files(exercise, case);
+        fs::write(input, &data.input)?;
+        fs::write(expected, &data.expected)
     }
 
     pub fn finish(self, proof: &Proof) -> io::Result<()> {
@@ -106,6 +124,24 @@ mod tests {
         assert_eq!(names(&dir), ["generated", "proof.json"]);
         assert_eq!(names(&dir.join("generated")), ["hidden", "visible"]);
         assert_eq!(Proof::read(&dir.join(PROOF)).unwrap(), proof());
+    }
+
+    #[test]
+    fn added_data_is_read() {
+        let dir = root("added").join("proof");
+        let data = Data {
+            input: b"1 2".to_vec(),
+            expected: b"3".to_vec(),
+        };
+        let (sum, large) = ("sum".parse().unwrap(), "large".parse().unwrap());
+        let artifact = Artifact::create(&dir).unwrap();
+        artifact
+            .add(Visibility::Hidden, &sum, &large, &data)
+            .unwrap();
+        artifact.finish(&proof()).unwrap();
+        let hidden = Generated::within(&dir, Visibility::Hidden);
+        assert_eq!(hidden.read(&sum, &large).unwrap(), data);
+        assert_eq!(names(&dir.join("generated/visible")), [""; 0]);
     }
 
     #[test]

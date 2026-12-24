@@ -32,6 +32,13 @@ pub struct Cases<'a> {
     pub compare: Compare,
 }
 
+/// One run of a program, whose arguments follow the pack's command
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Run<'a> {
+    pub(crate) args: &'a [String],
+    pub(crate) input: &'a [u8],
+}
+
 pub async fn judge_cases(
     name: &str,
     kind: JobKind,
@@ -63,7 +70,11 @@ pub async fn judge_cases(
             verdicts.push(Verdict::NotRun);
             continue;
         }
-        let outcome = run(name, position, pack, &submission, &case.data.input, timeout).await?;
+        let case_run = Run {
+            args: &[],
+            input: &case.data.input,
+        };
+        let outcome = run(name, position, pack, &submission, case_run, timeout).await?;
         let verdict = case_verdict(&outcome, &case.data.expected, cases.compare);
         if kind.reports(*visibility) {
             report(Reported::Case(CaseReport::new(position, verdict, &outcome))).await?;
@@ -76,21 +87,21 @@ pub async fn judge_cases(
     Ok(Judged::Ran { build, verdicts })
 }
 
-/// A reference's outcome on each input, from which `--fix` writes the expected outputs
+/// The outcome of each run of an author's program, built once
 pub(crate) async fn outputs(
     name: &str,
     pack: &Pack,
     files: &Files,
-    inputs: &[&[u8]],
+    runs: &[Run<'_>],
     timeout: Duration,
 ) -> io::Result<Result<Vec<Outcome>, BuildFailure>> {
     let submission = Submission::write(name, files)?;
     if let Some(Err(failure)) = compile(name, pack, files, &submission).await? {
         return Ok(Err(failure));
     }
-    let mut outcomes = Vec::with_capacity(inputs.len());
-    for (position, input) in (0..).zip(inputs) {
-        outcomes.push(run(name, position, pack, &submission, input, timeout).await?);
+    let mut outcomes = Vec::with_capacity(runs.len());
+    for (position, one) in (0..).zip(runs) {
+        outcomes.push(run(name, position, pack, &submission, *one, timeout).await?);
     }
     Ok(Ok(outcomes))
 }
@@ -127,19 +138,12 @@ async fn run(
     position: i32,
     pack: &Pack,
     submission: &Submission,
-    input: &[u8],
+    Run { args, input }: Run<'_>,
     timeout: Duration,
 ) -> io::Result<Outcome> {
     let container = format!("{name}-{position}");
-    run_in_sandbox(
-        &container,
-        pack,
-        submission,
-        &pack.stdio().run,
-        input,
-        timeout,
-    )
-    .await
+    let command = [&pack.stdio().run, args].concat();
+    run_in_sandbox(&container, pack, submission, &command, input, timeout).await
 }
 
 #[cfg(test)]

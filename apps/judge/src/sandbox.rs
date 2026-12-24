@@ -34,10 +34,8 @@ const MEMORY: u64 = 256 * 1024 * 1024;
 const CPUS: &str = "1";
 const PIDS: &str = "64";
 
-pub(super) const MAX_OUTPUT: u64 = 16 * 1024 * 1024;
-
-// An expected output longer than what the sandbox keeps could never match
-const _: () = assert!(content::assessment::MAX_CASE_FILE <= MAX_OUTPUT);
+// One byte more than a case file, so a longer output never passes for a whole one
+pub(super) const MAX_OUTPUT: u64 = content::assessment::MAX_CASE_FILE + 1;
 
 const MAX_DIAGNOSTICS: u64 = 64 * 1024;
 const MAX_BUILD_FILE: u64 = 64 * 1024 * 1024;

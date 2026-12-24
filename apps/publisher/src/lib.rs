@@ -26,7 +26,7 @@ pub use exercise::Exercise;
 use exercise::read_exercise;
 pub use exercises::exercises;
 pub use failure::Failure;
-use generators::{Generator, Generators};
+pub use generators::{Generator, Generators};
 pub use import_report::no_import_report;
 pub use projection::Projection;
 use projection::exercise_files;

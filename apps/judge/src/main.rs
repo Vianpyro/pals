@@ -111,7 +111,13 @@ fn refused(proved: Result<(), Failure>) -> Option<String> {
 async fn write_proof(paths: &Paths) -> Result<(), Failure> {
     let artifact = Artifact::create(&paths.proof)?;
     let validated = publisher::validate(&paths.content)?;
-    let proof = prove(&validated, &read_packs(&paths.packs)?, &paths.packs).await?;
+    let proof = prove(
+        &validated,
+        &read_packs(&paths.packs)?,
+        &paths.packs,
+        &artifact,
+    )
+    .await?;
     Ok(artifact.finish(&proof)?)
 }
 

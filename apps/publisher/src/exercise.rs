@@ -13,7 +13,7 @@ use crate::{
     cases::{Visible, cases, visible_cases},
     digest::content_digest,
     failure::both,
-    generators::{all_used, generators},
+    generators::{Generators, all_used, generators},
     no_import_report,
     solution::{References, references, unit_references},
     statement, unit_suites,
@@ -28,18 +28,11 @@ pub struct Exercise {
     pub(crate) visible: Vec<Visible>,
     pub(crate) assessment: AssessmentDigest,
     references: References,
+    generators: Generators,
     digest: ContentDigest,
 }
 
 impl Exercise {
-    pub fn references(&self) -> &BTreeMap<Id, Files> {
-        &self.references
-    }
-
-    pub fn digest(&self) -> &ContentDigest {
-        &self.digest
-    }
-
     pub fn dir(&self) -> &Path {
         &self.dir
     }
@@ -50,6 +43,18 @@ impl Exercise {
 
     pub fn suites(&self) -> &BTreeMap<Id, Suites> {
         &self.suites
+    }
+
+    pub fn references(&self) -> &BTreeMap<Id, Files> {
+        &self.references
+    }
+
+    pub fn generators(&self) -> &Generators {
+        &self.generators
+    }
+
+    pub fn digest(&self) -> &ContentDigest {
+        &self.digest
     }
 }
 
@@ -81,6 +86,7 @@ pub(crate) fn read_exercise(dir: &Path) -> Result<Exercise, Failure> {
         visible,
         digest: content_digest(&assessment, &references, &generators),
         assessment,
+        generators,
         references,
     })
 }

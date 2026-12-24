@@ -9,28 +9,59 @@ use std::{
 
 use content::{
     Compare, Diagnostic, Diagnostics, Family, Suites, Visibility,
-    assessment::{Assessment, Case, Data, read_assessment},
+    assessment::{Assessment, Case, Data, Recipe, Source, read_assessment},
 };
 use contracts::{Files, Id};
-use publisher::{Exercise, Failure, PackDigest, Proof, Validated};
-
-use crate::{
-    BuildFailure, Cases, JobKind, Judged, Pack, Runs, TestResult, Tested, Tests, Unjudgeable,
-    Verdict, judge_cases, judge_tests, suite::Nonce,
+use publisher::{
+    DataDigest, Exercise, Failure, GeneratedDigests, Generator, PackDigest, Proof, Validated,
 };
 
+use crate::{
+    Artifact, BuildFailure, Cases, JobKind, Judged, Pack, Runs, TestResult, Tested, Tests,
+    Unjudgeable, Verdict, judge_cases, judge_tests, suite::Nonce,
+};
+
+mod expected;
 mod fix;
+mod generate;
+use expected::expected_outputs;
 pub use fix::fix;
+use generate::generate;
 
 #[derive(Debug)]
 struct Proving<'a> {
+    id: &'a Id,
     exercise: &'a Exercise,
     /// Half the time limit, so a correct student solution of the same speed keeps a margin
     time: Duration,
-    /// Empty when every reference runs unit tests
+    /// The cases whose data are written. Empty when every reference runs unit tests
     cases: Vec<(Visibility, Case<Data>)>,
+    generated: Vec<GeneratedCase>,
+    generators: Vec<(&'a Id, &'a Generator, &'a Pack)>,
     compare: Compare,
     references: Vec<Reference<'a>>,
+}
+
+#[derive(Debug)]
+struct GeneratedCase {
+    visibility: Visibility,
+    name: Id,
+    recipe: Recipe,
+}
+
+impl Proving<'_> {
+    // A generated case has no file of its own to name
+    fn refused(&self, case: &GeneratedCase, why: &str) -> Diagnostic {
+        let list = self
+            .exercise
+            .dir()
+            .join("assessment")
+            .join(case.visibility.dir());
+        Diagnostic::file(
+            &list.join("cases.toml"),
+            format!("{}: {why}", case.name.as_str()),
+        )
+    }
 }
 
 #[derive(Debug)]
@@ -46,11 +77,17 @@ pub async fn prove(
     validated: &Validated,
     packs: &HashMap<Id, Pack>,
     dir: &Path,
+    artifact: &Artifact,
 ) -> Result<Proof, Failure> {
     let mut found = Vec::new();
+    let mut generated = GeneratedDigests::new();
     for proving in plan(validated, packs)? {
-        for reference in &proving.references {
-            found.extend(run(&proving, reference).await?);
+        match prove_exercise(&proving, artifact).await {
+            Ok(digests) => {
+                generated.insert(proving.id.clone(), digests);
+            }
+            Err(Failure::Invalid(refused)) => found.extend(refused),
+            Err(error) => return Err(error),
         }
     }
     Diagnostics::check(found)?;
@@ -61,7 +98,53 @@ pub async fn prove(
             Ok((id, PackDigest::of(&toml)))
         })
         .collect::<io::Result<HashMap<_, _>>>()?;
-    Ok(Proof::new(validated, |pack| digests[pack], BTreeMap::new()))
+    Ok(Proof::new(validated, |pack| digests[pack], generated))
+}
+
+/// The digests of the generated data, which `artifact` receives
+async fn prove_exercise(
+    proving: &Proving<'_>,
+    artifact: &Artifact,
+) -> Result<BTreeMap<Id, DataDigest>, Failure> {
+    let mut found = Vec::new();
+    for reference in &proving.references {
+        found.extend(run(proving, reference).await?);
+    }
+    let generated = generate(proving, &mut found).await?;
+    // A reference that fails a written case has no say in what the others expect
+    Diagnostics::check(found)?;
+    if generated.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+
+    let dir = proving.exercise.dir();
+    let inputs: Vec<&[u8]> = generated
+        .iter()
+        .map(|(_, input)| input.as_slice())
+        .collect();
+    let outputs = expected_outputs(
+        dir,
+        &proving.references,
+        &inputs,
+        proving.compare,
+        proving.time,
+    )
+    .await?;
+
+    let mut found = Vec::new();
+    let mut digests = BTreeMap::new();
+    for ((case, input), output) in generated.into_iter().zip(outputs) {
+        match output {
+            Ok(expected) => {
+                let data = Data { input, expected };
+                artifact.add(case.visibility, proving.id, &case.name, &data)?;
+                digests.insert(case.name.clone(), DataDigest::of(&data));
+            }
+            Err(whys) => found.extend(whys.iter().map(|why| proving.refused(case, why))),
+        }
+    }
+    Diagnostics::check(found)?;
+    Ok(digests)
 }
 
 fn plan<'a>(
@@ -70,12 +153,12 @@ fn plan<'a>(
 ) -> Result<Vec<Proving<'a>>, Failure> {
     let mut found = Vec::new();
     let mut plan = Vec::new();
-    for exercise in validated.exercises().values() {
+    for (id, exercise) in validated.exercises() {
         let choice = exercise.dir().join("assessment/choice.toml");
         if choice.try_exists()? {
             found.push(Diagnostic::file(&choice, "a choice item cannot be proven"));
         } else {
-            plan.push(proving(exercise, packs, &mut found));
+            plan.push(proving(id, exercise, packs, &mut found));
         }
     }
     Diagnostics::check(found)?;
@@ -83,6 +166,7 @@ fn plan<'a>(
 }
 
 fn proving<'a>(
+    id: &'a Id,
     exercise: &'a Exercise,
     packs: &'a HashMap<Id, Pack>,
     found: &mut Vec<Diagnostic>,
@@ -96,31 +180,50 @@ fn proving<'a>(
     let stdio = references
         .iter()
         .any(|reference| matches!(reference.runs, Runs::Cases));
-    let cases = if stdio {
+    let authored = if stdio {
         read_assessment(exercise.dir(), code.visible_cases)
             .map(Assessment::into_cases)
             .unwrap_or_else(|diagnostics| {
                 found.extend(diagnostics);
                 Vec::new()
             })
-            .into_iter()
-            .filter_map(|(visibility, case)| {
-                let case = case.resolve(|name| {
-                    let list = exercise.dir().join("assessment").join(visibility.dir());
-                    let message = format!("{}: a generated case: not yet supported", name.as_str());
-                    Err(Diagnostic::file(&list.join("cases.toml"), message))
-                });
-                let case = case.map_err(|refused| found.push(refused)).ok()?;
-                Some((visibility, case))
-            })
-            .collect()
     } else {
         Vec::new()
     };
+    let mut cases = Vec::new();
+    let mut generated = Vec::new();
+    for (visibility, Case { name, title, data }) in authored {
+        match data {
+            Source::Written(data) => cases.push((visibility, Case { name, title, data })),
+            Source::Generated(recipe) => generated.push(GeneratedCase {
+                visibility,
+                name,
+                recipe,
+            }),
+        }
+    }
+    let generators = exercise
+        .generators()
+        .iter()
+        .filter_map(|(name, generator)| {
+            let dir = exercise.dir().join("generators").join(name.as_str());
+            let pack = known_pack(&dir, &generator.pack, packs, found)?;
+            match pack.runs(None::<()>, &generator.files) {
+                Ok(_) => Some((name, generator, pack)),
+                Err(_) => {
+                    found.push(no_source(&dir.join(generator.pack.as_str()), pack));
+                    None
+                }
+            }
+        });
+    let generators = generators.collect();
     Proving {
+        id,
         exercise,
         time: code.time.get() / 2,
         cases,
+        generated,
+        generators,
         compare: code.compare,
         references,
     }
@@ -133,12 +236,8 @@ fn reference<'a>(
     packs: &'a HashMap<Id, Pack>,
     found: &mut Vec<Diagnostic>,
 ) -> Option<Reference<'a>> {
-    let solution = exercise.dir().join("solution").join(name.as_str());
-    let Some(pack) = packs.get(name) else {
-        let message = format!("no language pack {}", name.as_str());
-        found.push(Diagnostic::file(&solution, message));
-        return None;
-    };
+    let solution = exercise.dir().join("solution");
+    let pack = known_pack(&solution, name, packs, found)?;
     match pack.runs(exercise.suites().get(name), files) {
         Ok(runs) => Some(Reference {
             name,
@@ -152,12 +251,29 @@ fn reference<'a>(
             None
         }
         Err(Unjudgeable::NoSource) => {
-            let source = pack.stdio().source().as_str();
-            let message = format!("the pack runs {source}, which is missing");
-            found.push(Diagnostic::file(&solution, message));
+            found.push(no_source(&solution.join(name.as_str()), pack));
             None
         }
     }
+}
+
+fn known_pack<'a>(
+    program: &Path,
+    name: &Id,
+    packs: &'a HashMap<Id, Pack>,
+    found: &mut Vec<Diagnostic>,
+) -> Option<&'a Pack> {
+    let pack = packs.get(name);
+    if pack.is_none() {
+        let message = format!("no language pack {}", name.as_str());
+        found.push(Diagnostic::file(&program.join(name.as_str()), message));
+    }
+    pack
+}
+
+fn no_source(program: &Path, pack: &Pack) -> Diagnostic {
+    let source = pack.stdio().source().as_str();
+    Diagnostic::file(program, format!("the pack runs {source}, which is missing"))
 }
 
 // Names a case or a test, never its content, since a content repository's CI log may be public
@@ -261,7 +377,7 @@ mod tests {
         process,
     };
 
-    use content::MANIFEST;
+    use content::{MANIFEST, assessment::Generated};
     use publisher::validate;
 
     use super::*;
@@ -396,26 +512,41 @@ mod tests {
         );
     }
 
+    // `sum` with `large` generated beside `big`, and these files
+    fn generated(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let list = "[[case]]\nname = \"big\"\n\
+                    [[case]]\nname = \"large\"\ngenerate = { by = \"big\", seed = 7 }\n";
+        let mut all = vec![
+            ("assessment/hidden/cases.toml", list),
+            ("solution/python/main.py", "print(3)\n"),
+        ];
+        all.extend(files);
+        content(name, &all)
+    }
+
     #[test]
-    fn generated_case_unsupported() {
-        let content = content(
-            "generated",
-            &[
-                (
-                    "assessment/hidden/cases.toml",
-                    "[[case]]\nname = \"large\"\ngenerate = { by = \"big\", seed = 7 }\n",
-                ),
-                ("generators/big/python/main.py", "print(1)\n"),
-                ("solution/python/main.py", "print(3)\n"),
-            ],
+    fn generator_needs_known_pack() {
+        let content = generated(
+            "generator-pack",
+            &[("generators/big/cobol/main.cob", "STOP RUN.\n")],
         );
-        for file in ["big.in", "big.out"] {
-            fs::remove_file(sum(&content, "assessment/hidden").join(file)).unwrap();
-        }
-        let message = "large: a generated case: not yet supported".to_string();
+        let message = "no language pack cobol".to_string();
         assert_eq!(
             found(&content, &packs()),
-            [(sum(&content, "assessment/hidden/cases.toml"), message)]
+            [(sum(&content, "generators/big/cobol"), message)]
+        );
+    }
+
+    #[test]
+    fn generator_needs_source() {
+        let content = generated(
+            "generator-source",
+            &[("generators/big/python/big.py", "print(1)\n")],
+        );
+        let message = "the pack runs main.py, which is missing".to_string();
+        assert_eq!(
+            found(&content, &packs()),
+            [(sum(&content, "generators/big/python"), message)]
         );
     }
 
@@ -441,7 +572,10 @@ mod tests {
     async fn proven(content: &Path) -> Result<Proof, Failure> {
         let validated = validate(content).unwrap();
         let dir = root().join("packs/languages");
-        prove(&validated, &packs(), &dir).await
+        let name = Nonce::new().unwrap();
+        let artifact = env::temp_dir().join(format!("judge-proof-{}", name.as_str()));
+        let artifact = Artifact::create(&artifact).unwrap();
+        prove(&validated, &packs(), &dir, &artifact).await
     }
 
     async fn failures(content: &Path) -> Vec<(PathBuf, String)> {
@@ -509,5 +643,87 @@ mod tests {
         let message = "test_sum: solution/c: failed".to_string();
         let suite = sum(&content, "assessment/c/visible/test_sum.c");
         assert_eq!(failures(&content).await, [(suite, message)]);
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn generated_case_is_proven() {
+        let source = "import sys; print(sys.argv[1])\n";
+        let content = generated("generated", &[("generators/big/python/main.py", source)]);
+        let validated = validate(&content).unwrap();
+        let dir = content.with_extension("proof");
+        let artifact = Artifact::create(&dir).unwrap();
+        let packs_dir = root().join("packs/languages");
+        let proof = prove(&validated, &packs(), &packs_dir, &artifact)
+            .await
+            .unwrap();
+        artifact.finish(&proof).unwrap();
+
+        let data = Generated::within(&dir, Visibility::Hidden)
+            .read(&"sum".parse().unwrap(), &"large".parse().unwrap())
+            .unwrap();
+        assert_eq!(
+            (&data.input[..], &data.expected[..]),
+            (&b"7\n"[..], &b"3\n"[..])
+        );
+        let json = serde_json::to_value(proof).unwrap();
+        let digest = serde_json::to_value(DataDigest::of(&data)).unwrap();
+        assert_eq!(
+            json["sum"]["generated"],
+            serde_json::json!({ "large": digest })
+        );
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn every_failure_is_named() {
+        let content = generated(
+            "generated-crash",
+            &[
+                ("generators/big/python/main.py", "raise SystemExit(1)\n"),
+                ("solution/python/main.py", "print(4)\n"),
+            ],
+        );
+        let wrong = "solution/python: wrong answer".to_string();
+        let crashed = "large: generators/big: crashed".to_string();
+        assert_eq!(
+            failures(&content).await,
+            [
+                (sum(&content, "assessment/hidden/big.in"), wrong),
+                (sum(&content, "assessment/hidden/cases.toml"), crashed),
+            ]
+        );
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn unbuilt_generator_is_named() {
+        let content = generated(
+            "generated-unbuilt",
+            &[("generators/big/c/main.c", "int main(\n")],
+        );
+        let message = "does not build".to_string();
+        assert_eq!(
+            failures(&content).await,
+            [(sum(&content, "generators/big/c"), message)]
+        );
+    }
+
+    #[ignore = "needs Docker with runsc"]
+    #[tokio::test]
+    async fn disagreement_is_named() {
+        let c = "#include <stdio.h>\nint main(void) { int n; scanf(\"%d\", &n); puts(n == 1 ? \"3\" : \"4\"); }\n";
+        let content = generated(
+            "generated-disagree",
+            &[
+                ("generators/big/python/main.py", "print(7)\n"),
+                ("solution/c/main.c", c),
+            ],
+        );
+        let message = "large: solution/c and solution/python disagree".to_string();
+        assert_eq!(
+            failures(&content).await,
+            [(sum(&content, "assessment/hidden/cases.toml"), message)]
+        );
     }
 }
