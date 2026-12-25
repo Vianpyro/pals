@@ -1,9 +1,11 @@
-# Checks what can break without a commit. A failure opens an issue, or comments on the open one.
+# Checks what can break without a commit, and what is too long for every push. A failure opens an
+# issue, or comments on the open one.
 name: Nightly
 
 on:
   schedule:
-    - cron: "23 4 * * *"
+    - cron: "23 4 * * 1-6"
+    - cron: "23 4 * * 0"
   workflow_dispatch:
 
 permissions: {}
@@ -147,8 +149,47 @@ jobs:
           sha256sum "$RUNNER_TEMP/first/api" "$RUNNER_TEMP/second/api" | tee -a "$GITHUB_STEP_SUMMARY"
           cmp "$RUNNER_TEMP/first/api" "$RUNNER_TEMP/second/api"
 
+  # ci.yml only tests the lines a push changes, so a weakened test shows here. On Sundays, since
+  # the whole workspace takes about 11 hours of runner time.
+  mutants:
+    if: github.event.schedule != '23 4 * * 1-6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      # No harden-runner here, as in deploy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Round-robin spreads the judge's mutants, which are by far the slowest.
+      # Skips the same test as ci.yml.
+      - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3
+        with:
+          push: never
+          cacheFrom: ghcr.io/vianpyro/pals-dev:latest
+          runCmd: |
+            mkdir -p target
+            cargo mutants --workspace --shard ${{ matrix.shard }}/8 --sharding round-robin \
+              --output target -- -- --include-ignored --skip every_pack_gives_its_verdict
+
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo '### Mutants the tests missed or that timed out'
+            echo '```'
+            cat target/mutants.out/missed.txt target/mutants.out/timeout.txt 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   report:
-    needs: [advisories, released-images, deploy, dev-image, reproducible]
+    needs: [advisories, released-images, deploy, dev-image, reproducible, mutants]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
