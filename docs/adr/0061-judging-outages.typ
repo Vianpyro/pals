@@ -90,6 +90,7 @@ The results of an activity list the outages that overlap its window, or that cam
 - An outage appears within about 50 s. Shorter interruptions are neither shown nor recorded.
 - A judge killed without warning still leaves its job for two minutes (#adr("0001")).
 - An outage that starts while no job waits goes unnoticed until someone submits.
+- Docker can report the end of a container about 5 s late when another one runs beside it. In CI this happened once per fresh machine, at the first overlap, and a correct program with a 5 s limit was reported as timed out. A judge runs its sandboxes one at a time, but that queue belongs to its process. Two judges on one VM (#adr("0021")), or `judge prove` beside a running judge, can still overlap. This has to be solved before a VM runs more than one judge, for instance with a lock shared by the processes of the VM.
 - The texts go through the interface's translations (#adr("0011")).
 - A general notification centre stays out of scope until a second kind of message needs a history.
 

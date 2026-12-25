@@ -641,8 +641,12 @@ mod tests {
             ))
             .args(["--workdir", MOUNT, &pack.image])
             .args(&pack.stdio().run);
-        let started = Sandbox::start(&name, docker, Duration::from_secs(10)).await;
-        remove(&name).await.unwrap();
+        let run = async {
+            let started = Sandbox::start(&name, docker, Duration::from_secs(10)).await;
+            remove(&name).await?;
+            Ok(started)
+        };
+        let started = alone(run).await.unwrap();
         let starts = fs::read_to_string(submission.dir().join("starts")).unwrap();
         (started, starts.lines().count())
     }
@@ -707,11 +711,15 @@ mod tests {
         let submission = Submission::write(&name, &entry(&pack, "print(1)")).unwrap();
         let mut docker = container(&name, &pack, &submission, Stage::Run);
         docker.args(&pack.stdio().run);
-        let mut sandbox = Sandbox::start(&name, docker, START_TIMEOUT).await.unwrap();
-        let mut early = [0];
-        let read = time::timeout(Duration::from_secs(1), sandbox.output.read(&mut early));
-        assert!(read.await.is_err(), "the program started on its own");
-        remove(&name).await.unwrap();
+        let run = async {
+            let mut sandbox = Sandbox::start(&name, docker, START_TIMEOUT).await?;
+            let mut early = [0];
+            let read = time::timeout(Duration::from_secs(1), sandbox.output.read(&mut early));
+            let waited = read.await.is_err();
+            remove(&name).await?;
+            Ok(waited)
+        };
+        assert!(alone(run).await.unwrap(), "the program started on its own");
     }
 
     #[tokio::test]
